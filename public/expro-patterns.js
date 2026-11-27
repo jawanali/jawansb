@@ -6,7 +6,7 @@
    and anything under 15 minutes are left out, so the calendar stays about things that matter.
    Kept in the EXPRO settings item: sugNo {"pattern|day": 1} (not this time), sugOff {pattern: 1} (stopped). */
 
-const XP_SUG_SKIP = ['wake', 'sleep', 'fellback', 'coffee', 'adderall', 'bm', 'fresh', 'outfit', 'breakfast'];
+const XP_SUG_SKIP = ['wake', 'sleep', 'fellback', 'coffee', 'adderall', 'bm', 'fresh', 'outfit', 'breakfast', 'procrast'];
 let xpPatMemo = null, xpSug = null;
 const xpPatKey = a => a.goal ? 'g:' + a.goal : a.what === 'exercise' && a.x && a.x.kind ? 'x:' + a.x.kind : 't:' + key(a.title);
 const xpMedian = l => { const s = [...l].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };

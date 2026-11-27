@@ -4,10 +4,9 @@
      wore; every piece is remembered), exercise (run / swim / bike: distance and time; lift: weight and reps per set),
      breakfast (what you ate; calories estimated from a built-in food list) and time with family.
    Exercise counts 2x toward quality of life. Two days without it, or three without a shower, shave or doing your hair,
-   and EXPRO says so at the top. Exercise and a shower not done yet today wait in "Still to do today"; push one to tomorrow
-   and tomorrow it's marked as put off until you do it.
+   and EXPRO says so at the top. Exercise and a shower not done yet today wait in TO DO (expro-goals.js).
    Activity details are kept in "x": bm {t}, fresh {did}, outfit {pieces}, exercise {kind, bike, dist, unit, sets: [{lift, w, reps}]},
-   breakfast {text, kcal, items: [{n, q, kcal}]}. Put-off things are kept on the day: xpday.putOff = ['exercise', 'shower']. */
+   breakfast {text, kcal, items: [{n, q, kcal}]}. Moving exercise or a shower to later works like goals (expro-goals.js, LATER). */
 
 XP_W.exercise = 2;
 const XP_QUICK = [['bm', 'Bathroom'], ['fresh', 'Freshen up'], ['outfit', 'Outfit'], ['exercise', 'Exercise'], ['breakfast', 'Breakfast'], ['family', 'Family time']];
@@ -50,15 +49,15 @@ function xpAlerts() {
     if (b.today > Math.ceil(b.perDay)) l.push(`Bathroom ${b.today} times today, usually ${b.perDay.toFixed(1)}`);
     if (b.todayMin != null && b.todayMin > b.min * 1.25) l.push(`Bathroom trips taking ${Math.round(b.todayMin)}m today, usually ${Math.round(b.min)}m`);
   }
-  xpPending().filter(p => p.hound).forEach(p => l.push(`${p.n}: you put it off yesterday`));
+  if (typeof xpTodo === 'function') xpTodo().filter(i => i.pushes >= 2).forEach(i => l.push(`${i.n}: pushed ${i.pushes} times`));
   return l;
 }
 // exercise and a shower not done yet today; ones you put off yesterday are marked
 function xpPending() {
-  const t = xpToday(), r = xpDayRec(t), y = xpDayRec(xpShift(t, -1)), off = (r && r.putOff) || [], yOff = (y && y.putOff) || [];
+  const t = xpToday();
   if (!xpMorning(t) || xpView !== t) return [];
-  return [['exercise', 'Exercise', xpExOn(t)], ['shower', 'Shower', xpFreshOn(t, 'shower')]].filter(([k, , done]) => !done && !off.includes(k))
-    .map(([k, n]) => ({k, n, hound: yOff.includes(k)}));
+  return [['exercise', 'Exercise', xpExOn(t)], ['shower', 'Shower', xpFreshOn(t, 'shower')]].filter(([k, , done]) => !done)
+    .map(([k, n]) => ({k, n, ...xpLaterState('am:' + k)})).filter(p => !p.hidden);
 }
 
 /* --- the quick-log menu and its forms --- */
@@ -189,10 +188,6 @@ document.addEventListener('click', ev => {
   else if (a === 'xloutfit' && f) { f.pieces = JSON.parse(v); renderExpro(); }
   else if (a === 'xlset' && f) { const l = f.sets[f.sets.length - 1] || {}; f.sets.push({lift: l.lift || '', w: l.w || '', reps: l.reps || ''}); renderExpro(); }
   else if (a === 'xlsetx' && f) { f.sets.splice(+v, 1); if (!f.sets.length) f.sets.push({lift: '', w: '', reps: ''}); renderExpro(); }
-  else if (a === 'xloff') {   // not today: tomorrow it's marked as put off
-    const t = xpToday(), r = xpDayRec(t);
-    xpSave([{...r, putOff: [...new Set([...((r && r.putOff) || []), v])]}], `${v === 'shower' ? 'Shower' : 'Exercise'} moved to tomorrow`);
-  }
 });
 function xpAddPiece() {
   const n = ($('xlPiece').value || '').trim(); if (!n) return;

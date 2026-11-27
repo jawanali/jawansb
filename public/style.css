@@ -1109,3 +1109,7 @@ textarea{
 /* EXPRO: faded suggestions from your patterns */
 .xlev.ghost{background:transparent;color:var(--ink);border:1px dashed var(--mute);opacity:.55}
 .xlev.ghost:hover{opacity:.9}
+/* EXPRO: Later, and how cross it gets */
+.xltd.wait{opacity:.55}
+.xlcard.mad{border-top:4px solid #d92d20}.xlmad{margin:0;color:#d92d20;font-weight:600}
+.xlproc b{font-size:18px}

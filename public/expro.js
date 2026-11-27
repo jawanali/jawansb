@@ -125,11 +125,13 @@ function renderExpro() {
     </div>
     ${xpSchedHtml(xpView)}
     ${xpStreaksHtml()}
-    ${xpAmStats()}`}
+    ${xpAmStats()}
+    ${xpProcStats()}`}
   </div>
   ${xpEv ? xpEvHtml() : ''}
   ${xpGoal ? xpGoalHtml() : ''}
   ${xpSug ? xpSugHtml() : ''}
+  ${xpLater ? xpLaterHtml() : ''}
   ${xpWiz ? xpWizHtml() : ''}`;
   if (xpLog) setTimeout(() => $('xlT') && !$('xlT').value && $('xlT').focus({preventScroll: true}));
 }
@@ -319,7 +321,7 @@ async function xpCleanup() {   // once: remove the first EXPRO's tasks, blocks, 
 let xpRating = null;
 function xpRateAt(ev, box) {
   const r = box.firstElementChild.getBoundingClientRect(), v = Math.min(5, Math.max(.5, Math.ceil((ev.clientX - r.left) / r.width * 10) / 2)), k = box.dataset.xstar;
-  if (k === 'log') xpLog.rating = v; else if (k === 'form') xpForm.rating = v; else xpWiz[k] = v;
+  if (k === 'log') xpLog.rating = v; else if (k === 'form') xpForm.rating = v; else if (k === 'later') xpLater.rating = v; else xpWiz[k] = v;
   box.innerHTML = stars(v) + `<b>${v} / 5</b>`;
 }
 document.addEventListener('pointerdown', ev => {
