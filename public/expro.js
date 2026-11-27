@@ -100,7 +100,7 @@ function renderExpro() {
   const el = $('pgExpro'); if (!el) return;
   if (!owner) { el.innerHTML = loaded ? '<p class="mute">Log in to use EXPRO.</p>' : ''; return; }
   if (!loaded) return;
-  xpCleanup(); xpIdx = null; xpStreakMemo = new Map(); xpPatMemo = null;
+  xpCleanup(); xpGOnRender(); xpIdx = null; xpStreakMemo = new Map(); xpPatMemo = null;
   clearInterval(xpThemeT); xpThemeT = setInterval(() => { if (page === 'expro' && document.documentElement.dataset.page !== exproTheme()) render(); }, 60e3);
   const t = xpToday(); xpView = xpView || t;
   const rec = xpMorning(t);

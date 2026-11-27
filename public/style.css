@@ -1113,3 +1113,6 @@ textarea{
 .xltd.wait{opacity:.55}
 .xlcard.mad{border-top:4px solid #d92d20}.xlmad{margin:0;color:#d92d20;font-weight:600}
 .xlproc b{font-size:18px}
+/* EXPRO: Google Calendar */
+.xlgline{font-size:12px;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.xlgline .bad{color:#d92d20}
+.xlallday{display:block;max-width:100%;font-style:normal;font-size:9px;background:var(--ink);color:var(--bg);padding:1px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -7,7 +7,8 @@
    /api/test        (you only) send this issue to your own inbox
    /api/schedule    (you only) hand this issue to Resend to send to everyone at the chosen time
    /api/unschedule  (you only) cancel a scheduled issue
-   /api/health      says whether the key is set up (never shows the key) */
+   /api/health      says whether the key is set up (never shows the key)
+   /api/gcal/...    (you only) EXPRO's link to your Google Calendar: see GOOGLE CALENDAR below */
 
 const OWNER = 'jawanali@gmail.com';
 const FROM_ADDR = 'newsletter@jawansb.com';
@@ -74,8 +75,105 @@ const confirmEmail = link => `<div style="background:#313E50;padding:40px 16px;f
 <p style="margin:0;font-size:13px;color:#8d9aab">Didn't ask for this? Ignore this email and you won't hear from me.</p>
 </div></div>`;
 
+/* --- GOOGLE CALENDAR. You connect once from EXPRO: Google asks you to allow it, then sends back a "refresh token" (a long-lived
+       pass to your calendar). It's locked (AES-GCM) with the GCAL_KEY secret before it leaves here, and EXPRO keeps only the
+       locked copy in your private settings, so the pass itself never sits in a browser or the database. Every sync, EXPRO
+       sends the locked copy back with your login; only this code can unlock it, and only for you.
+       Needs three Cloudflare secrets: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (from Google Cloud) and GCAL_KEY (any long random text).
+       /api/gcal/status    whether the secrets are set
+       /api/gcal/start     (you) the Google "allow EXPRO" page to send you to
+       /api/gcal/callback  Google sends you back here; on to /expro with the locked pass
+       /api/gcal/sync      (you) make the changes EXPRO sends, then return the calendar's events in a date range --- */
+const GCAL_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+const GCAL = 'https://www.googleapis.com/calendar/v3/calendars/primary';
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+async function gKey(env, use) {
+  const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(use + ':' + env.GCAL_KEY));
+  return use === 'lock' ? crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']) : crypto.subtle.importKey('raw', raw, {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+}
+export async function gLock(env, text) {
+  const iv = crypto.getRandomValues(new Uint8Array(12)), ct = await crypto.subtle.encrypt({name: 'AES-GCM', iv}, await gKey(env, 'lock'), new TextEncoder().encode(text));
+  const out = new Uint8Array(12 + ct.byteLength); out.set(iv); out.set(new Uint8Array(ct), 12); return b64u(out);
+}
+export async function gUnlock(env, blob) {
+  const b = unb64u(blob); return new TextDecoder().decode(await crypto.subtle.decrypt({name: 'AES-GCM', iv: b.slice(0, 12)}, await gKey(env, 'lock'), b.slice(12)));
+}
+export async function gSign(env, text) { return b64u(await crypto.subtle.sign('HMAC', await gKey(env, 'state'), new TextEncoder().encode(text))); }
+const gRedirect = u => (/^(localhost|127\.0\.0\.1)$/.test(u.hostname) ? u.origin : 'https://jawansb.com') + '/api/gcal/callback';
+const okOrigin = o => /^https:\/\/(www\.)?jawansb\.com$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+async function gToken(env, params) {
+  const r = await fetch('https://oauth2.googleapis.com/token', {method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded'},
+    body: new URLSearchParams({client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, ...params})});
+  const o = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(o.error_description || o.error || 'Google said ' + r.status); e.code = o.error; throw e; }
+  return o;
+}
+async function gFetch(tok, method, path, body) {
+  const r = await fetch(path.startsWith('http') ? path : GCAL + path, {method, headers: {authorization: 'Bearer ' + tok, 'content-type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
+  if (r.status === 204 || r.status === 410 || (method === 'DELETE' && r.status === 404)) return {};   // already gone: fine
+  const o = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((o.error && o.error.message) || 'Google Calendar said ' + r.status);
+  return o;
+}
+async function gcal(req, env, u, p, body) {
+  const ready = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GCAL_KEY);
+  if (p === 'gcal/status') return json({ready});
+  if (!ready) return json({error: 'Google Calendar isn’t set up yet (the Cloudflare secrets are missing).'}, 503);
+  if (p === 'gcal/start' && req.method === 'POST') {
+    if (!await isOwner(req)) return json({error: 'Log in first.'}, 401);
+    const o = okOrigin(body.origin) ? body.origin : 'https://jawansb.com', st = b64u(new TextEncoder().encode(JSON.stringify({o, x: Date.now() + 15 * 6e4})));
+    const q = new URLSearchParams({client_id: env.GOOGLE_CLIENT_ID, redirect_uri: gRedirect(u), response_type: 'code', scope: GCAL_SCOPE, access_type: 'offline', prompt: 'consent', state: st + '.' + await gSign(env, st)});
+    return json({url: 'https://accounts.google.com/o/oauth2/v2/auth?' + q});
+  }
+  if (p === 'gcal/callback') {
+    const [st, sig] = (u.searchParams.get('state') || '').split('.');
+    let o = 'https://jawansb.com';
+    try {
+      if (!st || sig !== await gSign(env, st)) throw new Error('bad link');
+      const s = JSON.parse(new TextDecoder().decode(unb64u(st))); o = s.o;
+      if (Date.now() > s.x) throw new Error('that took too long, try again');
+      if (u.searchParams.get('error')) throw new Error(u.searchParams.get('error'));
+      const t = await gToken(env, {grant_type: 'authorization_code', code: u.searchParams.get('code'), redirect_uri: gRedirect(u)});
+      if (!t.refresh_token) throw new Error('Google didn’t send a pass, try again');
+      return Response.redirect(o + '/expro#gcal=' + await gLock(env, t.refresh_token), 303);
+    } catch (e) { return Response.redirect((okOrigin(o) ? o : 'https://jawansb.com') + '/expro#gcalerr=' + encodeURIComponent(e.message), 303); }
+  }
+  if (p === 'gcal/sync' && req.method === 'POST') {
+    if (!await isOwner(req)) return json({error: 'Log in first.'}, 401);
+    let tok;
+    try { tok = (await gToken(env, {grant_type: 'refresh_token', refresh_token: await gUnlock(env, body.blob || '')})).access_token; }
+    catch (e) { return json({error: 'reconnect', why: e.message}, 401); }
+    const results = [];
+    for (const op of (body.ops || []).slice(0, 200)) {   // EXPRO's changes, in order
+      try {
+        if (op.op === 'insert') { const g = await gFetch(tok, 'POST', '/events', op.ev); results.push({ref: op.ref, gid: g.id, updated: g.updated}); }
+        else if (op.op === 'patch') { const g = await gFetch(tok, 'PATCH', '/events/' + encodeURIComponent(op.gid), op.ev); results.push({ref: op.ref, gid: g.id, updated: g.updated}); }
+        else if (op.op === 'delete') { await gFetch(tok, 'DELETE', '/events/' + encodeURIComponent(op.gid)); results.push({ref: op.ref, gone: true}); }
+        else if (op.op === 'deleteOne') {   // one week of a repeating event
+          const l = await gFetch(tok, 'GET', `/events/${encodeURIComponent(op.gid)}/instances?` + new URLSearchParams({timeMin: op.from, timeMax: op.to}));
+          for (const i of l.items || []) await gFetch(tok, 'DELETE', '/events/' + encodeURIComponent(i.id));
+          results.push({ref: op.ref, day: op.day, gone: true});
+        }
+      } catch (e) { results.push({ref: op.ref, error: e.message}); }
+    }
+    const events = [];
+    let page = '', cal = '';
+    do {
+      const l = await gFetch(tok, 'GET', '/events?' + new URLSearchParams({singleEvents: 'true', orderBy: 'startTime', maxResults: '2500', timeMin: body.timeMin, timeMax: body.timeMax, ...(page ? {pageToken: page} : {})}));
+      cal = l.summary || cal;
+      (l.items || []).filter(e => e.status !== 'cancelled').forEach(e => events.push({id: e.id, rid: e.recurringEventId, title: e.summary || '(no title)', notes: e.description, start: e.start, end: e.end, updated: e.updated,
+        expro: e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.expro}));
+      page = l.nextPageToken;
+    } while (page && events.length < 10000);
+    return json({ok: true, calendar: cal, results, events});
+  }
+  return json({error: 'Not found'}, 404);
+}
+
 async function api(req, env, u) {
   const p = u.pathname.slice(5), body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+  if (p.startsWith('gcal/')) return gcal(req, env, u, p, body);
 
   if (p === 'health') return json({ok: true, key: !!env.RESEND_API_KEY, fake: env.FAKE_SEND === '1', host: u.hostname});
 
