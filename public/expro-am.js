@@ -27,9 +27,9 @@ const xpGaps = test => {   // the average number of days between times you did i
   return l.length > 1 ? (new Date(l[l.length - 1] + 'T12:00') - new Date(l[0] + 'T12:00')) / 864e5 / (l.length - 1) : null;
 };
 // habits that come from what you log rather than the morning questions: a day you used EXPRO without doing it counts as "not"
-const xpActHabit = (n, test) => ({n, tone: 1, f: (r, k) => test(k) ? true : k === xpToday() || !xpUsedDay(k) ? null : false});
-XP_HABITS.push(xpActHabit('Exercised', xpExOn), xpActHabit('Brushed teeth', k => xpFreshOn(k, 'teeth')), xpActHabit('Showered', k => xpFreshOn(k, 'shower')),
-  xpActHabit('Made hair', k => xpFreshOn(k, 'hair')), xpActHabit('Minox', k => xpFreshOn(k, 'minox')));
+const xpActHabit = (id, n, test) => ({id, n, tone: 1, f: (r, k) => test(k) ? true : k === xpToday() || !xpUsedDay(k) ? null : false});
+XP_HABITS.push(xpActHabit('exercise', 'Exercised', xpExOn), xpActHabit('teeth', 'Brushed teeth', k => xpFreshOn(k, 'teeth')), xpActHabit('shower', 'Showered', k => xpFreshOn(k, 'shower')),
+  xpActHabit('hair', 'Made hair', k => xpFreshOn(k, 'hair')), xpActHabit('minox', 'Minox', k => xpFreshOn(k, 'minox')));
 
 /* --- bathroom numbers --- */
 function xpBath() {

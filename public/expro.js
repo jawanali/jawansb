@@ -41,7 +41,7 @@ let xpView = null, xpWiz = null, xpLog = null, xpCleaned = false, xpThemeT = 0;
 /* --- quality of life --- */
 const xpWeight = a => XP_W[a.what] || 1;
 const xpQol = l => { l = l.filter(a => a.rating); const w = l.reduce((s, a) => s + xpWeight(a), 0); return w ? l.reduce((s, a) => s + a.rating * xpWeight(a), 0) / w : null; };
-const xpDayQol = k => xpQol(xpActs().filter(a => a.day === k));
+const xpDayQol = k => xpQol(xpDayActs(k));
 function xpWindows() {
   const t = xpToday(), d = new Date(t + 'T12:00'), mon = xpShift(t, -((d.getDay() + 6) % 7));
   const inR = (a, b) => xpActs().filter(x => x.day >= a && x.day <= b);
@@ -49,27 +49,49 @@ function xpWindows() {
     .map(([n, l]) => ({n, q: xpQol(l), c: l.length}));
 }
 
-/* --- habits and streaks, from your mornings --- */
+/* --- HABITS. Each one: {id, n (name), tone (a starting guess: 1 good for you, -1 bad, 0 neither), per ('d' daily, 'w' weekly,
+       'm' monthly), f(record, day) -> true (did it) / false (didn't) / null (can't tell)}.
+       Once there are 3+ days with it and 3+ without, EXPRO stops guessing and learns from you: if your quality of life is
+       clearly higher on days you do it, it's good for you; clearly lower, bad. A run of a good habit shows green, and so does
+       a run of avoiding a bad one; a run of a bad habit shows red.
+       Anything you log on 2+ different days is tracked too (see xpFound). You pick which ones are important (shown as cards);
+       the rest are counted quietly in the background. --- */
 const XP_HABITS = [
-  {k: 'sleep7', n: 'Slept 7 to 8 hours', tone: 1, f: r => r.sleepMin != null ? r.sleepMin >= 420 && r.sleepMin <= 480 : null},
-  {k: 'stayed', n: 'Stayed up (no falling back asleep)', tone: 1, f: r => r.fell == null ? null : !r.fell},
-  {k: 'up9', n: 'Up by 9am', tone: 1, f: r => r.wake ? xpHM(r.wake) <= '09:00' : null},
-  {k: 'past11', n: 'Up past 11am', tone: -1, f: r => r.wake ? xpHM(r.wake) > '11:00' : null},
-  {k: 'coffee', n: 'Coffee maker', tone: 0, f: r => r.coffee ?? null},
-  {k: 'adderall', n: 'Adderall', tone: 0, f: r => r.adderall ?? null}
+  {id: 'sleep7', n: 'Slept 7 to 8 hours', tone: 1, f: r => r.sleepMin != null ? r.sleepMin >= 420 && r.sleepMin <= 480 : null},
+  {id: 'stayed', n: 'Fell back asleep', tone: -1, f: r => r.fell ?? null},
+  {id: 'up9', n: 'Up by 9am', tone: 1, f: r => r.wake ? xpHM(r.wake) <= '09:00' : null},
+  {id: 'past11', n: 'Up past 11am', tone: -1, f: r => r.wake ? xpHM(r.wake) > '11:00' : null},
+  {id: 'coffee', n: 'Coffee maker', tone: 0, f: r => r.coffee ?? null},
+  {id: 'adderall', n: 'Adderall', tone: 0, f: r => r.adderall ?? null}
 ];
+const xpCfg = () => all.find(x => x.id === 'xpcfg') || {id: 'xpcfg', kind: 'xpcfg', is_public: false, imp: {}};
+const xpImp = h => { const v = xpCfg().imp[h.id]; return v != null ? v : !h.found; };   // built-in ones start important; found ones start in the background
+const xpPeriod = (k, per) => per === 'w' ? xpShift(k, -((new Date(k + 'T12:00').getDay() + 6) % 7)) : per === 'm' ? k.slice(0, 7) : k;
+const XP_PER = {d: ['day', 'days'], w: ['week', 'weeks'], m: ['month', 'months']};
+let xpStreakMemo = new Map();
 function xpStreaks(h) {
+  if (xpStreakMemo.has(h.id)) return xpStreakMemo.get(h.id);
   const recs = new Map(xpDays().filter(r => !r.skipped).map(r => [r.day, r])), keys = [...new Set([...recs.keys(), ...xpActs().map(a => a.day)])].sort();
-  const s = {on: 0, not: 0, runOn: 0, runNot: 0, bestOn: 0, bestNot: 0, qOn: [], qNot: []};
-  if (!keys.length) return s;
-  for (let k = keys[0]; k <= xpToday(); k = xpShift(k, 1)) {
-    const r = recs.get(k), v = h.f(r || {}, k);
-    if (v == null) { if (k !== xpToday()) s.runOn = s.runNot = 0; continue; }   // a day with no answer breaks the run (today can still come)
-    const q = xpDayQol(k);
-    if (v) { s.on++; s.runOn++; s.runNot = 0; s.bestOn = Math.max(s.bestOn, s.runOn); if (q != null) s.qOn.push(q); }
-    else { s.not++; s.runNot++; s.runOn = 0; s.bestNot = Math.max(s.bestNot, s.runNot); if (q != null) s.qNot.push(q); }
+  const s = {on: 0, not: 0, runOn: 0, runNot: 0, bestOn: 0, bestNot: 0, qOn: [], qNot: [], days: 0, per: h.per || 'd'};
+  const per = new Map(), t = xpToday();   // period -> did it at least once (true) / known days without it (false)
+  if (keys.length) for (let k = keys[0]; k <= t; k = xpShift(k, 1)) {
+    const v = h.f(recs.get(k) || {}, k), p = xpPeriod(k, s.per);
+    if (v == null) { if (s.per === 'd' && k !== t) per.set(p, null); continue; }
+    if (v) s.days++;
+    per.set(p, per.get(p) || v);
+    const q = xpDayQol(k); if (q != null) (v ? s.qOn : s.qNot).push(q);
   }
-  return s;
+  for (const [p, v] of per) {   // runs, counted in the habit's own period (the current one doesn't break a run until it's over)
+    if (v == null || (v === false && p === xpPeriod(t, s.per))) { if (p !== xpPeriod(t, s.per)) s.runOn = s.runNot = 0; continue; }
+    if (v) { s.on++; s.runOn++; s.runNot = 0; s.bestOn = Math.max(s.bestOn, s.runOn); }
+    else { s.not++; s.runNot++; s.runOn = 0; s.bestNot = Math.max(s.bestNot, s.runNot); }
+  }
+  xpStreakMemo.set(h.id, s); return s;
+}
+function xpTone(h) {   // good or bad for you: learned from your days once there's enough, else the starting guess
+  const s = xpStreaks(h), a = xpAvg(s.qOn), b = xpAvg(s.qNot);
+  if (s.qOn.length >= 3 && s.qNot.length >= 3) return {tone: a - b >= .25 ? 1 : a - b <= -.25 ? -1 : 0, learned: true, a, b};
+  return {tone: h.tone || 0, learned: false, a, b};
 }
 const xpAvg = l => l.length ? l.reduce((a, b) => a + b, 0) / l.length : null;
 
@@ -78,7 +100,7 @@ function renderExpro() {
   const el = $('pgExpro'); if (!el) return;
   if (!owner) { el.innerHTML = loaded ? '<p class="mute">Log in to use EXPRO.</p>' : ''; return; }
   if (!loaded) return;
-  xpCleanup(); xpIdx = null;
+  xpCleanup(); xpIdx = null; xpStreakMemo = new Map();
   clearInterval(xpThemeT); xpThemeT = setInterval(() => { if (page === 'expro' && document.documentElement.dataset.page !== exproTheme()) render(); }, 60e3);
   const t = xpToday(); xpView = xpView || t;
   const rec = xpMorning(t);
@@ -97,10 +119,8 @@ function renderExpro() {
       <ul class="xllist">${acts.map(xpRow).join('') || '<li class="mute xlnone">Nothing logged yet.</li>'}</ul>
       ${xpLog ? xpLogForm() : `${xpQuickHtml()}${xpForm ? '' : `<div class="xlbtns"><button class="go" data-act="xllog">+ LOG SOMETHING ELSE</button>`}${xpView === t && (new Date().getHours() >= 17 || new Date().getHours() < 4) ? '<button class="go2" data-act="xlbed">GOING TO BED</button>' : ''}${xpForm ? '' : '</div>'}`}
     </div>
-    <h3 class="xlh">STREAKS</h3>
-    <div class="xlstreaks">${XP_HABITS.map(xpHabit).join('')}</div>
+    ${xpStreaksHtml()}
     ${xpAmStats()}
-    ${xpMood()}
   </div>
   ${xpWiz ? xpWizHtml() : ''}`;
   if (xpLog) setTimeout(() => $('xlT') && !$('xlT').value && $('xlT').focus({preventScroll: true}));
@@ -115,15 +135,46 @@ function xpRow(a) {
     <label class="xlexp" data-act="xlnop"><input type="checkbox" data-xexp="${a.id}"${a.onExp ? ' checked' : ''}>EXP</label></li>`;
 }
 function xpHabit(h) {
-  const s = xpStreaks(h), cur = s.runOn ? `${s.runOn} day${s.runOn > 1 ? 's' : ''} on` : s.runNot ? `${s.runNot} day${s.runNot > 1 ? 's' : ''} not` : '-';
-  const good = h.tone > 0 ? s.runOn > 0 : h.tone < 0 ? s.runNot > 0 : null, cls = good == null ? '' : good ? ' good' : ' bad';
-  return `<div class="xlhab${s.on + s.not && (s.runOn || s.runNot) ? cls : ''}"><b>${esc(h.n)}</b><em>${cur}</em>
-    <span>Days on ${s.on}, not ${s.not}. Best ${s.bestOn} on, ${s.bestNot} not in a row</span></div>`;
+  const s = xpStreaks(h), [one, many] = XP_PER[s.per], pl = n => `${n} ${n > 1 ? many : one}`, tn = xpTone(h);
+  const cur = s.runOn ? `${pl(s.runOn)} in a row` : s.runNot ? `${pl(s.runNot)} without` : '-';
+  const good = tn.tone > 0 ? s.runOn > 0 : tn.tone < 0 ? s.runNot > 0 : null, cls = good == null || !(s.runOn || s.runNot) ? '' : good ? ' good' : ' bad';
+  const why = tn.learned ? `${tn.tone > 0 ? 'Good for you' : tn.tone < 0 ? 'Bad for you' : 'No clear effect'}: ${tn.a.toFixed(2)} on days with it, ${tn.b.toFixed(2)} without` : tn.tone ? (tn.tone > 0 ? 'Probably good for you' : 'Probably bad for you') : '';
+  return `<div class="xlhab${cls}"><b>${esc(h.n)}</b><em>${cur}</em>
+    <span>${s.per === 'd' ? 'Days' : s.per === 'w' ? 'Weeks' : 'Months'} with it ${s.on}, without ${s.not}. Best ${s.bestOn} in a row${h.found ? `. ${s.days} times` : ''}</span>
+    ${why ? `<span class="xlwhy">${why}</span>` : ''}
+    <button class="link xlpin" data-act="xlimp" data-v="${esc(h.id)}" data-on="0">Move to background</button></div>`;
 }
-function xpMood() {
-  const rows = XP_HABITS.map(h => { const s = xpStreaks(h), a = xpAvg(s.qOn), b = xpAvg(s.qNot); return a != null && b != null ? {h, a, b, s} : null; }).filter(Boolean);
-  if (!rows.length) return '';
-  return `<h3 class="xlh">MOOD</h3><div class="xlmood">${rows.map(({h, a, b, s}) => `<div><b>${esc(h.n)}</b><span>${a.toFixed(2)} on those days (${s.qOn.length}), ${b.toFixed(2)} without (${s.qNot.length})</span><i class="${a < b ? 'neg' : ''}"><u style="width:${Math.min(50, Math.abs(a - b) / 2 * 50)}%"></u></i></div>`).join('')}</div>`;
+function xpStreaksHtml() {
+  const hs = xpAllHabits(), imp = hs.filter(xpImp), bg = hs.filter(h => !xpImp(h)), ask = xpAsk(hs);
+  return `<h3 class="xlh">STREAKS</h3>
+    ${ask ? `<div class="xlask"><p>You've done <b>${esc(ask.h.n)}</b> on ${ask.n} of the last 14 days. Keep it as an important streak?</p>
+      <div class="xlbtns"><button class="go" data-act="xlimp" data-v="${esc(ask.h.id)}" data-on="1">YES</button><button class="go2" data-act="xlimp" data-v="${esc(ask.h.id)}" data-on="0">NO, TRACK IT QUIETLY</button></div></div>` : ''}
+    <div class="xlstreaks">${imp.map(xpHabit).join('') || '<p class="mute">None picked.</p>'}</div>
+    ${bg.length ? `<button class="link xlbgt" data-act="xlbg">${xpShowBg ? 'Hide' : 'Show'} background streaks (${bg.length})</button>
+      ${xpShowBg ? `<ul class="xlbg">${bg.map(h => { const s = xpStreaks(h), tn = xpTone(h), [one, many] = XP_PER[s.per];
+        return `<li><span>${esc(h.n)}</span><small class="${tn.tone > 0 ? 'good' : tn.tone < 0 ? 'bad' : ''}">${s.runOn ? `${s.runOn} ${s.runOn > 1 ? many : one} in a row` : s.runNot ? `${s.runNot} ${s.runNot > 1 ? many : one} without` : ''}${tn.learned ? (tn.tone > 0 ? ', good for you' : tn.tone < 0 ? ', bad for you' : '') : ''}</small><button class="link" data-act="xlimp" data-v="${esc(h.id)}" data-on="1">Make important</button></li>`; }).join('')}</ul>` : ''}` : ''}`;
+}
+let xpShowBg = false;
+// anything you've logged on 2+ different days becomes a habit, counted per day, week or month depending on how often you do it
+function xpFound() {
+  const m = new Map(), add = (id, n, day) => { const o = m.get(id) || {id, n, days: new Set()}; o.n = n; o.days.add(day); m.set(id, o); };
+  const sorted = [...xpActs()].sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+  for (const a of sorted) {
+    if (!a.what) add('t:' + key(a.title), a.title, a.day);
+    else if (a.what === 'exercise' && a.x && a.x.kind) add('x:' + a.x.kind, {run: 'Running', swim: 'Swimming', lift: 'Lifting', bike: 'Biking'}[a.x.kind], a.day);
+    else if (['breakfast', 'family', 'outfit'].includes(a.what)) add('w:' + a.what, {breakfast: 'Breakfast', family: 'Time with family', outfit: 'Logged an outfit'}[a.what], a.day);
+  }
+  return [...m.values()].filter(o => o.days.size >= 2).map(o => {
+    const l = [...o.days].sort(), gap = (new Date(l[l.length - 1] + 'T12:00') - new Date(l[0] + 'T12:00')) / 864e5 / (l.length - 1);
+    const per = gap <= 1.6 ? 'd' : gap <= 9 ? 'w' : 'm';
+    return {id: o.id, n: o.n, found: true, tone: 0, per, days: o.days, f: (r, k) => o.days.has(k) ? true : per === 'd' && (k === xpToday() || !xpUsedDay(k)) ? null : false};
+  });
+}
+const xpAllHabits = () => [...XP_HABITS, ...xpFound().filter(f => !XP_HABITS.some(h => h.id === f.id))];
+function xpAsk(hs) {   // the first regular thing you haven't decided about yet
+  const imp = xpCfg().imp, from = xpShift(xpToday(), -13);
+  for (const h of hs) if (h.found && imp[h.id] == null) { const n = [...h.days].filter(k => k >= from).length; if (n >= 3) return {h, n}; }
+  return null;
 }
 
 /* --- logging anything --- */
@@ -158,7 +209,7 @@ function xpWizOpen(k = xpToday()) {
   xpWiz = {k, step: 0,
     wake: r && r.wake1 ? xpHM(r.wake1) : xpHM(new Date().toISOString()), wakeR: r ? r.wakeR1 || 0 : 0,
     bed: nextBed ? xpHM(nextBed) : '23:30', bedSet: !!nextBed, sleepR: A(acts.sleep) ? A(acts.sleep).rating : 0,
-    fell: r ? r.fell ?? null : null, wake2: r && r.fell ? xpHM(r.wake) : '', wake2R: r ? r.wakeR2 || 0 : 0,
+    fell: r ? r.fell ?? null : null, wake2: r && r.fell ? xpHM(r.wake) : '', back: r && r.back ? xpHM(r.back) : '', wake2R: r ? r.wakeR2 || 0 : 0, fellR: A(acts.fellback) ? A(acts.fellback).rating : 0,
     coffee: r ? r.coffee ?? null : null, coffeeR: A(acts.coffee) ? A(acts.coffee).rating : 0,
     adderall: r ? r.adderall ?? null : null, adderallR: A(acts.adderall) ? A(acts.adderall).rating : 0};
   if (k !== xpToday() && !r) xpWiz.wake = '08:00';
@@ -168,15 +219,16 @@ const XP_STEPS = ['wake', 'bed', 'fell', 'coffee', 'adderall', 'done'];
 const xpYN = (k, v) => `<div class="xlyn"><button class="tag${v === true ? ' on' : ''}" data-act="xlyn" data-k="${k}" data-v="1">Yes</button><button class="tag${v === false ? ' on' : ''}" data-act="xlyn" data-k="${k}" data-v="0">No</button></div>`;
 function xpWizHtml() {
   const w = xpWiz, s = XP_STEPS[w.step], today = w.k === xpToday();
-  const pen = w.wake2R ? Math.max(.5, w.wake2R - 1) : 0;
   const body = {
     wake: `<h2>${today ? 'What time did you wake up this morning?' : `What time did you wake up, ${esc(xpDayName(w.k))}?`}</h2><input type="time" id="xwWake" value="${w.wake}">
       <label>How did it feel?</label>${xpStarPick('wakeR', w.wakeR)}`,
     bed: `<h2>When did you go to bed?</h2>${w.bedSet ? '<p class="mute">You logged it last night. Change it if it was off.</p>' : ''}<input type="time" id="xwBed" value="${w.bed}">
       <label>How did you sleep?</label>${xpStarPick('sleepR', w.sleepR)}`,
     fell: `<h2>Did you fall back asleep?</h2>${xpYN('fell', w.fell)}
-      ${w.fell ? `<label>When did you actually get up?</label><input type="time" id="xwWake2" value="${w.wake2 || w.wake}">
-        <label>How did it feel this time?</label>${xpStarPick('wake2R', w.wake2R)}${pen ? `<p class="mute">Falling back asleep takes a star off: waking up counts as ${pen}.</p>` : ''}` : ''}`,
+      ${w.fell ? `<label>When did you fall back asleep?</label><input type="time" id="xwBack" value="${w.back || w.wake}">
+        <label>When did you finally get up?</label><input type="time" id="xwWake2" value="${w.wake2 || w.wake}">
+        <label>How did it feel when you finally got up?</label>${xpStarPick('wake2R', w.wake2R)}
+        <label>How do you feel about falling back asleep?</label>${xpStarPick('fellR', w.fellR)}` : ''}`,
     coffee: `<h2>Coffee maker?</h2>${xpYN('coffee', w.coffee)}${w.coffee ? `<label>How was the coffee?</label>${xpStarPick('coffeeR', w.coffeeR)}` : ''}`,
     adderall: `<h2>Adderall?</h2>${xpYN('adderall', w.adderall)}${w.adderall ? `<label>How was it?</label>${xpStarPick('adderallR', w.adderallR)}` : ''}`,
     done: `<h2>${today ? 'Morning logged' : 'Ready'}</h2>${xpWizSummary()}`
@@ -187,13 +239,13 @@ function xpWizHtml() {
     <div class="xlbtns">${w.step ? '<button class="go2" data-act="xlwback">BACK</button>' : ''}<button class="go" data-act="${s === 'done' ? 'xlwsave' : 'xlwnext'}">${s === 'done' ? 'SAVE' : 'NEXT'}</button></div>
     <button class="link xlskip" data-act="xlwskip">${xpWizNew() && today ? 'Not today' : 'Cancel'}</button></div></div>`;
 }
-function xpWizCalc() {   // the morning's times and the activities it makes
-  const w = xpWiz, wake1 = xpAt(w.k, w.wake), wake = w.fell ? xpAt(w.k, w.wake2 || w.wake) : wake1;
+function xpWizCalc() {   // the morning's times (time awake between falling back asleep doesn't count as sleep)
+  const w = xpWiz, wake1 = xpAt(w.k, w.wake), wake = w.fell ? xpAt(w.k, w.wake2 || w.wake) : wake1, back = w.fell ? xpAt(w.k, w.back || w.wake) : wake1;
   const bedDay = w.bed >= '12:00' ? xpShift(w.k, -1) : w.k, bed = xpAt(bedDay, w.bed);
-  return {wake1, wake, bed, sleepMin: Math.round((new Date(wake) - new Date(bed)) / 6e4), wakeRating: w.fell ? Math.max(.5, w.wake2R - 1) : w.wakeR};
+  return {wake1, wake, back, bed, sleepMin: Math.round((new Date(wake1) - new Date(bed) + new Date(wake) - new Date(back)) / 6e4), wakeRating: w.fell ? w.wake2R : w.wakeR};
 }
 function xpWizSummary() {
-  const w = xpWiz, c = xpWizCalc(), l = [`Slept ${dur(Math.max(0, c.sleepMin))}, ${xpClock(c.bed)} to ${xpClock(c.wake)}`, `Woke up ${xpClock(c.wake)}: ${c.wakeRating} stars`];
+  const w = xpWiz, c = xpWizCalc(), l = [`Slept ${dur(Math.max(0, c.sleepMin))}, ${xpClock(c.bed)} to ${xpClock(c.wake)}${w.fell ? `, awake ${xpClock(c.wake1)} to ${xpClock(c.back)}` : ''}`, ...(w.fell ? [`Fell back asleep: ${w.fellR} stars`] : []), `Woke up ${xpClock(c.wake)}: ${c.wakeRating} stars`];
   if (w.coffee) l.push(`Coffee: ${w.coffeeR} stars`); if (w.adderall) l.push(`Adderall: ${w.adderallR} stars`);
   return `<ul class="xlsum">${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
 }
@@ -201,7 +253,7 @@ function xpWizCheck() {   // read the step's fields; say what's missing
   const w = xpWiz, s = XP_STEPS[w.step], v = id => $(id) && $(id).value;
   if (s === 'wake') { w.wake = v('xwWake') || w.wake; if (!w.wakeR) return 'Rate how waking up felt'; }
   if (s === 'bed') { w.bed = v('xwBed') || w.bed; if (!w.sleepR) return 'Rate how you slept'; const c = xpWizCalc(); if (c.sleepMin <= 0 || c.sleepMin > 20 * 60) return 'That bedtime doesn\'t fit before waking up'; }
-  if (s === 'fell') { if (w.fell == null) return 'Yes or no?'; if (w.fell) { w.wake2 = v('xwWake2') || w.wake2 || w.wake; if (w.wake2 <= w.wake) return 'Getting up has to be after you first woke'; if (!w.wake2R) return 'Rate how it felt this time'; } }
+  if (s === 'fell') { if (w.fell == null) return 'Yes or no?'; if (w.fell) { w.back = v('xwBack') || w.back || w.wake; w.wake2 = v('xwWake2') || w.wake2 || w.wake; if (w.back < w.wake) return 'Falling back asleep has to be after you first woke'; if (w.wake2 <= w.back) return 'Getting up has to be after you fell back asleep'; if (!w.wake2R) return 'Rate how it felt when you finally got up'; if (!w.fellR) return 'Rate how you feel about falling back asleep'; } }
   if (s === 'coffee') { if (w.coffee == null) return 'Yes or no?'; if (w.coffee && !w.coffeeR) return 'Rate the coffee'; }
   if (s === 'adderall') { if (w.adderall == null) return 'Yes or no?'; if (w.adderall && !w.adderallR) return 'Rate it'; }
   return '';
@@ -215,12 +267,14 @@ function xpWizSave() {
     ids[what] = a.id; saves.push(a);
   };
   mk('sleep', {title: 'Sleep', start: c.bed, end: c.wake1, rating: w.sleepR, types: ['Sleep'], ...(w.fell ? {desc: `Fell back asleep after waking at ${xpClock(c.wake1)}, got up at ${xpClock(c.wake)}.`} : {})});
-  mk('wake', {title: 'Woke Up', start: c.wake, end: at(c.wake, 1), rating: c.wakeRating, types: ['Morning'], ...(w.fell ? {desc: `First woke at ${xpClock(c.wake1)} (${w.wakeR} stars), fell back asleep, got up at ${xpClock(c.wake)} (${w.wake2R} stars, minus 1 for falling back asleep).`} : {})});
+  mk('wake', {title: 'Woke Up', start: c.wake, end: at(c.wake, 1), rating: c.wakeRating, types: ['Morning'], ...(w.fell ? {desc: `First woke at ${xpClock(c.wake1)} (${w.wakeR} stars), fell back asleep at ${xpClock(c.back)}, got up at ${xpClock(c.wake)} (${w.wake2R} stars).`} : {})});
+  if (w.fell) mk('fellback', {title: 'Fell back asleep', start: c.back, end: c.wake, rating: w.fellR, types: ['Sleep']});
+  else if (ids.fellback) { gone.push(ids.fellback); delete ids.fellback; }
   for (const k of ['coffee', 'adderall']) {
     if (w[k]) mk(k, {title: k === 'coffee' ? 'Coffee' : 'Adderall', start: c.wake, end: at(c.wake, 1), rating: w[k + 'R'], types: ['Morning']});
     else if (ids[k]) { gone.push(ids[k]); delete ids[k]; }
   }
-  saves.push({id: 'xd-' + w.k, kind: 'xpday', is_public: false, day: w.k, skipped: undefined, bed: c.bed, wake1: c.wake1, wake: c.wake, wakeR1: w.wakeR, wakeR2: w.fell ? w.wake2R : undefined,
+  saves.push({id: 'xd-' + w.k, kind: 'xpday', is_public: false, day: w.k, skipped: undefined, bed: c.bed, wake1: c.wake1, wake: c.wake, wakeR1: w.wakeR, wakeR2: w.fell ? w.wake2R : undefined, back: w.fell ? c.back : undefined,
     fell: !!w.fell, coffee: !!w.coffee, adderall: !!w.adderall, sleepMin: c.sleepMin, acts: ids});
   xpWiz = null; xpView = w.k;
   xpSave(saves, w.k === xpToday() ? 'Morning logged' : `Morning of ${xpDayName(w.k)} logged`).then(ok => ok && gone.length && xpDelete(gone));
@@ -284,6 +338,8 @@ document.addEventListener('click', ev => {
     const k = xpShift(xpToday(), 1), r = xpDayRec(k);
     xpSave([{...(r || {id: 'xd-' + k, kind: 'xpday', is_public: false, day: k}), bed: new Date().toISOString(), skipped: undefined}], `Bedtime ${xpClock(new Date().toISOString())} logged. Good night`);
   }
+  else if (a === 'xlimp') { const c = xpCfg(); xpSave([{...c, imp: {...c.imp, [v]: b.dataset.on === '1'}}]); }
+  else if (a === 'xlbg') { xpShowBg = !xpShowBg; renderExpro(); }
   else if (a === 'xlwiz') { xpWizOpen(v || xpToday()); renderExpro(); }
   else if (a === 'xlyn') { xpWizKeep(); xpWiz[b.dataset.k] = v === '1'; renderExpro(); }
   else if (a === 'xlwnext') { const e = xpWizCheck(); if (e) return flash(e); xpWiz.step++; renderExpro(); }
@@ -297,7 +353,7 @@ document.addEventListener('click', ev => {
 });
 function xpWizKeep() {   // keep what's typed when the card redraws
   const w = xpWiz; if (!w) return;
-  [['xwWake', 'wake'], ['xwBed', 'bed'], ['xwWake2', 'wake2']].forEach(([id, k]) => { if ($(id) && $(id).value) w[k] = $(id).value; });
+  [['xwWake', 'wake'], ['xwBed', 'bed'], ['xwBack', 'back'], ['xwWake2', 'wake2']].forEach(([id, k]) => { if ($(id) && $(id).value) w[k] = $(id).value; });
 }
 document.addEventListener('change', ev => {
   if (page !== 'expro') return;
