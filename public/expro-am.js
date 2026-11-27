@@ -65,10 +65,8 @@ function xpPending() {
 let xpForm = null;
 function xpQuickHtml() {
   if (xpForm) return xpFormHtml();
-  const pend = xpPending(), am = xpView === xpToday() && new Date().getHours() < 12;
-  return `${pend.length ? `<div class="xlpend"><h4>STILL TO DO TODAY</h4>${pend.map(p => `<div class="${p.hound ? 'hound' : ''}"><b>${p.n}</b>${p.hound ? '<em>put off yesterday</em>' : ''}
-      <button class="go2" data-act="xlform" data-v="${p.k === 'shower' ? 'fresh' : 'exercise'}">LOG IT</button>${p.hound ? '' : `<button class="link" data-act="xloff" data-v="${p.k}">Tomorrow</button>`}</div>`).join('')}</div>` : ''}
-    <h4 class="xlqh">${am ? 'WHAT ELSE HAPPENED THIS MORNING?' : 'QUICK LOG'}</h4>
+  const am = xpView === xpToday() && new Date().getHours() < 12;
+  return `<h4 class="xlqh">${am ? 'WHAT ELSE HAPPENED THIS MORNING?' : 'QUICK LOG'}</h4>
     <div class="xlquick">${XP_QUICK.map(([k, n]) => `<button class="tag" data-act="xlform" data-v="${k}">${n}</button>`).join('')}</div>`;
 }
 const xpNowHM = () => { const n = new Date(); return p2(n.getHours()) + ':' + p2(n.getMinutes()); };
@@ -181,7 +179,7 @@ document.addEventListener('click', ev => {
   if (page !== 'expro') return;
   const b = ev.target.closest('[data-act^="xl"]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v, f = xpForm;
-  if (a === 'xlform') { xpLog = null; xpFormOpen(v); renderExpro(); }
+  if (a === 'xlform') { xpLog = null; xpFormOpen(v); renderExpro(); setTimeout(() => { const f = document.querySelector('.xlform'); if (f) f.scrollIntoView({block: 'center', behavior: 'smooth'}); }); }
   else if (a === 'xlformx') { xpForm = null; renderExpro(); }
   else if (a === 'xlformsave') xpFormSave();
   else if (a === 'xltog' && f) { const k = b.dataset.k; if (b.dataset.multi) f[k] = f[k].includes(v) ? f[k].filter(x => x !== v) : [...f[k], v]; else f[k] = v; renderExpro(); }

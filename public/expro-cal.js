@@ -42,7 +42,7 @@ function xpGridHtml(days, px) {
     const placed = l.map(e => { let i = lanes.findIndex(end => end <= e.start); if (i < 0) { i = lanes.length; lanes.push(0); } lanes[i] = e.start + e.len; return {e, i}; });
     const n = Math.max(1, lanes.length);
     return `<div class="xlcol" data-day="${k}" style="height:${H}px">${k === t && nowM >= lo && nowM <= hi ? `<div class="xlnow" style="top:${y(nowM)}px"></div>` : ''}
-      ${placed.map(({e, i}) => `<button class="xlev" data-act="xlev" data-v="${e.id}" data-day="${k}" style="top:${y(e.start)}px;height:${Math.max(16, e.len / 60 * px - 2)}px;left:${i / n * 100}%;width:${100 / n}%"><b>${esc(e.title)}</b><small>${xpMinTxt(e.start)}${e.len >= 45 ? ' - ' + xpMinTxt(e.start + e.len) : ''}</small></button>`).join('')}</div>`;
+      ${placed.map(({e, i}) => `<button class="xlev${e.goal ? ' goal' : ''}" data-act="xlev" data-v="${e.id}" data-day="${k}" style="top:${y(e.start)}px;height:${Math.max(16, e.len / 60 * px - 2)}px;left:${i / n * 100}%;width:${100 / n}%"><b>${esc(e.title)}</b><small>${xpMinTxt(e.start)}${e.len >= 45 ? ' - ' + xpMinTxt(e.start + e.len) : ''}</small></button>`).join('')}</div>`;
   }).join('');
   return `<div class="xlgrid" style="--n:${days.length};--px:${px}" data-lo="${lo}" data-px="${px}"><div class="xlghead"><span></span>${head}</div>
     <div class="xlgbody"><div class="xlhours" style="height:${H}px">${hours.join('')}</div>${cols}</div></div>`;
@@ -54,7 +54,7 @@ function xpLevelNav(label, step) {
 }
 function xpSchedHtml(k) {   // the day level: that day's events
   const l = xpEventsOn(k);
-  return `<div class="xlday xlsched"><h4 class="xlqh">SCHEDULE</h4>${l.length ? xpGridHtml([k], 44) : '<p class="mute">Nothing booked.</p>'}
+  return `<div class="xlday xlsched"><h4 class="xlqh">SCHEDULE</h4>${l.length || (k === xpToday() && xpTodo().some(i => i.g && i.left)) ? xpGridHtml([k], 44) : '<p class="mute">Nothing booked.</p>'}
     <div class="xlbtns"><button class="go2" data-act="xlevnew" data-v="${k}">+ EVENT</button></div></div>`;
 }
 function xpComingHtml() {
@@ -129,7 +129,7 @@ function xpEvSave() {
   const day = $('xeD').value, s = xpHMmin($('xeS').value || '09:00'); let len = xpHMmin($('xeE').value || '10:00') - s; if (len <= 0) len += 1440;
   if (!day) return flash('Pick a day');
   const old = xpEv.id && all.find(x => x.id === xpEv.id);
-  const e = {...(old || {id: xpId('ev'), kind: 'event', is_public: false, created: new Date().toISOString()}), title, day, start: s, len: Math.min(len, 1440), rep: $('xeR').checked ? 'w' : undefined, notes: $('xeN').value.trim() || undefined};
+  const e = {...(old || {id: xpId('ev'), kind: 'event', is_public: false, created: new Date().toISOString()}), title, day, start: s, len: Math.min(len, 1440), rep: $('xeR').checked ? 'w' : undefined, notes: $('xeN').value.trim() || undefined, goal: xpEv.goal || (old && old.goal) || undefined};
   xpEv = null;
   xpSave([e], `"${title}" ${old ? 'saved' : 'is on the calendar'}`);
 }

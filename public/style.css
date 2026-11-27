@@ -1090,3 +1090,19 @@ textarea{
 .xlcard textarea{width:100%;font:inherit;padding:10px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
 .xlcard .xlrow2 label{font-size:12px;color:var(--mute);display:grid;gap:4px}
 @media (max-width:600px){.xlgrid{--gut:32px}.xlev{font-size:10px;padding:1px 2px}.xlev small{display:none}.xlmd{min-height:58px;padding:2px}.xlmd span{display:none}.xlmd em{font-size:10px}}
+/* EXPRO: goals. TO DO at the top; drag the :: handle onto the calendar */
+.xltodo{background:var(--card);border:1px solid var(--line);padding:10px 12px;display:grid;gap:6px}
+.xltodoh{display:flex;justify-content:space-between;align-items:baseline}.xltodoh .xlqh{margin:0}
+.xltd{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+.xltd.hound{border-left:4px solid #d92d20;padding-left:8px}.xltd.hound small{color:#d92d20}.xltd.warn small{color:#d92d20}
+.xltdn{flex:1;min-width:0;display:grid;text-align:left;background:none;border:0;color:var(--ink);font:inherit;cursor:pointer;padding:0}
+.xltdn b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xltdn small{font-size:12px;color:var(--mute)}
+.xltd .go2{margin:0;padding:8px 14px;flex:0 0 auto}.xltd .link{flex:0 0 auto;font-size:13px}
+.xlgrab{flex:0 0 22px;height:36px;display:grid;place-items:center;cursor:grab;touch-action:none;user-select:none;color:var(--mute);font-weight:700;letter-spacing:-1px;border:1px dashed var(--line)}
+.xlgrab.off{border:0;cursor:default}
+.xlghost{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 10px;font-size:13px;font-weight:600}
+.xlcol.drop{outline:2px solid var(--ink);outline-offset:-2px}
+.xlev.goal{background:var(--card);color:var(--ink);border:2px solid var(--ink)}
+.xlgdays{display:flex;flex-wrap:wrap;gap:4px}.xlgdays .tag{margin:0;display:grid;justify-items:center;padding:4px 8px;min-width:44px;font-size:14px}.xlgdays small{font-size:9px;opacity:.7}
+.xlgprog{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:10px}.xlgprog small{font-size:12px;color:var(--mute)}
+.xlgprog i{display:block;height:6px;background:var(--line)}.xlgprog u{display:block;height:100%;background:#2a9d5c}

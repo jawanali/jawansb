@@ -113,8 +113,9 @@ function renderExpro() {
     ${alerts.map(x => `<div class="xlwarn"><b>${esc(x)}</b></div>`).join('')}
     <div class="xlqol">${w.map(x => `<div class="${x.q != null && x.q < 2.5 ? 'bad' : ''}"><small>${x.n.toUpperCase()}</small><b>${x.q != null ? x.q.toFixed(2) : '-'}</b></div>`).join('')}</div>
     ${!rec ? `<button class="go xlmorning" data-act="xlwiz">GOOD MORNING: LOG YOUR WAKE-UP</button>` : ''}
+    ${xpLevel === 'day' && xpView === t ? xpTodoHtml() : ''}
     ${xpStripHtml()}
-    ${xpLevel !== 'day' ? (xpLevel === 'week' ? xpWeekHtml() : xpLevel === 'month' ? xpMonthHtml() : xpYearHtml()) : `
+    ${xpLevel !== 'day' ? (xpLevel === 'week' ? xpPlotHtml() + xpWeekHtml() : xpLevel === 'month' ? xpMonthHtml() : xpYearHtml()) : `
     ${xpView === t ? xpComingHtml() : ''}
     <div class="xlday">
       <div class="xlnav"><button class="ib" data-act="xlday" data-v="-1" aria-label="Day before">&larr;</button><b>${esc(xpDayName(xpView))}</b><button class="ib" data-act="xlday" data-v="1" aria-label="Day after">&rarr;</button>${xpView !== t ? '<button class="link" data-act="xlday" data-v="0">Today</button>' : ''}<span class="xldq">${dq != null ? dq.toFixed(2) : ''}</span></div>
@@ -127,6 +128,7 @@ function renderExpro() {
     ${xpAmStats()}`}
   </div>
   ${xpEv ? xpEvHtml() : ''}
+  ${xpGoal ? xpGoalHtml() : ''}
   ${xpWiz ? xpWizHtml() : ''}`;
   if (xpLog) setTimeout(() => $('xlT') && !$('xlT').value && $('xlT').focus({preventScroll: true}));
 }
@@ -185,7 +187,7 @@ function xpAsk(hs) {   // the first regular thing you haven't decided about yet
 /* --- logging anything --- */
 function xpLogForm() {
   const f = xpLog, titles = [...new Set(xpActs().filter(a => !a.what).map(a => a.title))].slice(-200);
-  return `<div class="xlform">
+  return `<div class="xlform">${f.goal ? `<h4 class="xlqh">WORK ON A GOAL</h4>` : ''}
     <input id="xlT" placeholder="What did you do?" maxlength="80" autocomplete="off" list="xlTitles" value="${esc(f.title || '')}"><datalist id="xlTitles">${titles.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
     <div class="xlrow2"><label>Ended<input id="xlE" type="time" value="${f.end}"></label>
       <label>Took<span class="xlhm"><input id="xlH" type="number" min="0" max="23" inputmode="numeric" value="${f.h}"><small>hours</small><input id="xlM" type="number" min="0" max="59" inputmode="numeric" value="${f.m}"><small>minutes</small></span></label></div>
@@ -202,7 +204,7 @@ function xpLogSave() {
   const start = new Date(end - m * 6e4);
   const prev = [...xpActs()].reverse().find(a => key(a.title) === key(title));   // the same thing again: same tags
   const a = {id: xpId('a'), kind: 'act', is_public: false, title, day: xpView, start: start.toISOString(), end: end.toISOString(), minutes: m, rating: xpLog.rating,
-    types: prev ? prev.types : [], people: prev ? prev.people : [], places: prev ? prev.places : [], created: new Date().toISOString()};
+    types: prev ? prev.types : [], people: prev ? prev.people : [], places: prev ? prev.places : [], goal: xpLog.goal, created: new Date().toISOString()};
   xpLog = null;
   xpSave([a], `Logged "${title}"`);
 }
