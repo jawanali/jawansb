@@ -113,15 +113,20 @@ function renderExpro() {
     ${alerts.map(x => `<div class="xlwarn"><b>${esc(x)}</b></div>`).join('')}
     <div class="xlqol">${w.map(x => `<div class="${x.q != null && x.q < 2.5 ? 'bad' : ''}"><small>${x.n.toUpperCase()}</small><b>${x.q != null ? x.q.toFixed(2) : '-'}</b></div>`).join('')}</div>
     ${!rec ? `<button class="go xlmorning" data-act="xlwiz">GOOD MORNING: LOG YOUR WAKE-UP</button>` : ''}
+    ${xpStripHtml()}
+    ${xpLevel !== 'day' ? (xpLevel === 'week' ? xpWeekHtml() : xpLevel === 'month' ? xpMonthHtml() : xpYearHtml()) : `
+    ${xpView === t ? xpComingHtml() : ''}
     <div class="xlday">
-      <div class="xlnav"><button class="ib" data-act="xlday" data-v="-1" aria-label="Day before">&larr;</button><b>${esc(xpDayName(xpView))}</b><button class="ib" data-act="xlday" data-v="1" aria-label="Day after"${xpView >= t ? ' disabled' : ''}>&rarr;</button>${xpView !== t ? '<button class="link" data-act="xlday" data-v="0">Today</button>' : ''}<span class="xldq">${dq != null ? dq.toFixed(2) : ''}</span></div>
+      <div class="xlnav"><button class="ib" data-act="xlday" data-v="-1" aria-label="Day before">&larr;</button><b>${esc(xpDayName(xpView))}</b><button class="ib" data-act="xlday" data-v="1" aria-label="Day after">&rarr;</button>${xpView !== t ? '<button class="link" data-act="xlday" data-v="0">Today</button>' : ''}<span class="xldq">${dq != null ? dq.toFixed(2) : ''}</span></div>
       ${vr && !vr.skipped ? `<p class="mute xlmeta">${[vr.sleepMin != null ? 'Slept ' + dur(vr.sleepMin) : '', vr.wake ? 'up ' + xpClock(vr.wake) : '', vr.fell ? 'fell back asleep' : ''].filter(Boolean).join(', ')} <button class="link" data-act="xlwiz" data-v="${xpView}">Redo morning</button></p>` : xpView !== t ? `<p class="mute xlmeta">No morning logged. <button class="link" data-act="xlwiz" data-v="${xpView}">Log it</button></p>` : ''}
-      <ul class="xllist">${acts.map(xpRow).join('') || '<li class="mute xlnone">Nothing logged yet.</li>'}</ul>
-      ${xpLog ? xpLogForm() : `${xpQuickHtml()}${xpForm ? '' : `<div class="xlbtns"><button class="go" data-act="xllog">+ LOG SOMETHING ELSE</button>`}${xpView === t && (new Date().getHours() >= 17 || new Date().getHours() < 4) ? '<button class="go2" data-act="xlbed">GOING TO BED</button>' : ''}${xpForm ? '' : '</div>'}`}
+      ${xpView > t ? '' : `<ul class="xllist">${acts.map(xpRow).join('') || '<li class="mute xlnone">Nothing logged yet.</li>'}</ul>
+      ${xpLog ? xpLogForm() : `${xpQuickHtml()}${xpForm ? '' : `<div class="xlbtns"><button class="go" data-act="xllog">+ LOG SOMETHING ELSE</button>`}${xpView === t && (new Date().getHours() >= 17 || new Date().getHours() < 4) ? '<button class="go2" data-act="xlbed">GOING TO BED</button>' : ''}${xpForm ? '' : '</div>'}`}`}
     </div>
+    ${xpSchedHtml(xpView)}
     ${xpStreaksHtml()}
-    ${xpAmStats()}
+    ${xpAmStats()}`}
   </div>
+  ${xpEv ? xpEvHtml() : ''}
   ${xpWiz ? xpWizHtml() : ''}`;
   if (xpLog) setTimeout(() => $('xlT') && !$('xlT').value && $('xlT').focus({preventScroll: true}));
 }
@@ -231,7 +236,7 @@ function xpWizHtml() {
         <label>How do you feel about falling back asleep?</label>${xpStarPick('fellR', w.fellR)}` : ''}`,
     coffee: `<h2>Coffee maker?</h2>${xpYN('coffee', w.coffee)}${w.coffee ? `<label>How was the coffee?</label>${xpStarPick('coffeeR', w.coffeeR)}` : ''}`,
     adderall: `<h2>Adderall?</h2>${xpYN('adderall', w.adderall)}${w.adderall ? `<label>How was it?</label>${xpStarPick('adderallR', w.adderallR)}` : ''}`,
-    done: `<h2>${today ? 'Morning logged' : 'Ready'}</h2>${xpWizSummary()}`
+    done: `<h2>${today ? 'Morning logged' : 'Ready'}</h2>${xpWizSummary()}${today ? xpComingHtml() : ''}`
   }[s];
   return `<div class="xlwiz"><div class="xlcard">
     <div class="xlsteps">${XP_STEPS.map((x, i) => `<i class="${i <= w.step ? 'on' : ''}"></i>`).join('')}</div>
@@ -329,7 +334,7 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act^="xl"]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v;
   if (a === 'xlnop') return;   // the EXP checkbox inside a row: don't open the row
-  if (a === 'xlday') { xpView = v === '0' ? xpToday() : xpShift(xpView, +v); if (xpView > xpToday()) xpView = xpToday(); xpLog = xpForm = null; renderExpro(); }
+  if (a === 'xlday') { xpView = v === '0' ? xpToday() : xpShift(xpView, +v); xpLog = xpForm = null; renderExpro(); }
   else if (a === 'xledit') { const o = all.find(x => x.id === v); if (o) openModal('e', o); }
   else if (a === 'xllog') { const n = new Date(); xpForm = null; xpLog = {end: p2(n.getHours()) + ':' + p2(n.getMinutes()), h: 0, m: 30, rating: 0}; renderExpro(); }
   else if (a === 'xllogx') { xpLog = null; renderExpro(); }

@@ -1,0 +1,170 @@
+/* ===== EXPRO: the calendar (loads after expro.js and expro-am.js).
+   Four levels: DAY (your log, plus that day's schedule), WEEK (seven days of events; each day's morning routine folded into a
+   strip of squares at the top), MONTH (every day's quality of life and its events at a glance) and YEAR (the year in review).
+   The timeline preview under the quality-of-life numbers shows the next level: click it to go there. It climbs
+   day > week > month > year, then comes back down month > week > day.
+   Only events go on the calendar (things booked in advance: work, plans, appointments), not your logged activities.
+   An event: {kind "event", title, day, start (minutes after midnight), len (minutes), notes, rep ('w' = every week), skip: [days]}. */
+
+let xpLevel = 'day', xpDir = 1, xpEv = null;
+const XP_LEVELS = ['day', 'week', 'month', 'year'];
+const xpMon = k => xpShift(k, -((new Date(k + 'T12:00').getDay() + 6) % 7));   // the Monday of k's week
+const xpWeekDays = k => { const m = xpMon(k); return [0, 1, 2, 3, 4, 5, 6].map(i => xpShift(m, i)); };
+const xpFmt = (k, o) => new Date(k + 'T12:00').toLocaleDateString(undefined, o);
+const xpMinTxt = m => { const h = Math.floor(m / 60) % 24, mm = m % 60; return `${h % 12 || 12}${mm ? ':' + p2(mm) : ''}${h < 12 ? 'am' : 'pm'}`; };
+const xpHMmin = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+const xpQcls = q => q == null ? '' : q < 2.5 ? ' qb' : q < 3.5 ? ' qm' : ' qg';
+
+/* --- events --- */
+const xpEvents = () => all.filter(x => x.kind === 'event');
+const xpEventsOn = k => xpEvents().filter(e => (e.day === k || (e.rep === 'w' && e.day < k && xpGap(e.day, k) % 7 === 0)) && !(e.skip || []).includes(k)).sort((a, b) => a.start - b.start);
+const xpGap = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5);
+function xpComing() {   // the next week's events, for the morning
+  const out = [];
+  for (let i = 0; i < 7; i++) { const k = xpShift(xpToday(), i); xpEventsOn(k).forEach(e => out.push({e, k})); }
+  return out;
+}
+
+/* --- the time grid: one column per day --- */
+function xpGridHtml(days, px) {
+  let lo = 7 * 60, hi = 23 * 60;
+  days.forEach(k => xpEventsOn(k).forEach(e => { lo = Math.min(lo, Math.floor(e.start / 60) * 60); hi = Math.max(hi, Math.min(1440, Math.ceil((e.start + e.len) / 60) * 60)); }));
+  const H = (hi - lo) / 60 * px, y = m => (m - lo) / 60 * px, t = xpToday(), now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
+  const habits = xpAllHabits().filter(h => xpImp(h) && (h.per || 'd') === 'd'), recs = new Map(xpDays().map(r => [r.day, r]));
+  const head = days.map(k => {
+    const sq = k <= t ? habits.map(h => { const v = h.f(recs.get(k) || {}, k), tn = xpTone(h).tone; const c = v == null ? '' : tn > 0 ? (v ? 'good' : 'bad') : tn < 0 ? (v ? 'bad' : 'good') : v ? 'on' : 'off';
+      return `<i class="${c}" title="${esc(h.n)}: ${v == null ? 'no answer' : v ? 'yes' : 'no'}"></i>`; }).join('') : '';
+    return `<button class="xlgh${k === t ? ' now' : ''}" data-act="xlgoday" data-v="${k}"><small>${xpFmt(k, {weekday: 'short'}).toUpperCase()}</small><b>${+k.slice(8)}</b>${sq ? `<span class="xlsq">${sq}</span>` : ''}</button>`;
+  }).join('');
+  const hours = []; for (let m = lo; m < hi; m += 60) hours.push(`<div class="xlhr" style="top:${y(m)}px"><span>${xpMinTxt(m)}</span></div>`);
+  const cols = days.map(k => {
+    const l = xpEventsOn(k), lanes = [];
+    const placed = l.map(e => { let i = lanes.findIndex(end => end <= e.start); if (i < 0) { i = lanes.length; lanes.push(0); } lanes[i] = e.start + e.len; return {e, i}; });
+    const n = Math.max(1, lanes.length);
+    return `<div class="xlcol" data-day="${k}" style="height:${H}px">${k === t && nowM >= lo && nowM <= hi ? `<div class="xlnow" style="top:${y(nowM)}px"></div>` : ''}
+      ${placed.map(({e, i}) => `<button class="xlev" data-act="xlev" data-v="${e.id}" data-day="${k}" style="top:${y(e.start)}px;height:${Math.max(16, e.len / 60 * px - 2)}px;left:${i / n * 100}%;width:${100 / n}%"><b>${esc(e.title)}</b><small>${xpMinTxt(e.start)}${e.len >= 45 ? ' - ' + xpMinTxt(e.start + e.len) : ''}</small></button>`).join('')}</div>`;
+  }).join('');
+  return `<div class="xlgrid" style="--n:${days.length};--px:${px}" data-lo="${lo}" data-px="${px}"><div class="xlghead"><span></span>${head}</div>
+    <div class="xlgbody"><div class="xlhours" style="height:${H}px">${hours.join('')}</div>${cols}</div></div>`;
+}
+
+/* --- the four levels --- */
+function xpLevelNav(label, step) {
+  return `<div class="xlnav"><button class="ib" data-act="xlstep" data-v="-${step}" aria-label="Back">&larr;</button><b>${esc(label)}</b><button class="ib" data-act="xlstep" data-v="${step}" aria-label="Forward">&rarr;</button><button class="link" data-act="xlstep" data-v="0">Today</button></div>`;
+}
+function xpSchedHtml(k) {   // the day level: that day's events
+  const l = xpEventsOn(k);
+  return `<div class="xlday xlsched"><h4 class="xlqh">SCHEDULE</h4>${l.length ? xpGridHtml([k], 44) : '<p class="mute">Nothing booked.</p>'}
+    <div class="xlbtns"><button class="go2" data-act="xlevnew" data-v="${k}">+ EVENT</button></div></div>`;
+}
+function xpComingHtml() {
+  const l = xpComing(); if (!l.length) return '';
+  return `<div class="xlcoming"><h4 class="xlqh">COMING UP</h4>${l.slice(0, 8).map(({e, k}) => `<button class="xlcome" data-act="xlev" data-v="${e.id}" data-day="${k}"><span>${k === xpToday() ? 'Today' : xpFmt(k, {weekday: 'short'})} ${xpMinTxt(e.start)}</span><b>${esc(e.title)}</b></button>`).join('')}</div>`;
+}
+function xpWeekHtml() {
+  const d = xpWeekDays(xpView), label = `${xpFmt(d[0], {month: 'short', day: 'numeric'})} - ${xpFmt(d[6], {month: 'short', day: 'numeric'})}`;
+  return `<div class="xlday">${xpLevelNav(label, 7)}${xpGridHtml(d, 36)}<div class="xlbtns"><button class="go2" data-act="xlevnew" data-v="${xpView}">+ EVENT</button></div></div>`;
+}
+function xpMonthHtml() {
+  const first = xpView.slice(0, 8) + '01', start = xpMon(first), t = xpToday(), cells = [];
+  for (let i = 0; i < 42; i++) { const k = xpShift(start, i); if (i >= 35 && k.slice(0, 7) !== first.slice(0, 7)) break; cells.push(k); }
+  return `<div class="xlday">${xpLevelNav(xpFmt(first, {month: 'long', year: 'numeric'}), 'm')}
+    <div class="xlmonth">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<small>${x}</small>`).join('')}
+    ${cells.map(k => { const q = k <= t ? xpDayQol(k) : null, ev = xpEventsOn(k);
+      return `<button class="xlmd${k.slice(0, 7) !== first.slice(0, 7) ? ' out' : ''}${k === t ? ' now' : ''}${xpQcls(q)}" data-act="xlgoday" data-v="${k}"><b>${+k.slice(8)}</b>${q != null ? `<em>${q.toFixed(1)}</em>` : ''}${ev.slice(0, 2).map(e => `<span>${esc(e.title)}</span>`).join('')}${ev.length > 2 ? `<span>+${ev.length - 2}</span>` : ''}</button>`; }).join('')}</div></div>`;
+}
+function xpYearHtml() {   // the year in review
+  const y = xpView.slice(0, 4), acts = xpActs().filter(a => a.day.startsWith(y)), q = xpQol(acts);
+  const months = [...Array(12)].map((_, i) => { const m = `${y}-${p2(i + 1)}`, l = acts.filter(a => a.day.startsWith(m)); return {m, q: xpQol(l), n: l.length}; });
+  const by = new Map(); acts.filter(a => !['wake', 'sleep', 'coffee', 'adderall', 'fellback'].includes(a.what)).forEach(a => { const k = key(a.title), o = by.get(k) || {n: a.title, c: 0, r: [], min: 0}; o.c++; o.r.push(a.rating); o.min += a.minutes || 0; by.set(k, o); });
+  const top = [...by.values()].sort((a, b) => b.c - a.c).slice(0, 8), loved = [...by.values()].filter(o => o.c >= 3).sort((a, b) => xpAvg(b.r) - xpAvg(a.r)).slice(0, 5);
+  const days = xpDays().filter(r => r.day.startsWith(y) && r.wake), sleep = xpAvg(days.filter(r => r.sleepMin != null).map(r => r.sleepMin));
+  const wake = xpAvg(days.map(r => { const d = new Date(r.wake); return d.getHours() * 60 + d.getMinutes(); }));
+  const hs = xpAllHabits().map(h => { let c = 0; const recs = new Map(xpDays().map(r => [r.day, r])); for (let k = y + '-01-01'; k <= xpToday() && k.startsWith(y); k = xpShift(k, 1)) if (h.f(recs.get(k) || {}, k)) c++; return {h, c, s: xpStreaks(h), tn: xpTone(h)}; }).filter(o => o.c);
+  const hrs = acts.reduce((s, a) => s + (a.what === 'sleep' ? 0 : a.minutes || 0), 0);
+  return `<div class="xlday xlyear">${xpLevelNav(y, 'y')}
+    <div class="xlyq${xpQcls(q)}"><small>QUALITY OF LIFE</small><b>${q != null ? q.toFixed(2) : '-'}</b><span>${acts.length} things logged, ${Math.round(hrs / 60)} hours of them${days.length ? `, ${days.length} mornings` : ''}</span></div>
+    <div class="xlybars">${months.map(o => `<div class="${xpQcls(o.q).trim()}" title="${xpFmt(o.m + '-15', {month: 'long'})}: ${o.q != null ? o.q.toFixed(2) : 'nothing logged'}"><i style="height:${o.q != null ? o.q / 5 * 100 : 0}%"></i><small>${xpFmt(o.m + '-15', {month: 'narrow'})}</small></div>`).join('')}</div>
+    <div class="xlstats">
+      ${days.length ? `<div><h4>MORNINGS</h4><p>${sleep != null ? `Slept ${dur(Math.round(sleep))} a night on average` : ''}</p><p>Up at ${xpMinTxt(Math.round(wake))} on average</p></div>` : ''}
+      ${top.length ? `<div><h4>WHAT YOU DID MOST</h4>${top.map(o => `<p>${esc(o.n)}: ${o.c} times, ${xpAvg(o.r).toFixed(1)} stars</p>`).join('')}</div>` : ''}
+      ${loved.length ? `<div><h4>WHAT YOU ENJOYED MOST</h4>${loved.map(o => `<p>${esc(o.n)}: ${xpAvg(o.r).toFixed(1)} stars (${o.c} times)</p>`).join('')}</div>` : ''}
+      ${hs.length ? `<div><h4>HABITS</h4>${hs.map(o => `<p class="${o.tn.learned ? (o.tn.tone > 0 ? 'good' : o.tn.tone < 0 ? 'bad' : '') : ''}">${esc(o.h.n)}: ${o.c} days, best run ${o.s.bestOn}${o.tn.learned && o.tn.tone ? (o.tn.tone > 0 ? ', good for you' : ', bad for you') : ''}${xpImp(o.h) ? '' : ' (background)'}</p>`).join('')}</div>` : ''}
+    </div></div>`;
+}
+
+/* --- the timeline preview: shows (and takes you to) the next level --- */
+function xpStripHtml() {
+  const i = XP_LEVELS.indexOf(xpLevel), to = XP_LEVELS[xpLevel === 'year' ? 2 : xpLevel === 'day' ? 1 : i + xpDir], t = xpToday();
+  let body = '';
+  if (to === 'week') body = xpWeekDays(xpView).map(k => `<span class="${k === t ? 'now' : ''}${xpQcls(k <= t ? xpDayQol(k) : null)}"><small>${xpFmt(k, {weekday: 'narrow'})}</small><b>${+k.slice(8)}</b>${xpEventsOn(k).slice(0, 3).map(() => '<i></i>').join('')}</span>`).join('');
+  if (to === 'month') { const s = xpMon(xpView.slice(0, 8) + '01'); body = [...Array(35)].map((_, j) => { const k = xpShift(s, j); return `<span class="${k.slice(0, 7) !== xpView.slice(0, 7) ? 'out' : ''}${k === t ? ' now' : ''}${xpQcls(k <= t ? xpDayQol(k) : null)}">${xpEventsOn(k).length ? '<i></i>' : ''}</span>`; }).join(''); }
+  if (to === 'year') body = [...Array(12)].map((_, j) => { const m = `${xpView.slice(0, 4)}-${p2(j + 1)}`; return `<span class="${m === t.slice(0, 7) ? 'now' : ''}${xpQcls(xpQol(xpActs().filter(a => a.day.startsWith(m))))}"><small>${xpFmt(m + '-15', {month: 'narrow'})}</small></span>`; }).join('');
+  if (to === 'day') body = `<span class="wide"><b>${esc(xpDayName(xpView))}</b><small>${xpEventsOn(xpView).length} events</small></span>`;
+  const name = {day: 'BACK TO THE DAY', week: 'THIS WEEK', month: xpFmt(xpView, {month: 'long'}).toUpperCase(), year: xpView.slice(0, 4) + ' IN REVIEW'}[to];
+  return `<button class="xlstrip to-${to}" data-act="xllevel" data-v="${to}"><small>${name}</small><span class="xlstripb">${body}</span></button>`;
+}
+
+/* --- adding and changing an event (a sheet at the bottom) --- */
+function xpEvHtml() {
+  const f = xpEv, e = f.id && all.find(x => x.id === f.id);
+  return `<div class="xlwiz xlsheet"><div class="xlcard">
+    <h2>${e ? 'Event' : 'New event'}</h2>
+    <input id="xeT" placeholder="What is it?" maxlength="80" value="${esc(f.title)}" autocomplete="off">
+    <div class="xlrow2"><label>Day<input id="xeD" type="date" value="${f.day}"></label></div>
+    <div class="xlrow2"><label>Starts<input id="xeS" type="time" value="${f.s}"></label><label>Ends<input id="xeE" type="time" value="${f.e}"></label></div>
+    <label class="chk"><input id="xeR" type="checkbox"${f.rep ? ' checked' : ''}> Every week</label>
+    <textarea id="xeN" rows="2" placeholder="Notes">${esc(f.notes || '')}</textarea>
+    <div class="xlbtns"><button class="go" data-act="xlevsave">SAVE</button><button class="go2" data-act="xlevx">CANCEL</button></div>
+    ${e ? `<div class="xlbtns">${e.rep ? `<button class="link" data-act="xlevdel" data-v="one">Delete this one (${xpFmt(f.at, {month: 'short', day: 'numeric'})})</button><button class="link" data-act="xlevdel" data-v="all">Delete every week</button>` : '<button class="link" data-act="xlevdel" data-v="all">Delete</button>'}</div>` : ''}
+  </div></div>`;
+}
+function xpEvOpen(id, k, min) {
+  const e = id && all.find(x => x.id === id), hm = m => p2(Math.floor(m / 60) % 24) + ':' + p2(m % 60);
+  xpEv = e ? {id, title: e.title, day: e.rep ? e.day : e.day, at: k || e.day, s: hm(e.start), e: hm(e.start + e.len), rep: e.rep === 'w', notes: e.notes}
+    : {title: '', day: k, at: k, s: hm(min ?? 600), e: hm((min ?? 600) + 60), rep: false, notes: ''};
+}
+function xpEvSave() {
+  const title = $('xeT').value.trim(); if (!title) return $('xeT').focus();
+  const day = $('xeD').value, s = xpHMmin($('xeS').value || '09:00'); let len = xpHMmin($('xeE').value || '10:00') - s; if (len <= 0) len += 1440;
+  if (!day) return flash('Pick a day');
+  const old = xpEv.id && all.find(x => x.id === xpEv.id);
+  const e = {...(old || {id: xpId('ev'), kind: 'event', is_public: false, created: new Date().toISOString()}), title, day, start: s, len: Math.min(len, 1440), rep: $('xeR').checked ? 'w' : undefined, notes: $('xeN').value.trim() || undefined};
+  xpEv = null;
+  xpSave([e], `"${title}" ${old ? 'saved' : 'is on the calendar'}`);
+}
+
+/* --- clicks --- */
+document.addEventListener('click', ev => {
+  if (page !== 'expro') return;
+  const col = ev.target.closest('.xlcol');
+  if (col && !ev.target.closest('.xlev')) {   // an empty spot on the calendar: a new event there, on the half hour
+    const g = col.closest('.xlgrid'), m = +g.dataset.lo + (ev.clientY - col.getBoundingClientRect().top) / +g.dataset.px * 60;
+    xpEvOpen(null, col.dataset.day, Math.max(0, Math.floor(m / 30) * 30)); renderExpro(); return;
+  }
+  const b = ev.target.closest('[data-act^="xl"]'); if (!b) return;
+  const a = b.dataset.act, v = b.dataset.v;
+  if (a === 'xllevel') { xpDir = v === 'year' ? -1 : v === 'day' ? 1 : xpDir; xpLevel = v; xpLog = xpForm = null; renderExpro(); }
+  else if (a === 'xlgoday') { xpView = v; xpLevel = 'day'; xpDir = 1; renderExpro(); scrollTo(0, 0); }
+  else if (a === 'xlstep') {
+    if (v === '0') xpView = xpToday();
+    else if (v.endsWith('m')) { const d = new Date(xpView.slice(0, 8) + '15T12:00'); d.setMonth(d.getMonth() + (v[0] === '-' ? -1 : 1)); xpView = xpKey(d); }
+    else if (v.endsWith('y')) xpView = `${+xpView.slice(0, 4) + (v[0] === '-' ? -1 : 1)}-${xpView.slice(5)}`;
+    else xpView = xpShift(xpView, +v);
+    renderExpro();
+  }
+  else if (a === 'xlev') { xpEvOpen(v, b.dataset.day); renderExpro(); }
+  else if (a === 'xlevnew') { xpEvOpen(null, v); renderExpro(); setTimeout(() => $('xeT') && $('xeT').focus()); }
+  else if (a === 'xlevx') { xpEv = null; renderExpro(); }
+  else if (a === 'xlevsave') xpEvSave();
+  else if (a === 'xlevdel') {
+    const e = all.find(x => x.id === xpEv.id), at = xpEv.at; xpEv = null;
+    if (v === 'one') xpSave([{...e, skip: [...(e.skip || []), at]}], `"${e.title}" removed on ${xpFmt(at, {month: 'short', day: 'numeric'})}`);
+    else xpDelete([e.id]).then(() => flash(`"${e.title}" deleted`));
+  }
+});
+document.addEventListener('keydown', ev => {
+  if (page !== 'expro') return;
+  if (ev.key === 'Escape' && xpEv) { xpEv = null; renderExpro(); }
+  if (ev.key === 'Enter' && xpEv && ev.target.tagName === 'INPUT') { ev.preventDefault(); xpEvSave(); }
+});

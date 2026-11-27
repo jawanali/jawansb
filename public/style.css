@@ -1039,3 +1039,54 @@ textarea{
 .xlbg{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
 .xlbg li{display:flex;align-items:baseline;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}.xlbg li span{flex:1}
 .xlbg small{color:var(--mute)}.xlbg small.good{color:#2a9d5c}.xlbg small.bad{color:#d92d20}
+/* EXPRO: the calendar. Day / week / month / year, and the timeline preview that steps between them */
+.xlstrip{display:grid;gap:6px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);padding:10px 12px;cursor:pointer;color:var(--ink);font:inherit}
+.xlstrip>small{font-size:10px;letter-spacing:1.5px;color:var(--mute);font-weight:600}
+.xlstripb{display:grid;gap:3px}
+.to-week .xlstripb{grid-template-columns:repeat(7,1fr)}.to-week .xlstripb span{display:grid;justify-items:center;padding:4px 0;border:1px solid var(--line);min-height:44px;align-content:start;gap:2px}
+.to-week .xlstripb small{font-size:9px;color:var(--mute)}.to-week .xlstripb b{font-size:13px}.to-week .xlstripb i{display:block;width:60%;height:3px;background:var(--ink);opacity:.6}
+.to-month .xlstripb{grid-template-columns:repeat(7,1fr)}.to-month .xlstripb span{height:14px;border:1px solid var(--line);position:relative}.to-month .xlstripb span.out{opacity:.35}
+.to-month .xlstripb i{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:var(--ink)}
+.to-year .xlstripb{grid-template-columns:repeat(12,1fr)}.to-year .xlstripb span{display:grid;place-items:center;height:28px;border:1px solid var(--line);font-size:10px}
+.to-day .xlstripb span{display:flex;justify-content:space-between;align-items:baseline}.to-day .xlstripb small{color:var(--mute);font-size:12px}
+.xlstripb .now{outline:2px solid var(--ink);outline-offset:-2px}
+.xl .qg{background:color-mix(in srgb,#2a9d5c 22%,transparent)}.xl .qm{background:color-mix(in srgb,#e69500 16%,transparent)}.xl .qb{background:color-mix(in srgb,#d92d20 22%,transparent)}
+.xlcoming{display:grid;gap:4px}.xlcoming .xlqh{margin-bottom:2px}
+.xlcome{display:flex;gap:10px;align-items:baseline;text-align:left;background:var(--card);border:1px solid var(--line);padding:8px 10px;color:var(--ink);font:inherit;cursor:pointer}
+.xlcome span{flex:0 0 92px;font-size:12px;color:var(--mute)}.xlcome b{font-weight:600}
+.xlsched .xlbtns{margin-top:10px}
+/* the time grid */
+.xlgrid{--gut:40px;font-size:12px}
+.xlghead{display:grid;grid-template-columns:var(--gut) repeat(var(--n),minmax(0,1fr));gap:2px;position:sticky;top:0;z-index:2;background:var(--card);padding-bottom:4px}
+.xlgh{display:grid;justify-items:center;gap:2px;background:none;border:1px solid transparent;color:var(--ink);font:inherit;padding:4px 0;cursor:pointer;min-width:0}
+.xlgh small{font-size:9px;letter-spacing:1px;color:var(--mute)}.xlgh b{font-size:15px}.xlgh.now{border-color:var(--ink)}
+.xlsq{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;max-width:100%;padding:0 2px}
+.xlsq i{width:6px;height:6px;border:1px solid var(--mute)}.xlsq i.good{background:#2a9d5c;border-color:#2a9d5c}.xlsq i.bad{background:#d92d20;border-color:#d92d20}.xlsq i.on{background:var(--ink);border-color:var(--ink)}
+.xlgbody{margin-top:10px;display:grid;grid-template-columns:var(--gut) repeat(var(--n),minmax(0,1fr));gap:2px;position:relative}
+.xlhours{position:relative}
+.xlhr{position:absolute;left:0;right:0;pointer-events:none}
+.xlhr span{position:absolute;top:-7px;left:0;font-size:10px;color:var(--mute);background:var(--card);padding-right:4px}
+.xlcol{position:relative;background-color:color-mix(in srgb,var(--ink) 3%,transparent);background-image:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px calc(var(--px) * 1px));cursor:copy}
+.xlnow{position:absolute;left:0;right:0;border-top:2px solid #d92d20;z-index:1}
+.xlev{position:absolute;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;text-align:left;overflow:hidden;background:var(--ink);color:var(--bg);border:1px solid var(--card);padding:2px 4px;font:inherit;font-size:11px;line-height:1.2;cursor:pointer;z-index:1}
+.xlev b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xlev small{display:block;font-size:10px;opacity:.8;white-space:nowrap}
+/* month */
+.xlmonth{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-top:10px}
+.xlmonth>small{text-align:center;font-size:10px;color:var(--mute);padding-bottom:2px}
+.xlmd{display:grid;align-content:start;gap:1px;min-height:74px;padding:4px;text-align:left;border:1px solid var(--line);color:var(--ink);font:inherit;cursor:pointer;min-width:0;background:none}
+.xlmd.out{opacity:.4}.xlmd.now{outline:2px solid var(--ink);outline-offset:-2px}
+.xlmd b{font-size:13px}.xlmd em{font-style:normal;font-size:11px;font-weight:600}
+.xlmd span{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:2px solid var(--ink);padding-left:3px}
+/* year in review */
+.xlyq{display:grid;gap:2px;padding:14px;margin:10px 0;border:1px solid var(--line)}.xlyq small{font-size:10px;letter-spacing:1.5px;color:var(--mute)}.xlyq b{font-size:34px}.xlyq span{font-size:13px;color:var(--mute)}
+.xlybars{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;height:110px;margin-bottom:12px}
+.xl .xlybars div{display:grid;grid-template-rows:1fr auto;background:none}.xlybars i{align-self:end;display:block;background:var(--ink);opacity:.8}
+.xlybars .qg i{background:#2a9d5c;opacity:1}.xlybars .qm i{background:#e69500;opacity:1}.xlybars .qb i{background:#d92d20;opacity:1}
+.xlybars small{text-align:center;font-size:10px;color:var(--mute);padding-top:2px}
+.xlstats p.good{color:#2a9d5c}.xlstats p.bad{color:#d92d20}
+/* the event sheet */
+.xlsheet{align-items:flex-end}.xlsheet .xlcard{border-bottom:0}
+.xlcard .chk{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink)}
+.xlcard textarea{width:100%;font:inherit;padding:10px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.xlcard .xlrow2 label{font-size:12px;color:var(--mute);display:grid;gap:4px}
+@media (max-width:600px){.xlgrid{--gut:32px}.xlev{font-size:10px;padding:1px 2px}.xlev small{display:none}.xlmd{min-height:58px;padding:2px}.xlmd span{display:none}.xlmd em{font-size:10px}}
