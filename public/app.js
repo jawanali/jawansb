@@ -20,7 +20,8 @@ const TAG_KEYS = [...KINDS.map(([k]) => k), ...META_KEYS];   // every kind of ta
 const sel = {types: new Set(), people: new Set(), places: new Set()};
 let all = [], loaded = false, assets = true, page = 'exp', focus = null, sortBy = 'date', sortDir = 'desc', draft = null;
 // Drafts are saved like normal items but marked draft: true, so they stay out of the journal, blog, stats and numbering
-const ents = () => all.filter(x => !x.kind && !x.draft), posts = () => all.filter(x => x.kind === 'post' && !x.draft), drafts = () => all.filter(x => x.draft);
+// EXPRO activities (kind "act") are private unless you share one: then it's an experience like any other
+const ents = () => all.filter(x => (!x.kind || (x.kind === 'act' && x.onExp)) && !x.draft), posts = () => all.filter(x => x.kind === 'post' && !x.draft), drafts = () => all.filter(x => x.draft);
 // the one "settings" item: tag colors and the intro (title + text). saveSettings changes some of it and keeps the rest.
 const settings = () => all.find(x => x.id === 'settings') || {id: 'settings', kind: 'settings'};
 const saveSettings = patch => put({...settings(), ...patch});
@@ -355,7 +356,7 @@ function render() {
   const E = ents(), filtered = KINDS.some(([k]) => sel[k].size);
   const f = E.filter(e => KINDS.every(([k]) => !sel[k].size || tagsOf(e, k).some(t => sel[k].has(key(t))))).sort(cmp), sh = agg(f);
   // page switching + theme
-  document.documentElement.dataset.page = page === 'blog' ? 'blog' : page === 'port' ? 'port' : 'exp';   // each page's colors
+  document.documentElement.dataset.page = page === 'blog' ? 'blog' : page === 'port' ? 'port' : page === 'expro' ? exproTheme() : 'exp';   // each page's colors
   document.documentElement.dataset.view = page;   // which page is open (the newsletter design page uses it to take the right column's space)
   const list = page === 'exp' || page === 'blog';   // the two pages with a board
   $('pgList').hidden = !list; $('pgSet').hidden = page !== 'set'; $('pgPort').hidden = page !== 'port'; $('pgStats').hidden = page !== 'stats';
@@ -365,8 +366,8 @@ function render() {
   $('nvP').classList.toggle('cur', page === 'port'); $('nvE').classList.toggle('cur', page === 'exp' || page === 'set' || page === 'stats'); $('nvB').classList.toggle('cur', page === 'blog');
   $('nvX').hidden = !owner; $('nvX').classList.toggle('cur', page === 'expro');
   // top cards show the filtered numbers while a filter is on
-  const xpe = filtered ? 0 : exproExp();   // your finished EXPRO tasks count too (only you can see them, so visitors' total leaves them out)
-  $('totExp').textContent = (sh.exp + xpe).toLocaleString(); $('totExp').title = xpe ? `${sh.exp.toLocaleString()} from experiences + ${xpe.toLocaleString()} from EXPRO tasks` : ''; $('totQ').textContent = sh.n ? sh.qol.toFixed(2) : '—'; $('totN').textContent = sh.n;
+  const xpe = filtered ? 0 : exproExp();   // your private EXPRO activities count too (only you can see them, so visitors' total leaves them out)
+  $('totExp').textContent = (sh.exp + xpe).toLocaleString(); $('totExp').title = xpe ? `${sh.exp.toLocaleString()} from experiences + ${xpe.toLocaleString()} from EXPRO activities` : ''; $('totQ').textContent = sh.n ? sh.qol.toFixed(2) : '—'; $('totN').textContent = sh.n;
   $('lblExp').textContent = filtered ? 'FILTERED EXP' : 'TOTAL EXP'; $('lblQ').textContent = filtered ? 'FILTERED QoL' : 'QUALITY OF LIFE'; $('lblN').textContent = filtered ? 'MATCHING' : 'EXPERIENCES';
   $('side').hidden = page !== 'exp';   // stats and filters only on the EXP page
   $('statsLink').hidden = !owner;
@@ -634,7 +635,7 @@ function drawDrafts() {
 }
 function suggest(k) {
   const q = $('i-' + k).value.trim().toLowerCase(), box = $('s-' + k);
-  const known = (k === 'types' ? xpDomains() : uniq(k, ents().flatMap(e => tagsOf(e, k)))).filter(n => !draft[k].some(x => key(x) === key(n)));   // Types and EXPRO domains are one list
+  const known = uniq(k, all.filter(x => (!x.kind || x.kind === 'act') && !x.draft).flatMap(e => tagsOf(e, k))).filter(n => !draft[k].some(x => key(x) === key(n)));   // tags from experiences and EXPRO activities
   const starts = n => n.toLowerCase().startsWith(q);
   const hits = q ? known.filter(n => n.toLowerCase().includes(q)).sort((a, b) => starts(b) - starts(a)).slice(0, 6) : [];
   box.innerHTML = hits.map(n => `<button type="button" class="sg" data-act="pick" data-k="${k}" data-v="${esc(n)}">${esc(n)}</button>`).join('');
@@ -858,7 +859,7 @@ async function save(asDraft) {
       pvShow: draft.pv.show, pvOrder: draft.pv.order || undefined, pvC: draft.pv.c, pvR: draft.pv.r, pvImg: draft.pv.img, pvImgH: draft.pv.imgH}
     : {id, ...extra, title: t, desc: d, html, start: iso(s), end: iso(e), minutes: m || 0, rating: draft.rating, types: draft.types, people: draft.people, places: draft.places, images, imgH, order, movie: metaOf('movie'), music: metaOf('music'),
       pvShow: draft.pv.show, pvOrder: draft.pv.order || undefined, pvC: draft.pv.c, pvR: draft.pv.r, pvImg: draft.pv.img, pvImgH: draft.pv.imgH,   // the preview card's settings
-      task: draft.fromTask || (draft.old && draft.old.task), effort: draft.old && draft.old.effort != null ? draft.old.effort : draft.effort};   // EXPRO: the task it was shared from, and its effort
+      ...(draft.old && draft.old.kind === 'act' ? {kind: 'act', what: draft.old.what, day: draft.old.day, onExp: pub, num: pub ? (draft.old.num || nextNum(ents())) : draft.old.num} : {})};   // an EXPRO activity stays one (Public = shared on EXP)
   const ok = await put(o);
   if (!ok) return fail('Could not save. Are you still logged in?');
   const artOf = x => Object.keys(META).flatMap(g => (x && x[g] && x[g][META[g].art[0]]) || []), kept = [...images, ...artOf(o)];
