@@ -59,11 +59,11 @@ const XP_HABITS = [
   {k: 'adderall', n: 'Adderall', tone: 0, f: r => r.adderall ?? null}
 ];
 function xpStreaks(h) {
-  const recs = new Map(xpDays().filter(r => !r.skipped).map(r => [r.day, r])), keys = [...recs.keys()].sort();
+  const recs = new Map(xpDays().filter(r => !r.skipped).map(r => [r.day, r])), keys = [...new Set([...recs.keys(), ...xpActs().map(a => a.day)])].sort();
   const s = {on: 0, not: 0, runOn: 0, runNot: 0, bestOn: 0, bestNot: 0, qOn: [], qNot: []};
   if (!keys.length) return s;
   for (let k = keys[0]; k <= xpToday(); k = xpShift(k, 1)) {
-    const r = recs.get(k), v = r ? h.f(r) : null;
+    const r = recs.get(k), v = h.f(r || {}, k);
     if (v == null) { if (k !== xpToday()) s.runOn = s.runNot = 0; continue; }   // a day with no answer breaks the run (today can still come)
     const q = xpDayQol(k);
     if (v) { s.on++; s.runOn++; s.runNot = 0; s.bestOn = Math.max(s.bestOn, s.runOn); if (q != null) s.qOn.push(q); }
@@ -78,26 +78,28 @@ function renderExpro() {
   const el = $('pgExpro'); if (!el) return;
   if (!owner) { el.innerHTML = loaded ? '<p class="mute">Log in to use EXPRO.</p>' : ''; return; }
   if (!loaded) return;
-  xpCleanup();
+  xpCleanup(); xpIdx = null;
   clearInterval(xpThemeT); xpThemeT = setInterval(() => { if (page === 'expro' && document.documentElement.dataset.page !== exproTheme()) render(); }, 60e3);
   const t = xpToday(); xpView = xpView || t;
   const rec = xpMorning(t);
   if (!rec && !xpWiz && new Date().getHours() >= 4 && !xpWizSeen[t]) { xpWizSeen[t] = 1; xpWizOpen(); }   // first time today: good morning
-  const w = xpWindows(), low = w.filter(x => x.q != null && x.q < 2.5 && x.n !== 'Today');
+  const w = xpWindows(), low = w.filter(x => x.q != null && x.q < 2.5 && x.n !== 'Today'), alerts = xpAlerts();
   const acts = xpActs().filter(a => a.day === xpView).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
   const dq = xpDayQol(xpView), vr = xpMorning(xpView);
   el.innerHTML = `<div class="xl">
     ${low.length ? `<div class="xlwarn"><b>Quality of life is under 2.5</b> ${low.map(x => `${x.n.toLowerCase()}: ${x.q.toFixed(2)}`).join(', ')}</div>` : ''}
+    ${alerts.map(x => `<div class="xlwarn"><b>${esc(x)}</b></div>`).join('')}
     <div class="xlqol">${w.map(x => `<div class="${x.q != null && x.q < 2.5 ? 'bad' : ''}"><small>${x.n.toUpperCase()}</small><b>${x.q != null ? x.q.toFixed(2) : '-'}</b></div>`).join('')}</div>
     ${!rec ? `<button class="go xlmorning" data-act="xlwiz">GOOD MORNING: LOG YOUR WAKE-UP</button>` : ''}
     <div class="xlday">
       <div class="xlnav"><button class="ib" data-act="xlday" data-v="-1" aria-label="Day before">&larr;</button><b>${esc(xpDayName(xpView))}</b><button class="ib" data-act="xlday" data-v="1" aria-label="Day after"${xpView >= t ? ' disabled' : ''}>&rarr;</button>${xpView !== t ? '<button class="link" data-act="xlday" data-v="0">Today</button>' : ''}<span class="xldq">${dq != null ? dq.toFixed(2) : ''}</span></div>
       ${vr && !vr.skipped ? `<p class="mute xlmeta">${[vr.sleepMin != null ? 'Slept ' + dur(vr.sleepMin) : '', vr.wake ? 'up ' + xpClock(vr.wake) : '', vr.fell ? 'fell back asleep' : ''].filter(Boolean).join(', ')} <button class="link" data-act="xlwiz" data-v="${xpView}">Redo morning</button></p>` : xpView !== t ? `<p class="mute xlmeta">No morning logged. <button class="link" data-act="xlwiz" data-v="${xpView}">Log it</button></p>` : ''}
       <ul class="xllist">${acts.map(xpRow).join('') || '<li class="mute xlnone">Nothing logged yet.</li>'}</ul>
-      ${xpLog ? xpLogForm() : `<div class="xlbtns"><button class="go" data-act="xllog">+ LOG SOMETHING</button>${xpView === t && (new Date().getHours() >= 17 || new Date().getHours() < 4) ? '<button class="go2" data-act="xlbed">GOING TO BED</button>' : ''}</div>`}
+      ${xpLog ? xpLogForm() : `${xpQuickHtml()}${xpForm ? '' : `<div class="xlbtns"><button class="go" data-act="xllog">+ LOG SOMETHING ELSE</button>`}${xpView === t && (new Date().getHours() >= 17 || new Date().getHours() < 4) ? '<button class="go2" data-act="xlbed">GOING TO BED</button>' : ''}${xpForm ? '' : '</div>'}`}
     </div>
     <h3 class="xlh">STREAKS</h3>
     <div class="xlstreaks">${XP_HABITS.map(xpHabit).join('')}</div>
+    ${xpAmStats()}
     ${xpMood()}
   </div>
   ${xpWiz ? xpWizHtml() : ''}`;
@@ -105,7 +107,7 @@ function renderExpro() {
 }
 const xpWizSeen = {};
 function xpRow(a) {
-  const tm = a.start ? (a.minutes > 1 ? `${xpClock(a.start)}-${xpClock(a.end)}` : xpClock(a.start)) : '';
+  const tm = a.start ? xpClock(a.start) : '';
   return `<li class="xlrow" data-act="xledit" data-v="${a.id}">
     <span class="xltm">${tm}</span>
     <span class="xlti"><b>${esc(a.title)}</b>${a.minutes > 1 ? `<small>${dur(a.minutes)}</small>` : ''}</span>
@@ -255,7 +257,7 @@ async function xpCleanup() {   // once: remove the first EXPRO's tasks, blocks, 
 let xpRating = null;
 function xpRateAt(ev, box) {
   const r = box.firstElementChild.getBoundingClientRect(), v = Math.min(5, Math.max(.5, Math.ceil((ev.clientX - r.left) / r.width * 10) / 2)), k = box.dataset.xstar;
-  if (k === 'log') xpLog.rating = v; else xpWiz[k] = v;
+  if (k === 'log') xpLog.rating = v; else if (k === 'form') xpForm.rating = v; else xpWiz[k] = v;
   box.innerHTML = stars(v) + `<b>${v} / 5</b>`;
 }
 document.addEventListener('pointerdown', ev => {
@@ -273,9 +275,9 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act^="xl"]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v;
   if (a === 'xlnop') return;   // the EXP checkbox inside a row: don't open the row
-  if (a === 'xlday') { xpView = v === '0' ? xpToday() : xpShift(xpView, +v); if (xpView > xpToday()) xpView = xpToday(); xpLog = null; renderExpro(); }
+  if (a === 'xlday') { xpView = v === '0' ? xpToday() : xpShift(xpView, +v); if (xpView > xpToday()) xpView = xpToday(); xpLog = xpForm = null; renderExpro(); }
   else if (a === 'xledit') { const o = all.find(x => x.id === v); if (o) openModal('e', o); }
-  else if (a === 'xllog') { const n = new Date(); xpLog = {end: p2(n.getHours()) + ':' + p2(n.getMinutes()), h: 0, m: 30, rating: 0}; renderExpro(); }
+  else if (a === 'xllog') { const n = new Date(); xpForm = null; xpLog = {end: p2(n.getHours()) + ':' + p2(n.getMinutes()), h: 0, m: 30, rating: 0}; renderExpro(); }
   else if (a === 'xllogx') { xpLog = null; renderExpro(); }
   else if (a === 'xllogsave') xpLogSave();
   else if (a === 'xlbed') {   // going to bed now: the next morning's check-in starts from this
