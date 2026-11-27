@@ -1106,3 +1106,6 @@ textarea{
 .xlgdays{display:flex;flex-wrap:wrap;gap:4px}.xlgdays .tag{margin:0;display:grid;justify-items:center;padding:4px 8px;min-width:44px;font-size:14px}.xlgdays small{font-size:9px;opacity:.7}
 .xlgprog{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:10px}.xlgprog small{font-size:12px;color:var(--mute)}
 .xlgprog i{display:block;height:6px;background:var(--line)}.xlgprog u{display:block;height:100%;background:#2a9d5c}
+/* EXPRO: faded suggestions from your patterns */
+.xlev.ghost{background:transparent;color:var(--ink);border:1px dashed var(--mute);opacity:.55}
+.xlev.ghost:hover{opacity:.9}

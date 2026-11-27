@@ -28,7 +28,8 @@ function xpComing() {   // the next week's events, for the morning
 /* --- the time grid: one column per day --- */
 function xpGridHtml(days, px) {
   let lo = 7 * 60, hi = 23 * 60;
-  days.forEach(k => xpEventsOn(k).forEach(e => { lo = Math.min(lo, Math.floor(e.start / 60) * 60); hi = Math.max(hi, Math.min(1440, Math.ceil((e.start + e.len) / 60) * 60)); }));
+  const evs = k => [...xpEventsOn(k), ...xpGhostsOn(k)];   // real events, and faded suggestions from your patterns
+  days.forEach(k => evs(k).forEach(e => { lo = Math.min(lo, Math.floor(e.start / 60) * 60); hi = Math.max(hi, Math.min(1440, Math.ceil((e.start + e.len) / 60) * 60)); }));
   const H = (hi - lo) / 60 * px, y = m => (m - lo) / 60 * px, t = xpToday(), now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
   const habits = xpAllHabits().filter(h => xpImp(h) && (h.per || 'd') === 'd'), recs = new Map(xpDays().map(r => [r.day, r]));
   const head = days.map(k => {
@@ -38,11 +39,11 @@ function xpGridHtml(days, px) {
   }).join('');
   const hours = []; for (let m = lo; m < hi; m += 60) hours.push(`<div class="xlhr" style="top:${y(m)}px"><span>${xpMinTxt(m)}</span></div>`);
   const cols = days.map(k => {
-    const l = xpEventsOn(k), lanes = [];
+    const l = evs(k).sort((a, b) => a.start - b.start), lanes = [];
     const placed = l.map(e => { let i = lanes.findIndex(end => end <= e.start); if (i < 0) { i = lanes.length; lanes.push(0); } lanes[i] = e.start + e.len; return {e, i}; });
     const n = Math.max(1, lanes.length);
     return `<div class="xlcol" data-day="${k}" style="height:${H}px">${k === t && nowM >= lo && nowM <= hi ? `<div class="xlnow" style="top:${y(nowM)}px"></div>` : ''}
-      ${placed.map(({e, i}) => `<button class="xlev${e.goal ? ' goal' : ''}" data-act="xlev" data-v="${e.id}" data-day="${k}" style="top:${y(e.start)}px;height:${Math.max(16, e.len / 60 * px - 2)}px;left:${i / n * 100}%;width:${100 / n}%"><b>${esc(e.title)}</b><small>${xpMinTxt(e.start)}${e.len >= 45 ? ' - ' + xpMinTxt(e.start + e.len) : ''}</small></button>`).join('')}</div>`;
+      ${placed.map(({e, i}) => `<button class="xlev${e.ghost ? ' ghost' : e.goal ? ' goal' : ''}" data-act="${e.ghost ? 'xlsug' : 'xlev'}" data-v="${e.ghost ? esc(e.p.key) : e.id}" data-day="${k}" style="top:${y(e.start)}px;height:${Math.max(16, e.len / 60 * px - 2)}px;left:${i / n * 100}%;width:${100 / n}%"><b>${esc(e.title)}</b><small>${xpMinTxt(e.start)}${e.len >= 45 ? ' - ' + xpMinTxt(e.start + e.len) : ''}</small></button>`).join('')}</div>`;
   }).join('');
   return `<div class="xlgrid" style="--n:${days.length};--px:${px}" data-lo="${lo}" data-px="${px}"><div class="xlghead"><span></span>${head}</div>
     <div class="xlgbody"><div class="xlhours" style="height:${H}px">${hours.join('')}</div>${cols}</div></div>`;
@@ -54,7 +55,7 @@ function xpLevelNav(label, step) {
 }
 function xpSchedHtml(k) {   // the day level: that day's events
   const l = xpEventsOn(k);
-  return `<div class="xlday xlsched"><h4 class="xlqh">SCHEDULE</h4>${l.length || (k === xpToday() && xpTodo().some(i => i.g && i.left)) ? xpGridHtml([k], 44) : '<p class="mute">Nothing booked.</p>'}
+  return `<div class="xlday xlsched"><h4 class="xlqh">SCHEDULE</h4>${l.length || xpGhostsOn(k).length || (k === xpToday() && xpTodo().some(i => i.g && i.left)) ? xpGridHtml([k], 44) : '<p class="mute">Nothing booked.</p>'}
     <div class="xlbtns"><button class="go2" data-act="xlevnew" data-v="${k}">+ EVENT</button></div></div>`;
 }
 function xpComingHtml() {
