@@ -25,10 +25,11 @@ async function xpGApi(path, body) {
   if (!r.ok) { const e = new Error(o.error || 'Failed'); e.code = o.error; throw e; }
   return o;
 }
-// EXPRO event -> Google event
+// EXPRO event -> Google event. Only its name, its time, busy or free, and (if you wrote one) its Google description go to Google.
+// Your notes, tags, stars, goals and logs never do. (expro: e.id is a hidden label only EXPRO reads, to match the two copies up.)
 function xpToG(e) {
   const at = m => new Date(new Date(e.day + 'T00:00').getTime() + m * 6e4).toISOString();
-  return {summary: e.title, description: e.notes || '',
+  return {summary: e.title, ...(e.src === 'g' && e.gdesc === undefined ? {} : {description: e.gdesc || ''}),   // a Google event's own description is left alone unless you set one
     start: e.allDay ? {date: e.day} : {dateTime: at(e.start), timeZone: xpTZ()},
     end: e.allDay ? {date: xpShift(e.day, e.span || 1)} : {dateTime: at(e.start + e.len), timeZone: xpTZ()},
     ...(e.src === 'g' ? {} : {recurrence: e.rep === 'w' ? ['RRULE:FREQ=WEEKLY'] : [], extendedProperties: {private: {expro: e.id}}}),   // events that came from Google keep their own repeat settings
@@ -36,9 +37,9 @@ function xpToG(e) {
 }
 // Google event -> EXPRO's fields
 function xpFromG(g) {
-  if (g.start.date) return {title: g.title, notes: g.notes || undefined, allDay: true, day: g.start.date, start: 0, len: 1440, span: Math.max(1, xpGap(g.start.date, g.end.date || xpShift(g.start.date, 1)))};
+  if (g.start.date) return {title: g.title, gdesc: g.notes || undefined, allDay: true, day: g.start.date, start: 0, len: 1440, span: Math.max(1, xpGap(g.start.date, g.end.date || xpShift(g.start.date, 1)))};
   const s = new Date(g.start.dateTime), e = new Date(g.end.dateTime);
-  return {title: g.title, notes: g.notes || undefined, allDay: undefined, span: undefined, day: xpKey(s), start: s.getHours() * 60 + s.getMinutes(), len: Math.max(5, Math.round((e - s) / 6e4))};
+  return {title: g.title, gdesc: g.notes || undefined, allDay: undefined, span: undefined, day: xpKey(s), start: s.getHours() * 60 + s.getMinutes(), len: Math.max(5, Math.round((e - s) / 6e4))};
 }
 async function xpGSync(quiet = true) {
   if (!xpGOn() || xpGBusy || !owner) return;
@@ -47,6 +48,8 @@ async function xpGSync(quiet = true) {
   try {
     if (!c0.gcal.cals) await xpGLoadCals(true).then(() => { xpGNeedCals = false; }, () => { xpGNeedCals = true; });   // first time: learn which calendars you have (a connection made before this needs connecting again)
     const cals = xpGCals(), target = xpGTarget();
+    // 0. once: events whose private notes went to Google before this was fixed get sent again, without them
+    if (!c0.gcalScrub) { const l = xpEvents().filter(e => e.gid && e.src !== 'g' && e.notes); xpGRaw(true); await xpSave([...l.map(e => ({...e, dirty: true})), {...xpCfg(), gcalScrub: true}]); xpGRaw(false); }
     // 1. what changed here
     const ops = [], dels = (c0.gcalDel || []).map(d => typeof d === 'string' ? {gid: d, cal: 'primary'} : d);
     dels.forEach(d => ops.push({op: 'delete', gid: d.gid, cal: d.cal, ref: 'del:' + xpGKey(d.cal, d.gid)}));

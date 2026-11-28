@@ -1192,3 +1192,4 @@ textarea{
 .xlevst{font-size:11px;margin:1px 0 0;line-height:1}
 .xlti small{margin-right:8px}
 .xltagrow{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.xltagrow .xlchip{margin:0}
+.xlgdesc summary{cursor:pointer;font-size:13px;color:var(--mute)}.xlgdesc textarea{margin-top:6px}

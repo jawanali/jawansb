@@ -32,7 +32,7 @@ function xpTagAdd(scope, v) {
   if (scope === 'goal') xpGoalKeep(); if (scope === 'ev') xpEvKeep();
   renderExpro(); setTimeout(() => { const i = document.querySelector(`[data-xtagin="${scope}"]`); if (i) i.focus({preventScroll: true}); });
 }
-const xpEvKeep = () => { const f = xpEv; if (!f || !$('xeT')) return; f.title = $('xeT').value; f.day = $('xeD').value || f.day; f.s = $('xeS').value || f.s; f.e = $('xeE').value || f.e; f.rep = $('xeR').checked; f.notes = $('xeN').value; };
+const xpEvKeep = () => { const f = xpEv; if (!f || !$('xeT')) return; f.title = $('xeT').value; f.day = $('xeD').value || f.day; f.s = $('xeS').value || f.s; f.e = $('xeE').value || f.e; f.rep = $('xeR').checked; f.notes = $('xeN').value; if ($('xeG')) f.gdesc = $('xeG').value; if ($('xeTent')) f.tent = $('xeTent').checked; };
 
 /* --- everything you've logged, by name --- */
 let xpTitleMemo = null;
