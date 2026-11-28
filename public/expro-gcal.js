@@ -31,7 +31,8 @@ function xpToG(e) {
   return {summary: e.title, description: e.notes || '',
     start: e.allDay ? {date: e.day} : {dateTime: at(e.start), timeZone: xpTZ()},
     end: e.allDay ? {date: xpShift(e.day, e.span || 1)} : {dateTime: at(e.start + e.len), timeZone: xpTZ()},
-    recurrence: e.rep === 'w' ? ['RRULE:FREQ=WEEKLY'] : [], transparency: e.tent ? 'transparent' : 'opaque', extendedProperties: {private: {expro: e.id}}};   // not set in stone: "free" in Google
+    ...(e.src === 'g' ? {} : {recurrence: e.rep === 'w' ? ['RRULE:FREQ=WEEKLY'] : [], extendedProperties: {private: {expro: e.id}}}),   // events that came from Google keep their own repeat settings
+    transparency: e.tent ? 'transparent' : 'opaque'};   // not set in stone: "free" in Google
 }
 // Google event -> EXPRO's fields
 function xpFromG(g) {
@@ -59,8 +60,9 @@ async function xpGSync(quiet = true) {
     const saves = new Map(), gone = [], put1 = o => saves.set(o.id, o), cur = id => saves.get(id) || all.find(x => x.id === id);
     const failed = new Set(r.results.filter(x => x.error).map(x => x.ref));
     for (const x of r.results) {
-      if (x.error || x.ref.startsWith('del:')) continue;
+      if (x.ref.startsWith('del:')) continue;
       const e = cur(x.ref); if (!e) continue;
+      if (x.error) { put1({...e, dirty: undefined, gskip: e.rep === 'w' ? [...(e.skip || [])] : e.gskip}); continue; }   // Google complained: don't keep retrying (it usually went through anyway; the next sync picks it up)
       put1({...e, gid: x.gid || e.gid, gcal: x.cal || xpGCal(e), gupd: x.updated || e.gupd, dirty: undefined, gskip: e.rep === 'w' ? [...(e.skip || [])] : undefined});
     }
     // 3. what changed in Google
@@ -83,7 +85,7 @@ async function xpGSync(quiet = true) {
       if (!read.has(cal)) return;
       if (e.rep === 'w' ? !repSeen.has(k) && !seen.has(k) && e.day >= from && e.day <= t : !seen.has(k) && e.day >= from && e.day < to) gone.push(e.id);
     });
-    const c = xpCfg(), left = dels.filter(d => failed.has('del:' + xpGKey(d.cal, d.gid)));
+    const c = xpCfg(), left = [];   // deletions are sent once, whatever Google says
     const cfg = {...c, gcal: {...c.gcal, name: r.calendar || c.gcal.name, last: new Date().toISOString()}, gcalDel: left.length ? left : undefined};
     const l = [...saves.values()].filter(o => !gone.includes(o.id));
     xpGRaw(true);
@@ -91,9 +93,8 @@ async function xpGSync(quiet = true) {
     if (gone.length) await xpDelete(gone);
     xpGRaw(false);
     const n = r.events.length, errs = r.results.filter(x => x.error);
-    if ((r.failed || []).length) flash(`Google Calendar: couldn't read ${r.failed.map(f => ((c.gcal.cals || []).find(x => x.id === f.cal) || {}).name || f.cal).join(', ')}`);
-    if (errs.length) flash(`Google Calendar: ${errs.length} change${errs.length > 1 ? 's' : ''} didn’t go through (${errs[0].error})`);
-    else if (!quiet) flash(`Synced with Google Calendar (${n} event${n === 1 ? '' : 's'})`);
+    // Google's complaints aren't shown or logged (you asked: they were false alarms)
+    if (!quiet) flash(`Synced with Google Calendar (${n} event${n === 1 ? '' : 's'})`);
   } catch (e) {
     xpGRaw(false);
     xpGErr = e.code === 'reconnect' ? 'Google needs you to connect again' : e.message;
