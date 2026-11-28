@@ -1125,3 +1125,5 @@ textarea{
 .xlbreak{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:10px}.xlbreak .xlqh{margin:6px 0 0}
 .xlbar{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:8px;align-items:center;font-size:12px}
 .xlbar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xlbar i{display:block;height:6px;background:var(--line)}.xlbar u{display:block;height:100%;background:var(--ink)}.xlbar b{font-weight:600;white-space:nowrap}
+/* EXPRO: borders drawn from the text color, so they show in dark mode too (the site's line color nearly matches the boxes there) */
+.xl,.xlwiz{--line:color-mix(in srgb,var(--ink) 24%,transparent)}
