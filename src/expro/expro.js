@@ -124,10 +124,10 @@ function renderExpro() {
   const dq = xpDayQol(xpView), vr = xpMorning(xpView);
   const qolHtml = `<div class="xlqol"><h4 class="xlqh">QUALITY OF LIFE</h4>${w.map(x => `<div class="${x.q != null && x.q < 2.5 ? 'bad' : ''}"><small>${x.n.toUpperCase()}</small><b>${x.q != null ? x.q.toFixed(2) : '-'}</b></div>`).join('')}</div>`;
   const dayCard = `<div class="xlday">
-      <div class="xlnav"><button class="ib" data-act="xlday" data-v="-1" aria-label="Day before">&larr;</button><b>${esc(xpDayName(xpView))}</b><button class="ib" data-act="xlday" data-v="1" aria-label="Day after">&rarr;</button>${xpView !== t ? '<button class="link" data-act="xlday" data-v="0">Today</button>' : ''}<span class="xldq" title="This day's quality of life">${dq != null ? dq.toFixed(2) : ''}</span></div>
+      <div class="xlnav"><button class="ib" data-act="xlday" data-v="-1" aria-label="Day before">&larr;</button><b>${esc(xpDayName(xpView))}</b><button class="ib" data-act="xlday" data-v="1" aria-label="Day after">&rarr;</button>${xpView !== t ? '<button class="link" data-act="xlday" data-v="0">Today</button>' : ''}${(m => m != null ? `<span class="xldm" title="This day's average mood">mood ${m.toFixed(1)}</span>` : '')(xpDayMood(xpView))}<span class="xldq" title="This day's quality of life">${dq != null ? dq.toFixed(2) : ''}</span></div>
       ${vr && !vr.skipped ? `<p class="mute xlmeta">${[vr.sleepMin != null ? 'Slept ' + dur(vr.sleepMin) : '', vr.wake ? 'up ' + xpClock(vr.wake) : '', vr.fell ? 'fell back asleep' : ''].filter(Boolean).join(', ')} <button class="link" data-act="xlwiz" data-v="${xpView}">Redo morning</button></p>` : xpView !== t && xpView < t ? `<p class="mute xlmeta">No morning logged. <button class="link" data-act="xlwiz" data-v="${xpView}">Log it</button></p>` : ''}
-      ${xpView > t ? '<p class="mute">Nothing to log yet: this day hasn\'t happened.</p>' : `<ul class="xllist">${acts.map(xpRow).join('') || '<li class="mute xlnone">Nothing logged yet.</li>'}</ul>
-      ${xpLog ? xpLogForm() : `${xpQuickHtml()}${xpForm ? '' : `<div class="xlbtns"><button class="go" data-act="xllog">+ LOG SOMETHING ELSE</button>${xpView === t && (new Date().getHours() >= 17 || new Date().getHours() < 4) ? '<button class="go2" data-act="xlbed">GOING TO BED</button>' : ''}</div>`}`}`}
+      ${xpView > t ? '<p class="mute">Nothing to log yet: this day hasn\'t happened.</p>' : `<ul class="xllist">${[...acts.map(a => [a.start || '', xpRow(a)]), ...xpMoods().filter(m => m.day === xpView).map(m => [m.at, xpMoodRow(m)])].sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]).join('') || '<li class="mute xlnone">Nothing logged yet.</li>'}</ul>
+      ${xpLog ? xpLogForm() : `${xpQuickHtml()}${xpForm ? '' : `<div class="xlbtns"><button class="go" data-act="xllog">+ LOG SOMETHING ELSE</button><button class="go2" data-act="xlmood">LOG MOOD</button>${xpView === t && (new Date().getHours() >= 17 || new Date().getHours() < 4) ? '<button class="go2" data-act="xlbed">GOING TO BED</button>' : ''}</div>`}`}`}
     </div>`;
   const overview = `<div class="xlover"><div class="xltabs">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']].map(([l, n]) => `<button class="tag${xpLevel === l ? ' on' : ''}" data-act="xllevel" data-v="${l}">${n}</button>`).join('')}</div>
     ${xpLevel === 'day' ? xpSchedHtml(xpView) : xpLevel === 'week' ? xpPlotHtml() + xpWeekHtml() : xpLevel === 'month' ? xpMonthHtml() : xpYearHtml()}</div>`;
@@ -144,7 +144,7 @@ function renderExpro() {
       ${dayCard}
       ${overview}
     </div>
-    <aside class="xlright">${qolHtml}${xpTagStats()}${xpAmStats()}${xpProcStats()}${xpStreaksHtml()}</aside>
+    <aside class="xlright">${qolHtml}${xpMoodBoxHtml()}${xpTagStats()}${xpAmStats()}${xpProcStats()}${xpStreaksHtml()}</aside>
   </div>
   ${xpEv ? xpEvHtml() : ''}
   ${xpGoal ? xpGoalHtml() : ''}
@@ -152,6 +152,7 @@ function renderExpro() {
   ${xpLater ? xpLaterHtml() : ''}
   ${xpGPick ? xpGPickHtml() : ''}
   ${xpThing ? xpThingHtml() : ''}
+  ${xpMoodF ? xpMoodHtml() : ''}
   ${xpWiz ? xpWizHtml() : ''}`;
   if (xpLog) setTimeout(() => $('xlT') && !$('xlT').value && $('xlT').focus({preventScroll: true}));
 }
@@ -362,7 +363,7 @@ async function xpCleanup() {   // once: remove the first EXPRO's tasks, blocks, 
 let xpRating = null;
 function xpRateAt(ev, box) {
   const r = box.firstElementChild.getBoundingClientRect(), v = Math.min(5, Math.max(.5, Math.ceil((ev.clientX - r.left) / r.width * 10) / 2)), k = box.dataset.xstar;
-  if (k === 'log') xpLog.rating = v; else if (k === 'form') xpForm.rating = v; else if (k === 'later') xpLater.rating = v; else xpWiz[k] = v;
+  if (k === 'log') xpLog.rating = v; else if (k === 'form') xpForm.rating = v; else if (k === 'later') xpLater.rating = v; else if (k === 'mood') { xpMoodF.rating = v; xpMoodF.touched = true; } else xpWiz[k] = v;
   box.innerHTML = stars(v) + `<b>${v} / 5</b>`;
 }
 document.addEventListener('pointerdown', ev => {

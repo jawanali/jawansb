@@ -1152,8 +1152,8 @@ textarea{
 .xlleft{position:sticky;top:12px}
 .xlright .xlqol{display:grid;grid-template-columns:1fr;gap:0;background:var(--card);border:1px solid var(--line);padding:10px 14px}
 .xlright .xlqol .xlqh{margin:0 0 4px}
-.xlright .xlqol div{display:flex;justify-content:space-between;align-items:baseline;padding:5px 0;background:none;border-top:1px solid var(--line);text-align:left}
-.xlright .xlqol div:first-of-type{border-top:0}
+.xlright .xlqol>div:not(.xlmlinks){display:flex;justify-content:space-between;align-items:baseline;padding:5px 0;background:none;border-top:1px solid var(--line);text-align:left}
+.xlright .xlqol>div:first-of-type{border-top:0}
 .xlright .xlqol small{font-size:11px}.xlright .xlqol b{font-size:18px}
 .xlright .xlstreaks{grid-template-columns:1fr}
 .xlright .xlstats{grid-template-columns:1fr}
@@ -1214,3 +1214,19 @@ textarea{
 .xlcomeg .xlgrab{flex:0 0 18px;height:30px;border-color:currentColor;opacity:.6}
 .xlcomeg .xltdn{flex:1;min-width:0;color:inherit}.xlcomeg .xltdn small{display:block;font-size:12px}
 .xlcomeg .link{flex:0 0 auto;font-size:12px}
+/* EXPRO: mood. The grid of feelings: energy up, pleasantness right, four colors, stronger toward the corners */
+.xlmoodcard{width:min(560px,100%);max-width:100%}
+.xlmgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;position:relative;padding:0 0 18px 16px}
+.xlmw{border:0;padding:12px 2px;font:inherit;font-size:12px;font-weight:600;line-height:1.15;cursor:pointer;color:#111;background:color-mix(in srgb,var(--mc) calc(var(--ma) * 100%),#fff);min-width:0;overflow-wrap:anywhere}
+.xlmw.on{outline:3px solid var(--ink);outline-offset:-3px;color:#000}
+.xlmw:hover{filter:brightness(1.08)}
+.xlmax{position:absolute;font-size:9px;letter-spacing:1.5px;color:var(--mute);text-transform:uppercase}
+.xlmy{left:0;top:50%;transform:rotate(-90deg) translateX(-50%);transform-origin:left top;white-space:nowrap}
+.xlmx{right:0;bottom:0}
+.xldm{margin-left:auto;font-size:13px;color:var(--mute);margin-right:10px}.xldm+.xldq{margin-left:0}
+.xlmoodbox .xlmtop{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 0}.xlmoodbox .xlmtop .chip{font-size:11px;padding:2px 7px}
+.xlmlinks{display:grid;gap:2px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px}.xlmlinks small{font-size:10px;letter-spacing:1.5px;color:var(--mute);margin-top:4px}
+.xlmlinks p{margin:0;font-size:13px;display:flex;justify-content:space-between}.xlmlinks p.good em{color:#2a9d5c;font-style:normal}.xlmlinks p.bad em{color:#d92d20;font-style:normal}
+.xlmoodrow .xltagrow .chip{font-size:10px}
+.xlmoodrow .xldx{align-self:center;color:var(--mute)}
+@media (max-width:600px){.xlmgrid{gap:2px;padding-left:13px}.xlmw{font-size:9px;letter-spacing:-.2px;padding:11px 0;overflow-wrap:normal;hyphens:auto}}
