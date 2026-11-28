@@ -151,7 +151,8 @@ function xpHabit(h) {
   const good = tn.tone > 0 ? s.runOn > 0 : tn.tone < 0 ? s.runNot > 0 : null, cls = good == null || !(s.runOn || s.runNot) ? '' : good ? ' good' : ' bad';
   const why = tn.learned ? `${tn.tone > 0 ? 'Good for you' : tn.tone < 0 ? 'Bad for you' : 'No clear effect'}: ${tn.a.toFixed(2)} on days with it, ${tn.b.toFixed(2)} without` : tn.tone ? (tn.tone > 0 ? 'Probably good for you' : 'Probably bad for you') : '';
   return `<div class="xlhab${cls}"><b>${esc(h.n)}</b><em>${cur}</em>
-    <span>${s.per === 'd' ? 'Days' : s.per === 'w' ? 'Weeks' : 'Months'} with it ${s.on}, without ${s.not}. Best ${s.bestOn} in a row${h.found ? `. ${s.days} times` : ''}</span>
+    <span class="xlonoff"><span>${s.per === 'd' ? 'Days' : s.per === 'w' ? 'Weeks' : 'Months'} On <b>${s.on}</b></span><span>${s.per === 'd' ? 'Days' : s.per === 'w' ? 'Weeks' : 'Months'} Off <b>${s.not}</b></span></span>
+    <span>Highest streak: ${s.bestOn}${h.found ? `. ${s.days} times` : ''}</span>
     ${why ? `<span class="xlwhy">${why}</span>` : ''}
     <button class="link xlpin" data-act="xlimp" data-v="${esc(h.id)}" data-on="0">Move to background</button></div>`;
 }

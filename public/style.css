@@ -1117,3 +1117,7 @@ textarea{
 .xlgline{font-size:12px;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.xlgline .bad{color:#d92d20}
 .xlallday{display:block;max-width:100%;font-style:normal;font-size:9px;background:var(--ink);color:var(--bg);padding:1px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .xlgcals{display:grid;gap:8px}.xlgcals .chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);margin:0}.xlgcals i{width:14px;height:14px;flex:0 0 14px}.xlgcals small{color:var(--mute)}
+/* streak cards: Days On / Days Off in small boxes */
+.xlonoff{display:grid;gap:4px;margin:4px 0 2px;justify-items:start}
+.xlonoff>span{display:inline-flex;gap:8px;align-items:baseline;border:1px solid var(--line);padding:3px 8px;font-size:12px;color:var(--mute)}
+.xlonoff b{color:var(--ink);font-size:13px}
