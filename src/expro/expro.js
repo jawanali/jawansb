@@ -148,7 +148,7 @@ function renderExpro() {
       ${dayCard}
       ${overview}
     </div>
-    <aside class="xlright">${qolHtml}${xpTagStats()}${xpAmStats()}${xpProcStats()}${xpStreaksHtml()}<button class="link xqlink" data-act="xqopen">Preview the move to Quests</button></aside>
+    <aside class="xlright">${qolHtml}${xpTagStats()}${xpAmStats()}${xpProcStats()}${xpStreaksHtml()}<button class="link xqlink" data-act="xqopen">${all.some(x => x.kind === 'quest') ? 'Quests: the move' : 'Preview the move to Quests'}</button></aside>
   </div>
   ${xpEv ? xpEvHtml() : ''}
   ${xpGoal ? xpGoalHtml() : ''}

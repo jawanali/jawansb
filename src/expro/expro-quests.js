@@ -1,5 +1,5 @@
 /* ===== EXPRO: QUESTS, step 1 of the redesign (loads last). The new shape, and a read-only preview of moving into it.
-   Nothing here writes to the database.
+   Only APPLY and UNDO (at the bottom) write anything.
 
    TAG    {id "tg-...", kind "tag", name, parent (tag id), aka: [other names], fields: [{name, type, ...}], pattern: [sidequest names]}
           Colors stay where they are (settings, "types:Name").
@@ -10,6 +10,8 @@
           Nothing is moved or rewritten: the old screens keep working beside it. --- */
 
 const xqSlug = s => { s = String(s).trim().toLowerCase(); const a = s.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); let h = 5381; for (const c of s) h = (h * 33 + c.codePointAt(0)) >>> 0; return (a ? a + '-' : '') + h.toString(36); };
+
+const xqHash = s => xqSlug(s).split('-').pop();   // quest ids on your logs carry no words: some logs are public posts
 
 // tags EXPRO knows something about; an existing tag of yours with a matching name is the same tag (and keeps your name for it)
 const XQ_TAGS = [
@@ -76,13 +78,13 @@ function xqPlan(items) {
   Object.entries(XQ_ALSO).forEach(([n, id]) => byTitle.set(n, 'q-' + id));
   const addSub = (parent, title) => {   // a sidequest of yours under a quest (found by name, made if new)
     const p = quests.get(parent), have = (p.subs || []).find(s => norm(quests.get(s.q).title) === norm(title)); if (have) return have.q;
-    const id = 'q-s-' + xqSlug(parent + '/' + norm(title));
+    const id = 'q-s-' + xqHash(parent + '/' + norm(title));
     quests.set(id, {id, kind: 'quest', is_public: false, title: title.trim(), tags: []});
     p.subs = [...(p.subs || []), {q: id}]; return id;
   };
   const byTitleQuest = title => {
     const n = norm(title); if (byTitle.has(n)) return byTitle.get(n);
-    const id = 'q-t-' + xqSlug(n); quests.set(id, {id, kind: 'quest', is_public: false, title: title.trim(), tags: []}); byTitle.set(n, id); return id;
+    const id = 'q-t-' + xqHash(n); quests.set(id, {id, kind: 'quest', is_public: false, title: title.trim(), tags: []}); byTitle.set(n, id); return id;
   };
   const addTags = (qid, list) => { const q = quests.get(qid); if (q.built) return; list.map(tagFor).filter(Boolean).forEach(t => { if (!q.tags.includes(t)) q.tags.push(t); }); };
 
@@ -134,7 +136,7 @@ function xqLogsUnder(plan, id, need, seen = new Set(), out = new Set()) {
   return out;
 }
 
-/* --- the preview: what the move would make, to look over. Read only. --- */
+/* --- the preview: what the move makes, to look over. --- */
 let xqShow = false;
 function xqPreviewHtml() {
   const p = xqPlan(all), Q = new Map(p.quests.map(q => [q.id, q])), n = (id, need) => xqLogsUnder(p, id, need).size;
@@ -158,15 +160,88 @@ function xqPreviewHtml() {
   const un = p.untagged.map(i => Q.get(i)).sort((a, b) => n(b.id) - n(a.id));
   return `<div class="xlwiz xlsheet"><div class="xlcard xqcard">
     <h2>The move to Quests</h2>
-    <p>A preview. Nothing has been changed or saved.</p>
-    <p class="mute">${p.links.size} of your logs and plans would be filed under ${p.quests.length} quests and sidequests, with ${p.tags.length} tags.${p.imported ? ` ${p.imported} events that came from Google stay as calendar events.` : ''}</p>
+    ${xqStateHtml(p)}
+    <p class="mute">${p.links.size} of your logs and plans ${xqApplied() ? 'belong to' : 'would be filed under'} ${p.quests.length} quests and sidequests, with ${p.tags.length} tags.${p.imported ? ` ${p.imported} events that came from Google stay as calendar events.` : ''}</p>
     ${un.length ? `<h3 class="xlh">UNTAGGED: ${un.length} TO SORT</h3><ul class="xqun">${un.map(questLine).join('')}</ul>` : ''}
     <h3 class="xlh">BY TAG</h3>${p.tags.filter(t => !t.parent).map(tagBlock).join('')}
-    <div class="xlbtns"><button class="go" data-act="xqclose">CLOSE</button></div>
+    <div class="xlbtns">${xqButtonsHtml(p)}<button class="go2" data-act="xqclose">CLOSE</button></div>
   </div></div>`;
+}
+
+/* --- APPLY and UNDO. Applying only ADDS: the tag and quest records, and on each log a "quests" note saying which it belongs to.
+       Each log is read fresh from the database and written back exactly as it was plus that note. Running it again files
+       only what's new. Undo takes the records and the notes away again. --- */
+let xqBusy = '', xqAsk = '';
+const xqApplied = () => all.some(x => x.kind === 'quest');
+const xqNew = p => {   // what applying would add right now
+  const have = new Set(all.map(x => x.id));
+  return {rows: [...p.tags, ...p.quests].filter(r => !have.has(r.id)).length, logs: [...p.links.keys()].filter(id => !(all.find(x => x.id === id) || {}).quests).length};
+};
+function xqStateHtml(p) {
+  if (xqBusy) return `<p><b>${esc(xqBusy)}</b></p>`;
+  if (!xqApplied()) return '<p>A preview. Nothing has been changed or saved.</p>';
+  const n = xqNew(p);
+  return `<p><b>The move is applied.</b> ${n.logs ? `${n.logs} newer log${n.logs > 1 ? 's are' : ' is'} not filed yet.` : 'Everything is filed.'}</p>`;
+}
+function xqButtonsHtml(p) {
+  if (xqBusy) return '';
+  if (xqAsk) return `<button class="go" data-act="${xqAsk === 'undo' ? 'xqundo' : 'xqapply'}">${xqAsk === 'undo' ? 'YES, UNDO IT' : 'YES, APPLY IT'}</button>`;
+  const n = xqNew(p);
+  return `${!xqApplied() ? '<button class="go" data-act="xqask" data-v="apply">APPLY THE MOVE</button>' : n.logs || n.rows ? '<button class="go" data-act="xqask" data-v="apply">FILE THE NEW ONES</button>' : ''}
+    ${xqApplied() ? '<button class="link" data-act="xqask" data-v="undo">Undo the move</button>' : ''}<button class="link" data-act="xqbackup">Download a backup</button>`;
+}
+async function xqFetch() {   // every record as the database holds it, a page at a time
+  const l = [];
+  for (;;) {
+    const {data, error} = await sb.from('items').select('*').order('id').range(l.length, l.length + 999);
+    if (error) throw error;
+    l.push(...data); if (data.length < 1000) return l;
+  }
+}
+const xqRaw = (r, data) => ({id: r.id, kind: r.kind, is_public: r.is_public, data});
+async function xqWrite(l) {
+  for (let i = 0; i < l.length; i += 200) { const {error} = await sb.from('items').upsert(l.slice(i, i + 200)); if (error) throw error; }
+}
+async function xqRun(what, label, done) {
+  if (typeof xpGBusy !== 'undefined' && xpGBusy) return flash('Google Calendar is syncing. Try again in a few seconds');
+  xqBusy = label; xqAsk = ''; renderExpro();
+  try { await xpQ; const msg = await what(await xqFetch()); xqBusy = done; await load(); xqBusy = ''; flash(msg); }
+  catch (e) { xqBusy = ''; flash('That did not finish: ' + e.message + '. It is safe to try again'); await load(); }
+  renderExpro();
+}
+const xqApply = () => xqRun(async raw => {
+  const p = xqPlan(raw.map(toDoc)), have = new Map(raw.map(r => [r.id, r]));
+  const add = [...p.tags, ...p.quests].filter(o => !have.has(o.id)).map(({used, id, kind, is_public, ...data}) => ({id, kind, is_public: false, data: JSON.parse(JSON.stringify(data))}));
+  for (const q of p.quests) {   // a quest that's already there gets any new sidequests added to it; nothing of it is taken away
+    const r = have.get(q.id); if (!r || !q.subs) continue;
+    const more = q.subs.filter(s => !have.has(s.q) && !(r.data.subs || []).some(x => x.q === s.q));
+    if (more.length) add.push(xqRaw(r, {...r.data, subs: [...(r.data.subs || []), ...more]}));
+  }
+  await xqWrite(add);
+  const logs = [...p.links].filter(([id]) => have.has(id) && !have.get(id).data.quests).map(([id, quests]) => xqRaw(have.get(id), {...have.get(id).data, quests}));
+  await xqWrite(logs);
+  return `Done: ${logs.length} logs and plans filed under Quests`;
+}, 'Applying the move...', 'Almost done...');
+const xqUndo = () => xqRun(async raw => {
+  await xqWrite(raw.filter(r => r.data && r.data.quests).map(r => { const {quests, ...data} = r.data; return xqRaw(r, data); }));
+  const ids = raw.filter(r => r.kind === 'tag' || r.kind === 'quest').map(r => r.id);
+  for (let i = 0; i < ids.length; i += 100) { const {error} = await sb.from('items').delete().in('id', ids.slice(i, i + 100)); if (error) throw error; }
+  return 'The move is undone';
+}, 'Undoing the move...', 'Almost done...');
+async function xqBackup() {
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(await xqFetch())], {type: 'application/json'}));
+    a.download = `jawansb-backup-${xpKey(new Date())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+  } catch (e) { flash('Could not make the backup: ' + e.message); }
 }
 document.addEventListener('click', ev => {
   if (page !== 'expro') return;
-  const b = ev.target.closest('[data-act="xqopen"],[data-act="xqclose"]'); if (!b) return;
-  xqShow = b.dataset.act === 'xqopen'; renderExpro();
+  const b = ev.target.closest('[data-act^="xq"]'); if (!b) return;
+  const a = b.dataset.act;
+  if (a === 'xqopen' || a === 'xqclose') { if (xqBusy) return; xqShow = a === 'xqopen'; xqAsk = ''; renderExpro(); }
+  else if (a === 'xqask') { xqAsk = b.dataset.v; renderExpro(); }
+  else if (a === 'xqapply' && !xqBusy) xqApply();
+  else if (a === 'xqundo' && !xqBusy) xqUndo();
+  else if (a === 'xqbackup') xqBackup();
 });
