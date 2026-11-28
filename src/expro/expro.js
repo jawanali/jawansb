@@ -38,7 +38,7 @@ const xpLive = () => xpToday() >= xpStart();
 const xpHMadd = (hm, n) => { const m = ((xpHMmin(hm) + n) % 1440 + 1440) % 1440; return p2(Math.floor(m / 60)) + ':' + p2(m % 60); };
 const xpStartOf = (f, endKey = 'end') => f.start || xpHMadd(f[endKey] || '12:00', -((+f.h || 0) * 60 + (+f.m || 0) || 30));
 const xpSpanMin = (s, e) => (xpHMmin(e) - xpHMmin(s) + 1440) % 1440;   // past midnight counts as the same stretch
-const exproTheme = () => new Date().getHours() < 17 ? 'xplight' : 'exp';   // app.js: the page colors
+const exproTheme = () => { const h = new Date().getHours(); return h >= 5 && h < 17 ? 'xplight' : 'exp'; };   // app.js: the page colors (night from 5pm to 5am)
 
 // what you did: EXPRO activities, plus EXP experiences from Nov 27 on (posting on EXP counts as doing it).
 // An experience gets its EXPRO day (4am to 4am) worked out here; it isn't saved onto the public post.
