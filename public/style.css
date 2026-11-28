@@ -1206,3 +1206,10 @@ textarea{
 /* Undo, on the card and in the activity log */
 .toast .actundo{display:inline-block;margin-top:6px;font-weight:700;color:var(--ink)}
 .actlog li .actundo{flex:0 0 auto;font-size:12px;font-weight:700;margin-left:auto}
+/* Coming up: boxes in their tag's (or Google calendar's) color; goal rows with a small drag handle */
+.xlcome.tinted,.xlcome.tinted b,.xlcome.tinted .xltdn,.xlcome.tinted .link{color:inherit}
+.xlcome.tinted span,.xlcome.tinted small{color:inherit;opacity:.75}
+.xlcomeg{display:flex;align-items:center;gap:10px}
+.xlcomeg .xlgrab{flex:0 0 18px;height:30px;border-color:currentColor;opacity:.6}
+.xlcomeg .xltdn{flex:1;min-width:0;color:inherit}.xlcomeg .xltdn small{display:block;font-size:12px}
+.xlcomeg .link{flex:0 0 auto;font-size:12px}

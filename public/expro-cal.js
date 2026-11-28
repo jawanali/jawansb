@@ -78,10 +78,12 @@ function xpSchedHtml(k) {   // the day level: that day's events
 // COMING UP: the next week's events, plus your goals: on each day you planned to work on one ("working on it Sun"), and its
 // due date ("due Sun 5pm"); goals due later or with no date wait at the bottom
 const xpDueTxt = g => `due ${g.due === xpToday() ? 'today' : xpFmt(g.due, g.due <= xpShift(xpToday(), 6) ? {weekday: 'short'} : {month: 'short', day: 'numeric'})}${g.dueAt ? ' ' + xpMinTxt(xpHMmin(g.dueAt)) : ''}`;
+// a box's color: its first tag's, or (for something from Google) its calendar's; the text picks black or white to stay readable
+const xpBoxStyle = c => c ? ` style="background:${c};color:${ink(c)};border-color:${c}"` : '';
 function xpComingHtml() {
   const t = xpToday(), wk = xpShift(t, 6), rows = [];
-  xpComing().forEach(({e, k}) => rows.push({k, m: e.allDay ? -1 : e.start, html: `<button class="xlcome" data-act="xlev" data-v="${e.id}" data-day="${k}"><span>${k === t ? 'Today' : xpFmt(k, {weekday: 'short'})} ${e.allDay ? 'all day' : xpMinTxt(e.start)}</span><b>${esc(e.title)}</b></button>`}));
-  const gRow = (g, k, m, when) => ({k, m, html: `<div class="xlcome xlcomeg"${xpTagColor(g) ? ` style="border-left:4px solid ${xpTagColor(g)}"` : ''}><span class="xlgrab" data-goal="${g.id}" title="Drag onto the calendar">::</span>
+  xpComing().forEach(({e, k}) => rows.push({k, m: e.allDay ? -1 : e.start, html: `<button class="xlcome${xpTagColor(e) || (e.gid && xpGColor(xpGCal(e))) ? ' tinted' : ''}" data-act="xlev" data-v="${e.id}" data-day="${k}"${xpBoxStyle(xpTagColor(e) || (e.gid && xpGColor(xpGCal(e))))}><span>${k === t ? 'Today' : xpFmt(k, {weekday: 'short'})} ${e.allDay ? 'all day' : xpMinTxt(e.start)}</span><b>${esc(e.title)}</b></button>`}));
+  const gRow = (g, k, m, when) => ({k, m, html: `<div class="xlcome xlcomeg${xpTagColor(g) ? ' tinted' : ''}"${xpBoxStyle(xpTagColor(g))}><span class="xlgrab" data-goal="${g.id}" title="Drag onto the calendar">::</span>
     <button class="xltdn" data-act="xlgoal" data-v="${g.id}"><small>${when}</small><b>${esc(g.title)}</b></button><button class="link" data-act="xlgoallog" data-v="${g.id}">Log</button></div>`});
   const later = [];
   xpGoals().filter(g => !g.done).forEach(g => {
