@@ -2,13 +2,13 @@
    "What else happened this morning?" Six quick logs, each an activity with stars like everything else:
      bathroom (pee / poop / both, how long), freshening up (teeth, shower, shave, trim, hair, minox), outfit (the pieces you
      wore; every piece is remembered), exercise (run / swim / bike: distance and time; lift: weight and reps per set),
-     breakfast (what you ate; calories estimated from a built-in food list) and time with family.
+     ate (any meal or snack: what you ate, calories estimated from a built-in food list; kept as 'breakfast' inside) and time with family.
    Exercise's minutes count double toward quality of life. Two days without it, or three without a shower, shave or doing your hair,
    and EXPRO says so at the top. Exercise and a shower not done yet today wait in TO DO (expro-goals.js).
    Activity details are kept in "x": bm {t}, fresh {did}, outfit {pieces}, exercise {kind, bike, dist, unit, sets: [{lift, w, reps}]},
    breakfast {text, kcal, items: [{n, q, kcal}]}. Moving exercise or a shower to later works like goals (expro-goals.js, LATER). */
 
-const XP_QUICK = [['bm', 'Bathroom'], ['fresh', 'Freshen up'], ['outfit', 'Outfit'], ['exercise', 'Exercise'], ['breakfast', 'Breakfast'], ['family', 'Family time']];
+const XP_QUICK = [['bm', 'Bathroom'], ['fresh', 'Freshen up'], ['outfit', 'Outfit'], ['exercise', 'Exercise'], ['breakfast', 'Ate'], ['family', 'Family time']];
 const XP_FRESH = [['teeth', 'Brushed teeth'], ['shower', 'Showered'], ['shave', 'Shaved'], ['trim', 'Trimmed'], ['hair', 'Made hair'], ['minox', 'Minox']];
 const XP_EX = [['run', 'Run'], ['swim', 'Swim'], ['lift', 'Lift'], ['bike', 'Bike']];
 const XP_UNITS = ['mi', 'km', 'm', 'yd'];
@@ -69,7 +69,7 @@ function xpQuickHtml() {
 const xpNowHM = () => { const n = new Date(); return p2(n.getHours()) + ':' + p2(n.getMinutes()); };
 function xpFormOpen(w) {
   const last = [...xpActs()].reverse().find(a => a.what === w), lx = (last && last.x) || {};
-  xpForm = {w, at: xpNowHM(), rating: 0, h: 0, m: {bm: 5, fresh: 20, breakfast: 15, family: 60, exercise: 30}[w] || 0,
+  xpForm = {w, at: xpNowHM(), rating: 0, h: 0, m: {bm: 5, fresh: 20, breakfast: 20, family: 60, exercise: 30}[w] || 0,
     t: null, did: [], pieces: [], kind: lx.kind || 'run', bike: lx.bike || 'real', dist: '', unit: lx.unit || 'mi', sets: [{lift: '', w: '', reps: ''}], text: '', manual: {}};
   if (xpForm.m >= 60) { xpForm.h = Math.floor(xpForm.m / 60); xpForm.m %= 60; }
   if (w === 'exercise' && last && lx.kind === 'lift') xpForm.sets = lx.sets.map(s => ({...s}));   // last lift day's sets, to beat
@@ -102,7 +102,7 @@ function xpFormHtml() {
   }
   if (f.w === 'breakfast') {
     const e = xpFood(f.text, f.manual);
-    body = `<textarea id="xlFood" data-xv="text" rows="2" placeholder="2 eggs, toast with butter, half an avocado, coffee with milk">${esc(f.text)}</textarea>
+    body = `<textarea id="xlFood" data-xv="text" rows="2" placeholder="chicken burrito, chips and salsa, a coke">${esc(f.text)}</textarea>
       ${e.items.length ? `<ul class="xlfood">${e.items.map(i => `<li><span>${esc(i.part)}</span>${i.kcal != null && !i.manual ? `<b>${Math.round(i.kcal)}</b>` : `<input type="number" inputmode="numeric" data-xkcal="${esc(i.part)}" value="${i.manual ? i.kcal : ''}" placeholder="cal">`}</li>`).join('')}<li class="tot"><span>About</span><b>${Math.round(e.kcal)} cal</b></li></ul>` : ''}
       ${xpTimeFields(f)}<label>How was it?</label>`;
   }
@@ -130,7 +130,7 @@ function xpFormSave(more) {
     title = f.kind === 'lift' ? 'Lift' : `${kinds[f.kind]}${f.kind === 'bike' && f.bike === 'stationary' ? ' (stationary)' : ''}${d ? ' ' + d : ''}`;
     types = ['Exercise']; desc = f.kind === 'lift' ? sets.map(s => `${s.lift}: ${s.w ? s.w + ' lb x ' : ''}${s.reps}`).join('\n') : undefined;
   }
-  if (f.w === 'breakfast') { const e = xpFood(f.text, f.manual); title = 'Breakfast'; x = {text: f.text.trim(), kcal: Math.round(e.kcal), items: e.items.map(i => ({n: i.part, kcal: i.kcal != null ? Math.round(i.kcal) : null}))}; types = ['Food']; desc = `${f.text.trim()}\nAbout ${Math.round(e.kcal)} calories`; }
+  if (f.w === 'breakfast') { const e = xpFood(f.text, f.manual); title = 'Ate'; x = {text: f.text.trim(), kcal: Math.round(e.kcal), items: e.items.map(i => ({n: i.part, kcal: i.kcal != null ? Math.round(i.kcal) : null}))}; types = ['Food']; desc = `${f.text.trim()}\nAbout ${Math.round(e.kcal)} calories`; }
   const a = {id: xpId('a'), kind: 'act', is_public: false, what: f.w, x, title, desc, day: xpView, start: start.toISOString(), end: end.toISOString(), minutes: mins, rating: f.rating,
     types, people: [], places: [], created: new Date().toISOString()};
   const ex = xpExtras(f); if (ex.desc) ex.desc = [a.desc, ex.desc].filter(Boolean).join('\n'); else delete ex.desc;   // your words go under EXPRO's summary
@@ -169,7 +169,14 @@ function xpAmStats() {
   const sh = xpSince(k => xpFreshOn(k, 'shower')); if (sh != null) g.unshift(`Shower: last ${sh ? sh + ' day' + (sh > 1 ? 's' : '') + ' ago' : 'today'}`);
   if (g.length) out.push(['GROOMING', g]);
   const p = xpPieces(); if (p.length) out.push(['CLOSET', [...p.slice(0, 8).map(o => `${o.n}: worn ${o.worn}x, ${xpAvg(o.r).toFixed(1)} stars`), ...xpBestOutfits().slice(0, 2).map(o => `Best outfit: ${o.pieces.join(', ')} (${o.rating})`)]]);
-  const bf = acts.filter(a => a.what === 'breakfast' && a.x && a.x.kcal); if (bf.length) out.push(['BREAKFAST', [`About ${Math.round(xpAvg(bf.map(a => a.x.kcal)))} calories on average (${bf.length} logged)`]]);
+  // calories: everything you logged as Ate, added up per day
+  const eat = acts.filter(a => a.what === 'breakfast' && a.x && a.x.kcal);
+  if (eat.length) {
+    const per = new Map(); eat.forEach(a => per.set(a.day, (per.get(a.day) || 0) + a.x.kcal));
+    const t = xpToday(), last7 = [...per.entries()].filter(([k]) => k > xpShift(t, -7) && k !== t).map(x => x[1]), allDays = [...per.entries()].filter(([k]) => k !== t).map(x => x[1]);
+    out.push(['FOOD', [`Today: about ${(per.get(t) || 0).toLocaleString()} calories`, ...(last7.length ? [`Last 7 days: about ${Math.round(xpAvg(last7)).toLocaleString()} a day (${last7.length} day${last7.length > 1 ? 's' : ''} logged)`] : []),
+      ...(allDays.length > last7.length ? [`All time: about ${Math.round(xpAvg(allDays)).toLocaleString()} a day`] : [])]]);
+  }
   return out.length ? `<div class="xlstats">${out.map(([h, l]) => `<div><h4>${h}</h4>${l.map(x => `<p>${esc(x)}</p>`).join('')}</div>`).join('')}</div>` : '';
 }
 

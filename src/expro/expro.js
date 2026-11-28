@@ -199,7 +199,7 @@ function xpFound() {
     if (!a.what) add('t:' + key(a.title), a.title, a.day);
     if (a.what !== 'procrast') tagsOf(a, 'types').filter(t => !XP_AUTO_TAGS.includes(key(t))).forEach(t => add('tag:' + key(t), t + ' (tag)', a.day));   // a tag you use often is a habit too
     else if (a.what === 'exercise' && a.x && a.x.kind) add('x:' + a.x.kind, {run: 'Running', swim: 'Swimming', lift: 'Lifting', bike: 'Biking'}[a.x.kind], a.day);
-    else if (['breakfast', 'family', 'outfit'].includes(a.what)) add('w:' + a.what, {breakfast: 'Breakfast', family: 'Time with family', outfit: 'Logged an outfit'}[a.what], a.day);
+    else if (['breakfast', 'family', 'outfit'].includes(a.what)) add('w:' + a.what, {breakfast: 'Ate', family: 'Time with family', outfit: 'Logged an outfit'}[a.what], a.day);
   }
   return [...m.values()].filter(o => o.days.size >= 2).map(o => {
     const l = [...o.days].sort(), gap = (new Date(l[l.length - 1] + 'T12:00') - new Date(l[0] + 'T12:00')) / 864e5 / (l.length - 1);
