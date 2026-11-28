@@ -65,8 +65,7 @@ let xpForm = null;
 function xpQuickHtml() {
   if (xpForm) return xpFormHtml();
   const am = xpView === xpToday() && new Date().getHours() < 12;
-  return `<h4 class="xlqh">${am ? 'WHAT ELSE HAPPENED THIS MORNING?' : 'QUICK LOG'}</h4>
-    <div class="xlquick">${XP_QUICK.map(([k, n]) => `<button class="tag" data-act="xlform" data-v="${k}">${n}</button>`).join('')}</div>`;
+  return `<h4 class="xlqh">${am ? 'WHAT ELSE HAPPENED THIS MORNING?' : 'QUICK LOG'}</h4>${xpQuickGrid()}`;
 }
 const xpNowHM = () => { const n = new Date(); return p2(n.getHours()) + ':' + p2(n.getMinutes()); };
 function xpFormOpen(w) {

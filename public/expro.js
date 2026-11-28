@@ -104,7 +104,7 @@ function renderExpro() {
   const el = $('pgExpro'); if (!el) return;
   if (!owner) { el.innerHTML = loaded ? '<p class="mute">Log in to use EXPRO.</p>' : ''; return; }
   if (!loaded) return;
-  xpCleanup(); xpGOnRender(); xpIdx = null; xpStreakMemo = new Map(); xpPatMemo = null;
+  xpCleanup(); xpGOnRender(); xpIdx = null; xpStreakMemo = new Map(); xpPatMemo = null; xpTitleMemo = null;
   clearInterval(xpThemeT); xpThemeT = setInterval(() => { if (page === 'expro' && document.documentElement.dataset.page !== exproTheme()) render(); }, 60e3);
   const t = xpToday(); xpView = xpView || t;
   const rec = xpMorning(t);
@@ -113,6 +113,7 @@ function renderExpro() {
   const acts = xpActs().filter(a => a.day === xpView).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
   const dq = xpDayQol(xpView), vr = xpMorning(xpView);
   el.innerHTML = `<div class="xl">
+    ${xpFindHtml()}
     ${low.length ? `<div class="xlwarn"><b>Quality of life is under 2.5</b> ${low.map(x => `${x.n.toLowerCase()}: ${x.q.toFixed(2)}`).join(', ')}</div>` : ''}
     ${alerts.map(x => `<div class="xlwarn"><b>${esc(x)}</b></div>`).join('')}
     <div class="xlqol">${w.map(x => `<div class="${x.q != null && x.q < 2.5 ? 'bad' : ''}"><small>${x.n.toUpperCase()}</small><b>${x.q != null ? x.q.toFixed(2) : '-'}</b></div>`).join('')}</div>
@@ -130,6 +131,7 @@ function renderExpro() {
     ${xpSchedHtml(xpView)}
     ${xpStreaksHtml()}
     ${xpAmStats()}
+    ${xpTagStats()}
     ${xpProcStats()}`}
   </div>
   ${xpEv ? xpEvHtml() : ''}
@@ -137,6 +139,8 @@ function renderExpro() {
   ${xpSug ? xpSugHtml() : ''}
   ${xpLater ? xpLaterHtml() : ''}
   ${xpGPick ? xpGPickHtml() : ''}
+  ${xpThing ? xpThingHtml() : ''}
+  <datalist id="xlTagList">${xpTagList().map(t => `<option value="${esc(t)}">`).join('')}</datalist>
   ${xpWiz ? xpWizHtml() : ''}`;
   if (xpLog) setTimeout(() => $('xlT') && !$('xlT').value && $('xlT').focus({preventScroll: true}));
 }
@@ -145,7 +149,7 @@ function xpRow(a) {
   const tm = a.start ? xpClock(a.start) : '';
   return `<li class="xlrow" data-act="xledit" data-v="${a.id}">
     <span class="xltm">${tm}</span>
-    <span class="xlti"><b>${esc(a.title)}</b>${a.minutes > 1 ? `<small>${dur(a.minutes)}</small>` : ''}</span>
+    <span class="xlti"><b>${esc(a.title)}</b>${a.minutes > 1 ? `<small>${dur(a.minutes)}</small>` : ''}${xpChips(tagsOf(a, 'types').filter(t => !XP_AUTO_TAGS.includes(key(t))))}</span>
     <span class="rt xlst">${stars(a.rating || 0)}</span>
     <label class="xlexp" data-act="xlnop"><input type="checkbox" data-xexp="${a.id}"${a.onExp ? ' checked' : ''}>EXP</label></li>`;
 }
@@ -177,6 +181,7 @@ function xpFound() {
   const sorted = [...xpActs()].sort((a, b) => (a.start || '').localeCompare(b.start || ''));
   for (const a of sorted) {
     if (!a.what) add('t:' + key(a.title), a.title, a.day);
+    if (a.what !== 'procrast') tagsOf(a, 'types').filter(t => !XP_AUTO_TAGS.includes(key(t))).forEach(t => add('tag:' + key(t), t + ' (tag)', a.day));   // a tag you use often is a habit too
     else if (a.what === 'exercise' && a.x && a.x.kind) add('x:' + a.x.kind, {run: 'Running', swim: 'Swimming', lift: 'Lifting', bike: 'Biking'}[a.x.kind], a.day);
     else if (['breakfast', 'family', 'outfit'].includes(a.what)) add('w:' + a.what, {breakfast: 'Breakfast', family: 'Time with family', outfit: 'Logged an outfit'}[a.what], a.day);
   }
@@ -195,9 +200,11 @@ function xpAsk(hs) {   // the first regular thing you haven't decided about yet
 
 /* --- logging anything --- */
 function xpLogForm() {
-  const f = xpLog, titles = [...new Set(xpActs().filter(a => !a.what).map(a => a.title))].slice(-200);
+  const f = xpLog;
   return `<div class="xlform">${f.goal ? `<h4 class="xlqh">WORK ON A GOAL</h4>` : ''}
-    <input id="xlT" placeholder="What did you do?" maxlength="80" autocomplete="off" list="xlTitles" value="${esc(f.title || '')}"><datalist id="xlTitles">${titles.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <div class="xlTwrap"><input id="xlT" placeholder="What did you do?" maxlength="80" autocomplete="off" value="${esc(f.title || '')}"></div>
+    ${f.dym ? (o => `<div class="xldym">Did you mean <b>${esc(o.t)}</b>? <button class="go2" data-act="xldym" data-v="${esc(o.k)}">USE IT</button><button class="link" data-act="xldym" data-v="keep">No, it's something new</button></div>`)(xpTitles().find(x => x.k === f.dym) || {t: '', k: ''}) : ''}
+    ${xpTagsHtml('log', f.types)}
     ${f.goal ? `<input id="xlP" placeholder="Which part? (optional, e.g. rearranging the desk)" maxlength="80" autocomplete="off" list="xlParts" value="${esc(f.part || '')}"><datalist id="xlParts">${[...new Set(xpActs().filter(a => a.goal === f.goal && a.x && a.x.part).map(a => a.x.part))].map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}
     <div class="xlrow2"><label>Ended<input id="xlE" type="time" value="${f.end}"></label>
       <label>Took<span class="xlhm"><input id="xlH" type="number" min="0" max="23" inputmode="numeric" value="${f.h}"><small>hours</small><input id="xlM" type="number" min="0" max="59" inputmode="numeric" value="${f.m}"><small>minutes</small></span></label></div>
@@ -212,10 +219,11 @@ function xpLogSave() {
   let end = new Date(`${xpView === xpToday() ? xpKey(new Date()) : xpView}T${$('xlE').value || '12:00'}`);
   if (end - Date.now() > 3 * 36e5) end = new Date(+end - 864e5);   // after midnight, "11:30pm" means last night
   const start = new Date(end - m * 6e4);
+  if (!xpLog.newOk && !xpLog.goal) { const n = xpNear(title); if (n) { xpLog.title = title; xpLog.dym = n.k; renderExpro(); return; } }   // a typo of something you've logged before?
   const part = xpLog.goal && $('xlP') ? $('xlP').value.trim() : '';   // a part of a goal: "Clean my room: rearranging the desk"
   const prev = [...xpActs()].reverse().find(a => key(a.title) === key(title));   // the same thing again: same tags
   const a = {id: xpId('a'), kind: 'act', is_public: false, title: part ? `${title}: ${part}` : title, x: part ? {part} : undefined, day: xpView, start: start.toISOString(), end: end.toISOString(), minutes: m, rating: xpLog.rating,
-    types: prev ? prev.types : [], people: prev ? prev.people : [], places: prev ? prev.places : [], goal: xpLog.goal, created: new Date().toISOString()};
+    types: xpLog.types || (prev ? prev.types : []), people: prev ? prev.people : [], places: prev ? prev.places : [], goal: xpLog.goal, created: new Date().toISOString()};
   xpLog = null;
   xpSave([a], `Logged "${title}"`);
 }

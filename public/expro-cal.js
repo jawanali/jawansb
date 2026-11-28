@@ -45,7 +45,7 @@ function xpGridHtml(days, px) {
     const placed = l.map(e => { let i = lanes.findIndex(end => end <= e.start); if (i < 0) { i = lanes.length; lanes.push(0); } lanes[i] = e.start + e.len; return {e, i}; });
     const n = Math.max(1, lanes.length);
     return `<div class="xlcol" data-day="${k}" style="height:${H}px">${k === t && nowM >= lo && nowM <= hi ? `<div class="xlnow" style="top:${y(nowM)}px"></div>` : ''}
-      ${placed.map(({e, i}) => `<button class="xlev${e.ghost ? ' ghost' : e.goal ? ' goal' : ''}" data-act="${e.ghost ? 'xlsug' : 'xlev'}" data-v="${e.ghost ? esc(e.p.key) : e.id}" data-day="${k}" style="${!e.ghost && e.gid && xpGColor(xpGCal(e)) ? `border-left:4px solid ${esc(xpGColor(xpGCal(e)))};` : ''}top:${y(e.start)}px;height:${Math.max(16, e.len / 60 * px - 2)}px;left:${i / n * 100}%;width:${100 / n}%"><b>${esc(e.title)}</b><small>${xpMinTxt(e.start)}${e.len >= 45 ? ' - ' + xpMinTxt(e.start + e.len) : ''}</small></button>`).join('')}</div>`;
+      ${placed.map(({e, i}) => `<button class="xlev${e.ghost ? ' ghost' : e.goal ? ' goal' : ''}" data-act="${e.ghost ? 'xlsug' : 'xlev'}" data-v="${e.ghost ? esc(e.p.key) : e.id}" data-day="${k}" style="${!e.ghost && xpTagColor(e) ? `background:${xpTagColor(e)};color:${ink(xpTagColor(e))};` : ''}${!e.ghost && e.gid && xpGColor(xpGCal(e)) ? `border-left:4px solid ${esc(xpGColor(xpGCal(e)))};` : ''}top:${y(e.start)}px;height:${Math.max(16, e.len / 60 * px - 2)}px;left:${i / n * 100}%;width:${100 / n}%"><b>${esc(e.title)}</b><small>${xpMinTxt(e.start)}${e.len >= 45 ? ' - ' + xpMinTxt(e.start + e.len) : ''}</small></button>`).join('')}</div>`;
   }).join('');
   return `<div class="xlgrid" style="--n:${days.length};--px:${px}" data-lo="${lo}" data-px="${px}"><div class="xlghead"><span></span>${head}</div>
     <div class="xlgbody"><div class="xlhours" style="height:${H}px">${hours.join('')}</div>${cols}</div></div>`;
@@ -114,6 +114,7 @@ function xpEvHtml() {
   return `<div class="xlwiz xlsheet"><div class="xlcard">
     <h2>${e ? 'Event' : 'New event'}</h2>
     <input id="xeT" placeholder="What is it?" maxlength="80" value="${esc(f.title)}" autocomplete="off">
+    ${xpTagsHtml('ev', f.types)}
     <div class="xlrow2"><label>Day<input id="xeD" type="date" value="${f.day}"></label></div>
     <div class="xlrow2"><label>Starts<input id="xeS" type="time" value="${f.s}"></label><label>Ends<input id="xeE" type="time" value="${f.e}"></label></div>
     <label class="chk"><input id="xeR" type="checkbox"${f.rep ? ' checked' : ''}> Every week</label>
@@ -124,15 +125,15 @@ function xpEvHtml() {
 }
 function xpEvOpen(id, k, min) {
   const e = id && all.find(x => x.id === id), hm = m => p2(Math.floor(m / 60) % 24) + ':' + p2(m % 60);
-  xpEv = e ? {id, title: e.title, day: e.rep ? e.day : e.day, at: k || e.day, s: hm(e.start), e: hm(e.start + e.len), rep: e.rep === 'w', notes: e.notes}
-    : {title: '', day: k, at: k, s: hm(min ?? 600), e: hm((min ?? 600) + 60), rep: false, notes: ''};
+  xpEv = e ? {id, title: e.title, day: e.rep ? e.day : e.day, at: k || e.day, s: hm(e.start), e: hm(e.start + e.len), rep: e.rep === 'w', notes: e.notes, types: [...(e.types || [])]}
+    : {title: '', day: k, at: k, s: hm(min ?? 600), e: hm((min ?? 600) + 60), rep: false, notes: '', types: []};
 }
 function xpEvSave() {
   const title = $('xeT').value.trim(); if (!title) return $('xeT').focus();
   const day = $('xeD').value, s = xpHMmin($('xeS').value || '09:00'); let len = xpHMmin($('xeE').value || '10:00') - s; if (len <= 0) len += 1440;
   if (!day) return flash('Pick a day');
   const old = xpEv.id && all.find(x => x.id === xpEv.id);
-  const e = {...(old || {id: xpId('ev'), kind: 'event', is_public: false, created: new Date().toISOString()}), title, day, start: s, len: Math.min(len, 1440), rep: $('xeR').checked ? 'w' : undefined, notes: $('xeN').value.trim() || undefined, goal: xpEv.goal || (old && old.goal) || undefined};
+  const e = {...(old || {id: xpId('ev'), kind: 'event', is_public: false, created: new Date().toISOString()}), title, day, start: s, len: Math.min(len, 1440), rep: $('xeR').checked ? 'w' : undefined, notes: $('xeN').value.trim() || undefined, goal: xpEv.goal || (old && old.goal) || undefined, types: xpEv.types && xpEv.types.length ? xpEv.types : undefined};
   xpEv = null;
   xpSave([e], `"${title}" ${old ? 'saved' : 'is on the calendar'}`);
 }

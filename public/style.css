@@ -1127,3 +1127,20 @@ textarea{
 .xlbar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xlbar i{display:block;height:6px;background:var(--line)}.xlbar u{display:block;height:100%;background:var(--ink)}.xlbar b{font-weight:600;white-space:nowrap}
 /* EXPRO: borders drawn from the text color, so they show in dark mode too (the site's line color nearly matches the boxes there) */
 .xl,.xlwiz{--line:color-mix(in srgb,var(--ink) 24%,transparent)}
+/* EXPRO: find, tags, autofill, quick log footer */
+.xlfind{position:relative}
+.xlfind input{width:100%;font-size:15px;padding:11px 12px}
+.xlfindl,.xlsugg{position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--bg);background-image:linear-gradient(var(--card),var(--card));border:1px solid var(--line);max-height:360px;overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.xlfindl p{margin:0;padding:10px 12px}
+.xlfindl button,.xlsugg button{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;padding:9px 12px;cursor:pointer}
+.xlfindl button:hover,.xlsugg button:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.xlfindl small,.xlsugg small{color:var(--mute);font-size:12px}
+.xlTwrap{position:relative}.xlTwrap input{width:100%}
+.xlchip{font-size:10px;padding:1px 6px;margin-left:4px;display:inline-block}
+.xlti .xlchip{margin:2px 4px 0 0}
+.xltags{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.xltags .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;font-size:13px}
+.xltags .xltagin{flex:1 1 140px;min-width:0;padding:7px 9px;font-size:14px}
+.xldym{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid #e69500;padding:8px 10px;font-size:14px}.xldym .go2{margin:0;padding:6px 12px}
+.xlqfoot{display:flex;justify-content:flex-end;gap:14px;margin:-4px 0 10px;font-size:12px}
+.xlqadd{border-style:dashed}
+.xltagst p{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.xltagst em{font-style:normal}.xltagst .good{color:#2a9d5c}.xltagst .bad{color:#d92d20}
