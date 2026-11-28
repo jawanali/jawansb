@@ -240,10 +240,11 @@ document.addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && ev.target.id === 'xlPiece') { ev.preventDefault(); xpAddPiece(); }
 });
 
-/* --- GOING TO BED: a few questions, like the morning's: skincare, brushed teeth, coffee ready for the morning. Each yes is
+/* --- GOING TO BED: a few questions, like the morning's: skincare, brushed teeth, coffee ready for the morning, minox
+       (saved as a Freshen up with minox, so it counts toward minox twice). Each yes is
        logged as an activity with stars (tag Night). The bedtime itself goes on the next day's record, where the morning
        check-in picks it up. Tapping Going to bed again the same night changes your answers. --- */
-const XP_BEDQ = [['skincare', 'Skincare?', 'Skincare'], ['nteeth', 'Brushed your teeth?', 'Brushed teeth'], ['cofprep', 'Coffee ready for the morning?', 'Prepared coffee']];
+const XP_BEDQ = [['skincare', 'Skincare?', 'Skincare'], ['nteeth', 'Brushed your teeth?', 'Brushed teeth'], ['cofprep', 'Coffee ready for the morning?', 'Prepared coffee'], ['minox', 'Minox?', 'Minox']];
 let xpBed = null;
 function xpBedOpen() {
   const k = xpShift(xpToday(), 1), r = xpDayRec(k), ids = (r && r.nacts) || {}, A = w => ids[w] && all.find(x => x.id === ids[w]);
@@ -270,7 +271,7 @@ function xpBedSave(questions) {
     const prev = ids[w] && all.find(x => x.id === ids[w]);
     if (!f[w]) { if (prev) gone.push(prev.id); delete ids[w]; return; }
     const end = new Date(+bed - (XP_BEDQ.length - 1 - i) * 6e4), a = {...(prev || {id: xpId('a'), kind: 'act', is_public: false, created: new Date().toISOString(), title: n, types: ['Night']}),
-      what: w, day: t, start: new Date(+end - 6e4).toISOString(), end: end.toISOString(), minutes: 1, rating: f[w + 'R']};
+      what: w === 'minox' ? 'fresh' : w, x: w === 'minox' ? {did: ['minox']} : undefined, day: t, start: new Date(+end - 6e4).toISOString(), end: end.toISOString(), minutes: 1, rating: f[w + 'R']};
     ids[w] = a.id; saves.push(a);
   });
   saves.push({...(r || {id: 'xd-' + k, kind: 'xpday', is_public: false, day: k}), bed: bed.toISOString(), skipped: undefined, nacts: questions ? ids : (r && r.nacts)});
