@@ -1116,3 +1116,4 @@ textarea{
 /* EXPRO: Google Calendar */
 .xlgline{font-size:12px;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.xlgline .bad{color:#d92d20}
 .xlallday{display:block;max-width:100%;font-style:normal;font-size:9px;background:var(--ink);color:var(--bg);padding:1px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xlgcals{display:grid;gap:8px}.xlgcals .chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);margin:0}.xlgcals i{width:14px;height:14px;flex:0 0 14px}.xlgcals small{color:var(--mute)}

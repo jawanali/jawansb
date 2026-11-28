@@ -1,16 +1,22 @@
-/* ===== EXPRO <-> Google Calendar (loads last). Both ways, on your main ("primary") Google calendar:
-   - events you make, change or delete in EXPRO go to Google (every-week ones become weekly repeats there);
-   - events in Google show up in EXPRO, and changes or deletions there come back.
+/* ===== EXPRO <-> Google Calendar (loads last). Both ways, on the Google calendars you pick ("Calendars" by the Schedule):
+   - events you make in EXPRO go to the calendar you chose for new events; changing or deleting one changes it on its own
+     calendar (every-week ones become weekly repeats there);
+   - events on every calendar you picked show up in EXPRO (in that calendar's color), and changes or deletions come back.
    Syncs when you open EXPRO, every 5 minutes while it's open, and a few seconds after you change an event.
    It covers 30 days back to 120 days ahead. When both sides changed the same event, EXPRO's change wins.
    Connecting goes through the site's server (src/worker.js, GOOGLE CALENDAR), which keeps your Google pass locked:
-   EXPRO only holds the locked copy, in settings.gcal = {blob, name, last}.
-   On an event: gid (its Google id), gupd (when Google last changed it), dirty (changed in EXPRO, not sent yet),
+   EXPRO only holds the locked copy, in settings.gcal = {blob, name, last, cals: [{id, name, color, write, on}], target (calendar for new events)}.
+   On an event: gcal (its calendar, 'primary' = your main one), gid (its Google id on that calendar), gupd (when Google last changed it), dirty (changed in EXPRO, not sent yet),
    gskip (weeks already removed in Google), src 'g' (it came from Google), allDay, span (days, all-day only).
-   Deletions waiting to be sent: settings.gcalDel = [gid]. --- */
+   Deletions waiting to be sent: settings.gcalDel = [{gid, cal}]. --- */
 
-let xpGBusy = false, xpGTimer = 0, xpGErr = '';
+let xpGBusy = false, xpGTimer = 0, xpGErr = '', xpGNeedCals = false;
 const xpGOn = () => !!(xpCfg().gcal && xpCfg().gcal.blob);
+const xpGCals = () => { const l = (xpCfg().gcal || {}).cals; return l ? l.filter(c => c.on).map(c => c.id) : ['primary']; };   // the calendars EXPRO reads
+const xpGTarget = () => { const g = xpCfg().gcal || {}, l = g.cals || []; return l.some(c => c.id === g.target && c.write) ? g.target : 'primary'; };
+const xpGCal = e => e.gcal || 'primary';
+const xpGKey = (cal, gid) => cal + '|' + gid;
+const xpGColor = cal => ((xpCfg().gcal || {}).cals || []).find(c => c.id === cal)?.color;
 const xpTZ = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 async function xpGApi(path, body) {
   const s = (await sb.auth.getSession()).data.session;
@@ -38,38 +44,46 @@ async function xpGSync(quiet = true) {
   xpGBusy = true; xpGErr = '';
   const t = xpToday(), from = xpShift(t, -30), to = xpShift(t, 120), c0 = xpCfg();
   try {
+    if (!c0.gcal.cals) await xpGLoadCals(true).then(() => { xpGNeedCals = false; }, () => { xpGNeedCals = true; });   // first time: learn which calendars you have (a connection made before this needs connecting again)
+    const cals = xpGCals(), target = xpGTarget();
     // 1. what changed here
-    const ops = [];
-    (c0.gcalDel || []).forEach(gid => ops.push({op: 'delete', gid, ref: 'del:' + gid}));
+    const ops = [], dels = (c0.gcalDel || []).map(d => typeof d === 'string' ? {gid: d, cal: 'primary'} : d);
+    dels.forEach(d => ops.push({op: 'delete', gid: d.gid, cal: d.cal, ref: 'del:' + xpGKey(d.cal, d.gid)}));
     xpEvents().filter(e => e.dirty).forEach(e => {
-      ops.push(e.gid ? {op: 'patch', gid: e.gid, ref: e.id, ev: xpToG(e)} : {op: 'insert', ref: e.id, ev: xpToG(e)});
-      if (e.gid && e.rep === 'w') (e.skip || []).filter(k => !(e.gskip || []).includes(k)).forEach(k => ops.push({op: 'deleteOne', gid: e.gid, ref: e.id, day: k, from: new Date(k + 'T00:00').toISOString(), to: new Date(xpShift(k, 1) + 'T00:00').toISOString()}));
+      ops.push(e.gid ? {op: 'patch', gid: e.gid, cal: xpGCal(e), ref: e.id, ev: xpToG(e)} : {op: 'insert', cal: target, ref: e.id, ev: xpToG(e)});
+      if (e.gid && e.rep === 'w') (e.skip || []).filter(k => !(e.gskip || []).includes(k)).forEach(k => ops.push({op: 'deleteOne', gid: e.gid, cal: xpGCal(e), ref: e.id, day: k, from: new Date(k + 'T00:00').toISOString(), to: new Date(xpShift(k, 1) + 'T00:00').toISOString()}));
     });
-    // 2. send it, and get Google's events back
-    const r = await xpGApi('sync', {blob: c0.gcal.blob, ops, timeMin: new Date(from + 'T00:00').toISOString(), timeMax: new Date(to + 'T00:00').toISOString()});
+    // 2. send it, and get the picked calendars' events back
+    const r = await xpGApi('sync', {blob: c0.gcal.blob, ops, cals, timeMin: new Date(from + 'T00:00').toISOString(), timeMax: new Date(to + 'T00:00').toISOString()});
+    const read = new Set(r.read || cals);
     const saves = new Map(), gone = [], put1 = o => saves.set(o.id, o), cur = id => saves.get(id) || all.find(x => x.id === id);
     const failed = new Set(r.results.filter(x => x.error).map(x => x.ref));
     for (const x of r.results) {
       if (x.error || x.ref.startsWith('del:')) continue;
       const e = cur(x.ref); if (!e) continue;
-      put1({...e, gid: x.gid || e.gid, gupd: x.updated || e.gupd, dirty: undefined, gskip: e.rep === 'w' ? [...(e.skip || [])] : undefined});
+      put1({...e, gid: x.gid || e.gid, gcal: x.cal || xpGCal(e), gupd: x.updated || e.gupd, dirty: undefined, gskip: e.rep === 'w' ? [...(e.skip || [])] : undefined});
     }
     // 3. what changed in Google
-    const byGid = new Map(), byId = new Map(); xpEvents().forEach(e => { const n = cur(e.id); if (n.gid) byGid.set(n.gid, n); byId.set(n.id, n); });
+    const byGid = new Map(), byId = new Map(); xpEvents().forEach(e => { const n = cur(e.id); if (n.gid) byGid.set(xpGKey(xpGCal(n), n.gid), n); byId.set(n.id, n); });
     const seen = new Set(), repSeen = new Set();
     for (const g of r.events) {
-      if (g.rid && byGid.has(g.rid) && byGid.get(g.rid).rep === 'w') { repSeen.add(g.rid); continue; }   // a week of one of EXPRO's repeating events: EXPRO draws those itself
-      const e = byGid.get(g.id) || (g.expro && !g.rid && byId.get(g.expro));
-      seen.add(g.id);
-      if (e) { if (!e.dirty && !failed.has(e.id) && (!e.gupd || g.updated > e.gupd)) put1({...e, ...xpFromG(g), gid: g.id, gupd: g.updated}); }
-      else put1({id: xpId('ev'), kind: 'event', is_public: false, src: 'g', gid: g.id, gupd: g.updated, created: new Date().toISOString(), ...xpFromG(g)});
+      const rk = g.rid && xpGKey(g.cal, g.rid);
+      if (rk && byGid.has(rk) && byGid.get(rk).rep === 'w') { repSeen.add(rk); continue; }   // a week of one of EXPRO's repeating events: EXPRO draws those itself
+      const k = xpGKey(g.cal, g.id), e = byGid.get(k) || (g.expro && !g.rid && byId.get(g.expro) && xpGCal(byId.get(g.expro)) === g.cal && byId.get(g.expro));
+      seen.add(k);
+      if (e) { if (!e.dirty && !failed.has(e.id) && (!e.gupd || g.updated > e.gupd)) put1({...e, ...xpFromG(g), gid: g.id, gcal: g.cal, gupd: g.updated}); }
+      else put1({id: xpId('ev'), kind: 'event', is_public: false, src: 'g', gid: g.id, gcal: g.cal, gupd: g.updated, created: new Date().toISOString(), ...xpFromG(g)});
     }
-    // deleted in Google: gone here too (only events in the range that weren't just changed here)
+    // deleted in Google: gone here too (only events in the range, on a calendar that was read, that weren't just changed here).
+    // Events from a calendar you un-picked leave EXPRO (they stay in Google).
     xpEvents().map(e => cur(e.id)).forEach(e => {
       if (!e.gid || e.dirty || failed.has(e.id)) return;
-      if (e.rep === 'w' ? !repSeen.has(e.gid) && !seen.has(e.gid) && e.day >= from && e.day <= t : !seen.has(e.gid) && e.day >= from && e.day < to) gone.push(e.id);
+      const cal = xpGCal(e), k = xpGKey(cal, e.gid);
+      if (!cals.includes(cal)) { if (e.src === 'g') gone.push(e.id); return; }
+      if (!read.has(cal)) return;
+      if (e.rep === 'w' ? !repSeen.has(k) && !seen.has(k) && e.day >= from && e.day <= t : !seen.has(k) && e.day >= from && e.day < to) gone.push(e.id);
     });
-    const c = xpCfg(), left = (c.gcalDel || []).filter(gid => failed.has('del:' + gid));
+    const c = xpCfg(), left = dels.filter(d => failed.has('del:' + xpGKey(d.cal, d.gid)));
     const cfg = {...c, gcal: {...c.gcal, name: r.calendar || c.gcal.name, last: new Date().toISOString()}, gcalDel: left.length ? left : undefined};
     const l = [...saves.values()].filter(o => !gone.includes(o.id));
     xpGRaw(true);
@@ -77,6 +91,7 @@ async function xpGSync(quiet = true) {
     if (gone.length) await xpDelete(gone);
     xpGRaw(false);
     const n = r.events.length, errs = r.results.filter(x => x.error);
+    if ((r.failed || []).length) flash(`Google Calendar: couldn't read ${r.failed.map(f => ((c.gcal.cals || []).find(x => x.id === f.cal) || {}).name || f.cal).join(', ')}`);
     if (errs.length) flash(`Google Calendar: ${errs.length} change${errs.length > 1 ? 's' : ''} didn’t go through (${errs[0].error})`);
     else if (!quiet) flash(`Synced with Google Calendar (${n} event${n === 1 ? '' : 's'})`);
   } catch (e) {
@@ -97,8 +112,8 @@ xpSave = (l, msg) => {
   return xpSave0(l, msg);
 };
 xpDelete = ids => {
-  const gids = xpGRawOn ? [] : all.filter(x => ids.includes(x.id) && x.kind === 'event' && x.gid).map(x => x.gid);
-  if (gids.length && xpGOn()) { const c = xpCfg(); xpSave0([{...c, gcalDel: [...new Set([...(c.gcalDel || []), ...gids])]}]); xpGSoon(); }
+  const gids = xpGRawOn ? [] : all.filter(x => ids.includes(x.id) && x.kind === 'event' && x.gid).map(x => ({gid: x.gid, cal: xpGCal(x)}));
+  if (gids.length && xpGOn()) { const c = xpCfg(); xpSave0([{...c, gcalDel: [...(c.gcalDel || []), ...gids]}]); xpGSoon(); }
   return xpDelete0(ids);
 };
 
@@ -108,7 +123,23 @@ function xpGcalLine() {
   if (!xpGOn()) return `<p class="xlgline"><button class="link" data-act="xlgconnect">Connect Google Calendar</button>${xpGErr ? ` <span class="bad">${esc(xpGErr)}</span>` : ''}</p>`;
   const ago = c.last ? Math.round((Date.now() - new Date(c.last)) / 6e4) : null;
   return `<p class="xlgline mute">Google Calendar${c.name ? ' (' + esc(c.name) + ')' : ''}: ${xpGBusy ? 'syncing' : xpGErr ? `<span class="bad">${esc(xpGErr)}</span>` : ago == null ? 'not synced yet' : ago < 1 ? 'synced just now' : `synced ${ago}m ago`}
-    <button class="link" data-act="xlgsync">Sync now</button>${xpGErr.includes('connect') ? '<button class="link" data-act="xlgconnect">Connect again</button>' : ''}<button class="link" data-act="xlgoff">Disconnect</button></p>`;
+    ${xpGNeedCals ? '<button class="link" data-act="xlgconnect">Connect again to add your other calendars</button>' : ''}<button class="link" data-act="xlgcals">Calendars${c.cals ? ` (${xpGCals().length})` : ''}</button><button class="link" data-act="xlgsync">Sync now</button>${xpGErr.includes('connect') ? '<button class="link" data-act="xlgconnect">Connect again</button>' : ''}<button class="link" data-act="xlgoff">Disconnect</button></p>`;
+}
+// your calendars, from Google. The first time, the ones you have showing in Google are picked
+async function xpGLoadCals(first) {
+  const c = xpCfg(), r = await xpGApi('calendars', {blob: c.gcal.blob}), old = c.gcal.cals || [];
+  const cals = r.calendars.map(x => ({...x, on: old.length ? !!(old.find(o => o.id === x.id) || {}).on : first ? x.shown : x.primary}));
+  const prim = cals.find(x => x.primary); if (prim && !cals.some(x => x.on)) prim.on = true;
+  await xpSave0([{...xpCfg(), gcal: {...xpCfg().gcal, cals}}]);
+  return cals;
+}
+let xpGPick = null;
+function xpGPickHtml() {
+  const l = xpGPick.cals, w = l.filter(c => c.write);
+  return `<div class="xlwiz xlsheet"><div class="xlcard"><h2>Your calendars</h2>
+    <label>Show in EXPRO</label><div class="xlgcals">${l.map(c => `<label class="chk"><input type="checkbox" data-xgcal="${esc(c.id)}"${c.on ? ' checked' : ''}><i style="background:${esc(c.color || '#888')}"></i>${esc(c.name)}${c.primary ? ' <small>(main)</small>' : ''}</label>`).join('')}</div>
+    ${w.length ? `<label>New events from EXPRO go to</label><select id="xgTarget">${w.map(c => `<option value="${esc(c.id)}"${c.id === xpGPick.target ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : ''}
+    <div class="xlbtns"><button class="go" data-act="xlgcalsave">SAVE</button><button class="go2" data-act="xlgcalx">CANCEL</button></div></div></div>`;
 }
 async function xpGConnect() {
   try { const r = await xpGApi('start', {origin: location.origin}); location.href = r.url; }
@@ -120,7 +151,7 @@ function xpGCatch() {   // back from Google: keep the locked pass
   history.replaceState(null, '', location.pathname);
   if (h.startsWith('#gcalerr=')) { xpGErr = decodeURIComponent(h.slice(9)); flash('Google Calendar: ' + xpGErr); return; }
   const blob = h.slice(6), c = xpCfg();
-  xpSave0([{...c, gcal: {blob}}], 'Google Calendar connected').then(() => xpGSync(false));
+  xpSave0([{...c, gcal: {...(c.gcal || {}), blob}}], 'Google Calendar connected').then(() => xpGSync(false));
 }
 let xpGTick = 0, xpGSeen = false;
 const xpGOnRender = () => {   // called whenever EXPRO draws
@@ -135,6 +166,18 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act^="xlg"]'); if (!b) return;
   const a = b.dataset.act;
   if (a === 'xlgconnect') xpGConnect();
+  else if (a === 'xlgcals') {
+    xpGLoadCals(false).then(cals => { xpGPick = {cals: cals.map(c => ({...c})), target: xpGTarget()}; renderExpro(); })
+      .catch(e => { if (e.code === 'reconnect') { xpGNeedCals = true; flash('Connect again so EXPRO can see your other calendars'); } else flash('Google Calendar: ' + e.message); renderExpro(); });
+  }
+  else if (a === 'xlgcalx') { xpGPick = null; renderExpro(); }
+  else if (a === 'xlgcalsave') {
+    const pk = xpGPick;
+    document.querySelectorAll('[data-xgcal]').forEach(i => { const c = pk.cals.find(x => x.id === i.dataset.xgcal); if (c) c.on = i.checked; });
+    if (!pk.cals.some(c => c.on)) return flash('Pick at least one calendar');
+    const target = $('xgTarget') ? $('xgTarget').value : 'primary'; xpGPick = null;
+    xpSave0([{...xpCfg(), gcal: {...xpCfg().gcal, cals: pk.cals, target}}], 'Calendars saved').then(() => xpGSync(false));
+  }
   else if (a === 'xlgsync') xpGSync(false);
   else if (a === 'xlgoff') {
     if (!confirm('Disconnect Google Calendar? Events already copied stay in EXPRO; nothing is deleted in Google.')) return;

@@ -83,9 +83,12 @@ const confirmEmail = link => `<div style="background:#313E50;padding:40px 16px;f
        /api/gcal/status    whether the secrets are set
        /api/gcal/start     (you) the Google "allow EXPRO" page to send you to
        /api/gcal/callback  Google sends you back here; on to /expro with the locked pass
-       /api/gcal/sync      (you) make the changes EXPRO sends, then return the calendar's events in a date range --- */
-const GCAL_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
-const GCAL = 'https://www.googleapis.com/calendar/v3/calendars/primary';
+       /api/gcal/calendars (you) your calendars, to pick which ones EXPRO shows
+       /api/gcal/sync      (you) make the changes EXPRO sends, then return the picked calendars' events in a date range --- */
+// events on any of your calendars, and the list of calendars you have (names and colors only)
+const GCAL_SCOPE = 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly';
+const GAPI = 'https://www.googleapis.com/calendar/v3';
+const gCal = cal => GAPI + '/calendars/' + encodeURIComponent(cal || 'primary');
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
 async function gKey(env, use) {
@@ -110,7 +113,7 @@ async function gToken(env, params) {
   return o;
 }
 async function gFetch(tok, method, path, body) {
-  const r = await fetch(path.startsWith('http') ? path : GCAL + path, {method, headers: {authorization: 'Bearer ' + tok, 'content-type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
+  const r = await fetch(path, {method, headers: {authorization: 'Bearer ' + tok, 'content-type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
   if (r.status === 204 || r.status === 410 || (method === 'DELETE' && r.status === 404)) return {};   // already gone: fine
   const o = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((o.error && o.error.message) || 'Google Calendar said ' + r.status);
@@ -139,34 +142,48 @@ async function gcal(req, env, u, p, body) {
       return Response.redirect(o + '/expro#gcal=' + await gLock(env, t.refresh_token), 303);
     } catch (e) { return Response.redirect((okOrigin(o) ? o : 'https://jawansb.com') + '/expro#gcalerr=' + encodeURIComponent(e.message), 303); }
   }
-  if (p === 'gcal/sync' && req.method === 'POST') {
+  if ((p === 'gcal/sync' || p === 'gcal/calendars') && req.method === 'POST') {
     if (!await isOwner(req)) return json({error: 'Log in first.'}, 401);
     let tok;
     try { tok = (await gToken(env, {grant_type: 'refresh_token', refresh_token: await gUnlock(env, body.blob || '')})).access_token; }
     catch (e) { return json({error: 'reconnect', why: e.message}, 401); }
+    if (p === 'gcal/calendars') {
+      let l;
+      try { l = await gFetch(tok, 'GET', GAPI + '/users/me/calendarList?maxResults=250'); }
+      catch (e) { return json({error: 'reconnect', why: e.message}, 401); }   // connected before calendars could be listed: connect again
+      return json({ok: true, calendars: (l.items || []).filter(c => !c.deleted).map(c => ({id: c.primary ? 'primary' : c.id, name: c.summaryOverride || c.summary, color: c.backgroundColor,
+        write: ['owner', 'writer'].includes(c.accessRole), shown: !!c.selected, primary: !!c.primary}))});
+    }
     const results = [];
     for (const op of (body.ops || []).slice(0, 200)) {   // EXPRO's changes, in order
       try {
-        if (op.op === 'insert') { const g = await gFetch(tok, 'POST', '/events', op.ev); results.push({ref: op.ref, gid: g.id, updated: g.updated}); }
-        else if (op.op === 'patch') { const g = await gFetch(tok, 'PATCH', '/events/' + encodeURIComponent(op.gid), op.ev); results.push({ref: op.ref, gid: g.id, updated: g.updated}); }
-        else if (op.op === 'delete') { await gFetch(tok, 'DELETE', '/events/' + encodeURIComponent(op.gid)); results.push({ref: op.ref, gone: true}); }
+        const c = gCal(op.cal);   // the calendar it's on (or goes to)
+        if (op.op === 'insert') { const g = await gFetch(tok, 'POST', c + '/events', op.ev); results.push({ref: op.ref, gid: g.id, updated: g.updated, cal: op.cal}); }
+        else if (op.op === 'patch') { const g = await gFetch(tok, 'PATCH', c + '/events/' + encodeURIComponent(op.gid), op.ev); results.push({ref: op.ref, gid: g.id, updated: g.updated, cal: op.cal}); }
+        else if (op.op === 'delete') { await gFetch(tok, 'DELETE', c + '/events/' + encodeURIComponent(op.gid)); results.push({ref: op.ref, gone: true}); }
         else if (op.op === 'deleteOne') {   // one week of a repeating event
-          const l = await gFetch(tok, 'GET', `/events/${encodeURIComponent(op.gid)}/instances?` + new URLSearchParams({timeMin: op.from, timeMax: op.to}));
-          for (const i of l.items || []) await gFetch(tok, 'DELETE', '/events/' + encodeURIComponent(i.id));
+          const l = await gFetch(tok, 'GET', `${c}/events/${encodeURIComponent(op.gid)}/instances?` + new URLSearchParams({timeMin: op.from, timeMax: op.to}));
+          for (const i of l.items || []) await gFetch(tok, 'DELETE', c + '/events/' + encodeURIComponent(i.id));
           results.push({ref: op.ref, day: op.day, gone: true});
         }
       } catch (e) { results.push({ref: op.ref, error: e.message}); }
     }
-    const events = [];
-    let page = '', cal = '';
-    do {
-      const l = await gFetch(tok, 'GET', '/events?' + new URLSearchParams({singleEvents: 'true', orderBy: 'startTime', maxResults: '2500', timeMin: body.timeMin, timeMax: body.timeMax, ...(page ? {pageToken: page} : {})}));
-      cal = l.summary || cal;
-      (l.items || []).filter(e => e.status !== 'cancelled').forEach(e => events.push({id: e.id, rid: e.recurringEventId, title: e.summary || '(no title)', notes: e.description, start: e.start, end: e.end, updated: e.updated,
-        expro: e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.expro}));
-      page = l.nextPageToken;
-    } while (page && events.length < 10000);
-    return json({ok: true, calendar: cal, results, events});
+    const events = [], read = [], failed = [];
+    let name = '';
+    for (const cal of [...new Set(body.cals && body.cals.length ? body.cals : ['primary'])].slice(0, 25)) {   // each calendar you picked
+      let page = '';
+      try {
+        do {
+          const l = await gFetch(tok, 'GET', gCal(cal) + '/events?' + new URLSearchParams({singleEvents: 'true', orderBy: 'startTime', maxResults: '2500', timeMin: body.timeMin, timeMax: body.timeMax, ...(page ? {pageToken: page} : {})}));
+          if (cal === 'primary') name = l.summary || name;
+          (l.items || []).filter(e => e.status !== 'cancelled').forEach(e => events.push({id: e.id, cal, rid: e.recurringEventId, title: e.summary || '(no title)', notes: e.description, start: e.start, end: e.end, updated: e.updated,
+            expro: e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.expro}));
+          page = l.nextPageToken;
+        } while (page && events.length < 20000);
+        read.push(cal);
+      } catch (e) { failed.push({cal, error: e.message}); }   // one calendar failing doesn't stop the others
+    }
+    return json({ok: true, calendar: name, results, events, read, failed});
   }
   return json({error: 'Not found'}, 404);
 }

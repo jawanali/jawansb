@@ -37,7 +37,7 @@ function xpGridHtml(days, px) {
   const head = days.map(k => {
     const sq = k <= t ? habits.map(h => { const v = h.f(recs.get(k) || {}, k), tn = xpTone(h).tone; const c = v == null ? '' : tn > 0 ? (v ? 'good' : 'bad') : tn < 0 ? (v ? 'bad' : 'good') : v ? 'on' : 'off';
       return `<i class="${c}" title="${esc(h.n)}: ${v == null ? 'no answer' : v ? 'yes' : 'no'}"></i>`; }).join('') : '';
-    return `<button class="xlgh${k === t ? ' now' : ''}" data-act="xlgoday" data-v="${k}"><small>${xpFmt(k, {weekday: 'short'}).toUpperCase()}</small><b>${+k.slice(8)}</b>${sq ? `<span class="xlsq">${sq}</span>` : ''}${xpEventsOn(k).filter(e => e.allDay).map(e => `<em class="xlallday">${esc(e.title)}</em>`).join('')}</button>`;
+    return `<button class="xlgh${k === t ? ' now' : ''}" data-act="xlgoday" data-v="${k}"><small>${xpFmt(k, {weekday: 'short'}).toUpperCase()}</small><b>${+k.slice(8)}</b>${sq ? `<span class="xlsq">${sq}</span>` : ''}${xpEventsOn(k).filter(e => e.allDay).map(e => `<em class="xlallday"${e.gid && xpGColor(xpGCal(e)) ? ` style="background:${esc(xpGColor(xpGCal(e)))};color:${ink(xpGColor(xpGCal(e)))}"` : ''}>${esc(e.title)}</em>`).join('')}</button>`;
   }).join('');
   const hours = []; for (let m = lo; m < hi; m += 60) hours.push(`<div class="xlhr" style="top:${y(m)}px"><span>${xpMinTxt(m)}</span></div>`);
   const cols = days.map(k => {
@@ -45,7 +45,7 @@ function xpGridHtml(days, px) {
     const placed = l.map(e => { let i = lanes.findIndex(end => end <= e.start); if (i < 0) { i = lanes.length; lanes.push(0); } lanes[i] = e.start + e.len; return {e, i}; });
     const n = Math.max(1, lanes.length);
     return `<div class="xlcol" data-day="${k}" style="height:${H}px">${k === t && nowM >= lo && nowM <= hi ? `<div class="xlnow" style="top:${y(nowM)}px"></div>` : ''}
-      ${placed.map(({e, i}) => `<button class="xlev${e.ghost ? ' ghost' : e.goal ? ' goal' : ''}" data-act="${e.ghost ? 'xlsug' : 'xlev'}" data-v="${e.ghost ? esc(e.p.key) : e.id}" data-day="${k}" style="top:${y(e.start)}px;height:${Math.max(16, e.len / 60 * px - 2)}px;left:${i / n * 100}%;width:${100 / n}%"><b>${esc(e.title)}</b><small>${xpMinTxt(e.start)}${e.len >= 45 ? ' - ' + xpMinTxt(e.start + e.len) : ''}</small></button>`).join('')}</div>`;
+      ${placed.map(({e, i}) => `<button class="xlev${e.ghost ? ' ghost' : e.goal ? ' goal' : ''}" data-act="${e.ghost ? 'xlsug' : 'xlev'}" data-v="${e.ghost ? esc(e.p.key) : e.id}" data-day="${k}" style="${!e.ghost && e.gid && xpGColor(xpGCal(e)) ? `border-left:4px solid ${esc(xpGColor(xpGCal(e)))};` : ''}top:${y(e.start)}px;height:${Math.max(16, e.len / 60 * px - 2)}px;left:${i / n * 100}%;width:${100 / n}%"><b>${esc(e.title)}</b><small>${xpMinTxt(e.start)}${e.len >= 45 ? ' - ' + xpMinTxt(e.start + e.len) : ''}</small></button>`).join('')}</div>`;
   }).join('');
   return `<div class="xlgrid" style="--n:${days.length};--px:${px}" data-lo="${lo}" data-px="${px}"><div class="xlghead"><span></span>${head}</div>
     <div class="xlgbody"><div class="xlhours" style="height:${H}px">${hours.join('')}</div>${cols}</div></div>`;

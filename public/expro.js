@@ -132,6 +132,7 @@ function renderExpro() {
   ${xpGoal ? xpGoalHtml() : ''}
   ${xpSug ? xpSugHtml() : ''}
   ${xpLater ? xpLaterHtml() : ''}
+  ${xpGPick ? xpGPickHtml() : ''}
   ${xpWiz ? xpWizHtml() : ''}`;
   if (xpLog) setTimeout(() => $('xlT') && !$('xlT').value && $('xlT').focus({preventScroll: true}));
 }
