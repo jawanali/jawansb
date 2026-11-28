@@ -11,12 +11,18 @@
 
 /* --- tags --- */
 const XP_AUTO_TAGS = ['morning', 'sleep', 'bathroom', 'grooming', 'outfit', 'exercise', 'food', 'family', 'procrastination'];   // the ones EXPRO adds by itself
-const xpTagList = () => uniq('types', all.filter(x => (!x.kind || ['act', 'event', 'goal'].includes(x.kind)) && !x.draft).flatMap(x => tagsOf(x, 'types')));
+// every tag you've used, the most used first
+function xpTagList() {
+  const n = new Map(); all.filter(x => (!x.kind || ['act', 'event', 'goal'].includes(x.kind)) && !x.draft).forEach(x => tagsOf(x, 'types').forEach(t => n.set(key(t), (n.get(key(t)) || 0) + 1)));
+  return uniq('types', all.filter(x => (!x.kind || ['act', 'event', 'goal'].includes(x.kind)) && !x.draft).flatMap(x => tagsOf(x, 'types'))).sort((a, b) => (n.get(key(b)) || 0) - (n.get(key(a)) || 0));
+}
 const xpTagColor = o => { const t = tagsOf(o || {}, 'types')[0]; return t ? tcol('types', t) : null; };
 const xpChips = l => (l || []).map(t => `<span class="chip xlchip" style="${ts('types', t)}">${esc(t)}</span>`).join('');
-function xpTagsHtml(scope, list) {   // tags as chips (x removes one) and a box to type more (Enter or comma adds)
+function xpTagsHtml(scope, list) {   // picked tags (x takes one off), a box to type a new one (Enter or comma adds), and your other tags to tap, in their colors
+  const on = (list || []).map(key), rest = xpTagList().filter(t => !on.includes(key(t)));
   return `<div class="xltags">${(list || []).map(t => `<span class="chip" style="${ts('types', t)}">${esc(t)}<button class="xldx" data-act="xltagrm" data-k="${scope}" data-v="${esc(t)}" aria-label="Remove ${esc(t)}" style="color:inherit">x</button></span>`).join('')}
-    <input class="xltagin" data-xtagin="${scope}" placeholder="${(list || []).length ? 'Add a tag' : 'Tags (e.g. work)'}" list="xlTagList" autocomplete="off" maxlength="40"></div>`;
+    <input class="xltagin" data-xtagin="${scope}" placeholder="${(list || []).length ? 'Add a tag' : 'Tags (e.g. work)'}" autocomplete="off" maxlength="40"></div>
+    ${rest.length ? `<div class="xltagpick" data-xtagpick="${scope}">${rest.map(t => `<button class="chip" style="${ts('types', t)}" data-act="xltagpick" data-k="${scope}" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}`;
 }
 const xpTagHost = s => s === 'log' ? xpLog : s === 'ev' ? xpEv : s === 'goal' ? xpGoal : null;
 function xpTagAdd(scope, v) {
@@ -137,6 +143,7 @@ document.addEventListener('click', ev => {
   if (!ev.target.closest('.xlsugg')) { const s = document.querySelector('.xlsugg'); if (s && !ev.target.closest('#xlT')) s.remove(); }
   const b = ev.target.closest('[data-act^="xl"]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v;
+  if (a === 'xltagpick') { xpTagAdd(b.dataset.k, v); return; }
   if (a === 'xltagrm') { const h = xpTagHost(b.dataset.k); if (h) { if (b.dataset.k === 'goal') xpGoalKeep(); if (b.dataset.k === 'ev') xpEvKeep(); h.types = (h.types || []).filter(t => t !== v); renderExpro(); } }
   else if (a === 'xlthing') { xpFindQ = null; xpThing = {k: v}; renderExpro(); }
   else if (a === 'xlthingx') { xpThing = null; renderExpro(); }
@@ -158,6 +165,7 @@ document.addEventListener('click', ev => {
 document.addEventListener('input', ev => {
   if (page !== 'expro') return;
   const e = ev.target;
+  if (e.dataset && e.dataset.xtagin) { const q = key(e.value.trim()), box = document.querySelector(`[data-xtagpick="${e.dataset.xtagin}"]`); if (box) box.querySelectorAll('button').forEach(b => { b.hidden = !!q && !key(b.dataset.v).includes(q); }); }
   if (e.id === 'xlFind') {   // redraw only the list, so typing isn't interrupted
     xpFindQ = e.value; const box = document.createElement('div'); box.innerHTML = xpFindHtml();
     const old = document.querySelector('.xlfindl'), nw = box.querySelector('.xlfindl'); if (old) old.replaceWith(nw); else e.after(nw);

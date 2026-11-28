@@ -142,7 +142,6 @@ function renderExpro() {
   ${xpLater ? xpLaterHtml() : ''}
   ${xpGPick ? xpGPickHtml() : ''}
   ${xpThing ? xpThingHtml() : ''}
-  <datalist id="xlTagList">${xpTagList().map(t => `<option value="${esc(t)}">`).join('')}</datalist>
   ${xpWiz ? xpWizHtml() : ''}`;
   if (xpLog) setTimeout(() => $('xlT') && !$('xlT').value && $('xlT').focus({preventScroll: true}));
 }

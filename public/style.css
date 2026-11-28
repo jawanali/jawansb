@@ -1169,3 +1169,7 @@ textarea{
 .xl.xl3{grid-template-areas:"left mid right"}.xlleft{grid-area:left}.xlmid{grid-area:mid}.xlright{grid-area:right}
 @media (max-width:1100px){.xl.xl3{grid-template-columns:minmax(0,1fr) 280px;grid-template-areas:"mid right" "left right"}.xlleft{position:static}}
 @media (max-width:760px){.xl.xl3{grid-template-columns:minmax(0,1fr);grid-template-areas:"mid" "left" "right"}}
+/* EXPRO: your tags to tap, in their colors */
+.xltagpick{display:flex;flex-wrap:wrap;gap:6px;max-height:120px;overflow-y:auto}
+.xltagpick .chip{border:0;font:inherit;font-size:13px;padding:5px 10px;cursor:pointer;opacity:.85}
+.xltagpick .chip:hover{opacity:1;outline:2px solid var(--ink);outline-offset:1px}
