@@ -1,6 +1,6 @@
 # Manifesto
 
-*First draft, pieced together by Claude from things Jawan has said. This is Jawan's to rewrite. The page at jawansb.com/manifesto shows whatever is in this file.*
+*First draft, pieced together by Claude from things Jawan has said. This is Jawan's to rewrite.*
 
 ---
 

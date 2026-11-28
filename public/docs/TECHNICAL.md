@@ -1,6 +1,6 @@
 # jawansb.com: Technical Jargon
 
-*First draft, written by Claude from how the site is built. Jawan edits this. The page at jawansb.com/technical shows whatever is in this file.*
+*First draft, written by Claude from how the site is built. Jawan edits this. jawansb.com/technical opens a PDF made from this file.*
 
 ---
 
@@ -47,7 +47,7 @@ There are no frameworks and no build step. It's plain HTML, CSS and JavaScript f
 | `public/expro-things.js` | Tags, Find, autofill, rename/merge, the quick log, moving blocks, logging that matches EXP's form. |
 | `src/worker.js` | The server: newsletter sending, and the locked Google Calendar pass. |
 | `public/privacy.html` | The privacy page Google requires. |
-| `public/docs/` | This file and the Manifesto. |
+| `public/docs/` | This file and the Manifesto, as .md and as the PDFs the site shows (`bash scripts/docs-pdf.sh` remakes them). |
 
 ### What gets saved (`kind` in the `items` table)
 
