@@ -34,10 +34,10 @@ const XQ_TIME_TAGS = ['morning', 'night'];   // EXPRO added these by itself; the
 const XQ_BUILT = [
   ['morning', 'Morning Routine', ['health'], {repeat: 'd', subs: ['sleep', 'wake', 'coffee', 'adderall', {q: 'fellback', fail: true}]}],
   ['sleep', 'Sleep', ['sleep']], ['wake', 'Woke up', []], ['coffee', 'Machine coffee', []], ['adderall', 'Adderall', []], ['fellback', 'Fell back asleep', ['sleep']],
-  ['freshen', 'Freshen Up', ['health', 'grooming'], {repeat: 'd', subs: ['teeth', 'shower', 'shave', 'trim', 'hair', {q: 'minox', need: ['minox-am']}]}],
-  ['teeth', 'Brush teeth', []], ['shower', 'Shower', []], ['shave', 'Shave', []], ['trim', 'Trim', []], ['hair', 'Make hair', []],
+  ['freshen', 'Freshen Up', ['health', 'grooming'], {repeat: 'd', subs: [{q: 'teeth', need: ['teeth-am']}, 'shower', 'shave', 'trim', 'hair', {q: 'minox', need: ['minox-am']}]}],
+  ['teeth', 'Brush teeth', ['health', 'grooming'], {repeat: 'd', subs: ['teeth-am', 'teeth-pm']}], ['teeth-am', 'Morning brush', []], ['teeth-pm', 'Evening brush', []], ['shower', 'Shower', []], ['shave', 'Shave', []], ['trim', 'Trim', []], ['hair', 'Make hair', []],
   ['minox', 'Minox', ['health', 'grooming'], {repeat: 'd', subs: ['minox-am', 'minox-pm']}], ['minox-am', 'Morning Minox', []], ['minox-pm', 'Evening Minox', []],
-  ['night', 'Night Routine', ['health'], {repeat: 'd', subs: ['skincare', 'teeth', 'cofprep', {q: 'minox', need: ['minox-pm']}]}],
+  ['night', 'Night Routine', ['health'], {repeat: 'd', subs: ['skincare', {q: 'teeth', need: ['teeth-pm']}, 'cofprep', {q: 'minox', need: ['minox-pm']}]}],
   ['skincare', 'Skincare', []], ['cofprep', 'Coffee ready for the morning', []],
   ['prayer', 'Prayer', ['prayer'], {repeat: 'd', any: 3, subs: ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']}],
   ['fajr', 'Fajr', []], ['dhuhr', 'Dhuhr', []], ['asr', 'Asr', []], ['maghrib', 'Maghrib', []], ['isha', 'Isha', []],
@@ -47,7 +47,7 @@ const XQ_BUILT = [
 ];
 // other words you might have typed for a built-in one
 const XQ_ALSO = {'brushed teeth': 'teeth', 'brush teeth': 'teeth', 'showered': 'shower', 'shaved': 'shave', 'made hair': 'hair', 'woke up': 'wake', 'coffee': 'coffee', 'prepared coffee': 'cofprep', 'freshen up': 'freshen', 'minox': 'minox', 'exercise': 'workout', 'breakfast': 'food'};
-const XQ_WHAT = {sleep: 'sleep', wake: 'wake', coffee: 'coffee', adderall: 'adderall', fellback: 'fellback', skincare: 'skincare', nteeth: 'teeth', cofprep: 'cofprep', bm: 'bathroom', outfit: 'outfit', breakfast: 'food', family: 'family', procrast: 'procrast'};
+const XQ_WHAT = {sleep: 'sleep', wake: 'wake', coffee: 'coffee', adderall: 'adderall', fellback: 'fellback', skincare: 'skincare', nteeth: 'teeth-pm', cofprep: 'cofprep', bm: 'bathroom', outfit: 'outfit', breakfast: 'food', family: 'family', procrast: 'procrast'};
 const XQ_DID = {teeth: 'teeth', shower: 'shower', shave: 'shave', trim: 'trim', hair: 'hair'};
 const XQ_PRAYERS = [[/\bfajr\b/i, 'fajr'], [/\b(dhuhr|zuhr|duhr)\b/i, 'dhuhr'], [/\basr\b/i, 'asr'], [/\b(maghrib|magrib)\b/i, 'maghrib'], [/\bisha\b/i, 'isha']];
 
@@ -103,8 +103,7 @@ function xqPlan(items) {
     let ids;
     if (x.goal && goalQ.has(x.goal)) ids = [det.part || x.part ? addSub(goalQ.get(x.goal), det.part || x.part) : goalQ.get(x.goal)];
     else if (what === 'fresh') {
-      const h = new Date(x.start).getHours();
-      ids = (det.did || []).map(d => d === 'minox' ? (h >= 4 && h < 15 ? 'q-minox-am' : 'q-minox-pm') : XQ_DID[d] && 'q-' + XQ_DID[d]).filter(Boolean);
+      ids = (det.did || []).map(d => d === 'minox' ? 'q-minox' : XQ_DID[d] && 'q-' + XQ_DID[d]).filter(Boolean);
       if (!ids.length) ids = ['q-freshen'];
     } else if (what === 'exercise') ids = [['run', 'swim', 'bike', 'lift'].includes(det.kind) ? 'q-' + det.kind : 'q-workout'];
     else if (XQ_WHAT[what]) ids = ['q-' + XQ_WHAT[what]];
@@ -112,6 +111,8 @@ function xqPlan(items) {
       const p = XQ_PRAYERS.find(([re]) => re.test(x.title || ''));   // only when the name says which one: no guessing from the clock
       ids = [p ? 'q-' + p[1] : 'q-prayer'];
     } else ids = [byTitleQuest(x.title || 'Untitled')];
+    // teeth and minox come in a morning and an evening one: by when you did it (4am to 3pm is morning)
+    if (typeof x.start === 'string') { const h = new Date(x.start).getHours(), half = h >= 4 && h < 15 ? '-am' : '-pm'; ids = ids.map(i => i === 'q-teeth' || i === 'q-minox' ? i + half : i); }
     ids = [...new Set(ids)];
     ids.forEach(id => { addTags(id, types); logs.set(id, (logs.get(id) || new Set()).add(x.id)); });
     links.set(x.id, ids);
@@ -124,22 +125,23 @@ function xqPlan(items) {
   return {tags: [...tags.values()], quests: [...quests.values()], links, logs, parents, untagged, imported};
 }
 
-// every log under a quest, sidequests included (one log counts once however many ways it gets there)
-function xqLogsUnder(plan, id, seen = new Set(), out = new Set()) {
-  if (seen.has(id)) return out; seen.add(id);
+// every log under a quest, sidequests included (one log counts once however many ways it gets there).
+// need: only these sidequests count here (Night Routine takes the evening brush, not the morning one)
+function xqLogsUnder(plan, id, need, seen = new Set(), out = new Set()) {
+  const at = id + '|' + (need || ''); if (seen.has(at)) return out; seen.add(at);
   (plan.logs.get(id) || []).forEach(l => out.add(l));
-  const q = plan.quests.find(q => q.id === id); ((q && q.subs) || []).forEach(s => xqLogsUnder(plan, s.q, seen, out));
+  const q = plan.quests.find(q => q.id === id); ((q && q.subs) || []).filter(s => !need || need.includes(s.q)).forEach(s => xqLogsUnder(plan, s.q, s.need, seen, out));
   return out;
 }
 
 /* --- the preview: what the move would make, to look over. Read only. --- */
 let xqShow = false;
 function xqPreviewHtml() {
-  const p = xqPlan(all), Q = new Map(p.quests.map(q => [q.id, q])), n = id => xqLogsUnder(p, id).size;
+  const p = xqPlan(all), Q = new Map(p.quests.map(q => [q.id, q])), n = (id, need) => xqLogsUnder(p, id, need).size;
   const count = c => c ? `<small>${c} log${c > 1 ? 's' : ''}</small>` : '';
   const subLine = (s, from) => {
     const q = Q.get(s.q), need = (s.need || []).map(i => Q.get(i).title), also = (p.parents.get(s.q) || []).filter(i => i !== from).map(i => Q.get(i).title);
-    return `<li>${esc(q.title)}${need.length ? ` <em>needs only ${esc(need.join(', '))}</em>` : ''}${s.fail ? ' <em>fails the routine</em>' : ''}${s.opt ? ' <em>optional</em>' : ''}${also.length ? ` <em>also in ${esc(also.join(', '))}</em>` : ''} ${count(n(s.q))}
+    return `<li>${esc(q.title)}${need.length ? ` <em>needs only ${esc(need.join(', '))}</em>` : ''}${s.fail ? ' <em>fails the routine</em>' : ''}${s.opt ? ' <em>optional</em>' : ''}${also.length ? ` <em>also in ${esc(also.join(', '))}</em>` : ''} ${count(n(s.q, s.need))}
       ${q.subs ? `<ul>${q.subs.filter(x => !s.need || s.need.includes(x.q)).map(x => subLine(x, q.id)).join('')}</ul>` : ''}</li>`;
   };
   const questLine = q => `<li><b>${esc(q.title)}</b>${q.repeat ? ' <em>daily</em>' : ''}${q.any ? ` <em>any ${q.any}, the rest are bonus</em>` : ''}${q.goal ? ` <em>was a goal${q.done ? ', finished' : ''}</em>` : ''} ${count(n(q.id))}
