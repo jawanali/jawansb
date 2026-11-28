@@ -62,20 +62,21 @@ let owner = false;   // true only while you are logged in
        your own browser, and only while you're logged in, so visitors get nothing stored. --- */
 let actLog = null, actSeen = 0, actTimer = 0;
 const actLoad = () => { if (actLog) return actLog; actLog = []; if (owner) try { actLog = JSON.parse(localStorage.getItem('jsbLog')) || []; actSeen = actLog.length; } catch (e) {} return actLog; };
-function actAdd(text, kind) {
-  const l = actLoad(); l.push({t: text, at: Date.now(), k: kind});
+function actAdd(text, kind, undo) {
+  const l = actLoad(); l.push({t: text, at: Date.now(), k: kind, u: undo && undo.length ? undo : undefined});
   if (l.length > 300) { actSeen -= l.length - 300; l.splice(0, l.length - 300); }
+  l.slice(0, -30).forEach(x => { delete x.u; });   // copies of deleted things are kept for the last 30 lines only
   if (owner) try { localStorage.setItem('jsbLog', JSON.stringify(l)); } catch (e) {}
   actDraw();
 }
 const actQuiet = t => actAdd(t, 'q');
-function flash(t) {
+function flash(t, undo) {   // undo: copies of things just deleted, so they can be put back
   const err = /failed|could not/i.test(t);
-  actAdd(t, err ? 'err' : '');
+  actAdd(t, err ? 'err' : '', undo);
   const n = $('toast'); n.className = 'toast' + (err ? ' err' : '');
-  n.innerHTML = `<small>${owner ? 'ACTIVITY LOG' : 'NOTE'}</small><span></span>`; n.lastChild.textContent = t;
+  n.innerHTML = `<small>${owner ? 'ACTIVITY LOG' : 'NOTE'}</small><span></span>${undo && undo.length ? `<button class="link actundo" data-act="actundo" data-v="${actLoad().length - 1}">Undo</button>` : ''}`; n.children[1].textContent = t;
   n.hidden = false; n.classList.remove('in'); void n.offsetWidth; n.classList.add('in');
-  clearTimeout(actTimer); actTimer = setTimeout(() => { n.classList.remove('in'); setTimeout(() => { if (!n.classList.contains('in')) n.hidden = true; }, 250); }, err ? 8000 : 3500);
+  clearTimeout(actTimer); actTimer = setTimeout(() => { n.classList.remove('in'); setTimeout(() => { if (!n.classList.contains('in')) n.hidden = true; }, 250); }, err || undo ? 8000 : 3500);
 }
 const actWhen = at => { const d = new Date(at), today = new Date().toDateString() === d.toDateString();
   return (today ? '' : d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'}) + ' ') + d.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'}); };
@@ -84,7 +85,7 @@ function actDraw() {
   const l = actLoad(), open = !$('actLog').hidden;
   if (open) actSeen = l.length;
   b.hidden = !owner; const n = l.length - actSeen; $('actN').textContent = n > 0 ? n : ''; $('actN').hidden = n <= 0;
-  if (open) $('actList').innerHTML = l.length ? [...l].reverse().map(x => `<li class="${x.k || ''}"><time>${actWhen(x.at)}</time><span>${esc(x.t)}</span></li>`).join('') : '<li class="mute">Nothing yet.</li>';
+  if (open) $('actList').innerHTML = l.length ? l.map((x, i) => `<li class="${x.k || ''}"><time>${actWhen(x.at)}</time><span>${esc(x.t)}</span>${x.u ? `<button class="link actundo" data-act="actundo" data-v="${i}">Undo</button>` : ''}</li>`).reverse().join('') : '<li class="mute">Nothing yet.</li>';
 }
 const actToggle = show => { $('actLog').hidden = !(show ?? $('actLog').hidden); $('toast').hidden = true; actDraw(); };
 const toDoc = r => ({...r.data, id: r.id, is_public: r.is_public, kind: r.kind === 'entry' ? undefined : r.kind});
@@ -135,7 +136,18 @@ async function del(id) {
   const old = all.find(x => x.id === id);
   const {error} = await sb.from('items').delete().eq('id', id);
   if (error) { flash('Delete failed: ' + error.message); return; }
-  if (old && (old.images || []).length) await sb.storage.from('photos').remove(old.images);
+  if (old) flash(`Deleted "${old.title || 'Untitled'}"`, [old]);   // its photo files stay, so Undo brings them back too
+  await load();
+}
+// Undo: put deleted things back (Google copies get made again on the next sync)
+async function actUndo(i) {
+  const l = actLoad(), x = l[i]; if (!x || !x.u) return;
+  const rows = x.u.map(o => { const r = {...o}; ['gid', 'gcal', 'gsig', 'gupd', 'gskip'].forEach(k => delete r[k]); if (r.kind === 'event') { delete r.src; r.dirty = true; } return r; });
+  const {error} = await sb.from('items').upsert(rows.map(row));
+  if (error) return flash('Undo failed: ' + error.message);
+  delete x.u; x.t += ' (undone)';
+  if (owner) try { localStorage.setItem('jsbLog', JSON.stringify(l)); } catch (e) {}
+  flash(`Put back ${rows.length > 1 ? rows.length + ' items' : '"' + (rows[0].title || 'Untitled') + '"'}`);
   await load();
 }
 async function upImg(blob) {
@@ -930,6 +942,7 @@ document.addEventListener('click', ev => {
   else if (a === 'edit') { const x = all.find(y => y.id === v); if (x) openModal(x.kind === 'post' ? 'b' : 'e', x); }
   else if (a === 'link') copyLink(v);
   else if (a === 'unfocus') nav('/' + page);
+  else if (a === 'actundo') { ev.stopPropagation(); actUndo(+v); }
   else if (a === 'actlog') { if (owner) actToggle(); else $('toast').hidden = true; }
   else if (a === 'actclose') actToggle(false);
   else if (a === 'actclear') { actLog = []; actSeen = 0; try { localStorage.removeItem('jsbLog'); } catch (e) {} actDraw(); }

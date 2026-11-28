@@ -1203,3 +1203,6 @@ textarea{
 .xl .xltogs .tag.on,.xlwiz .xlyn .tag.on,.xlwiz .xltogs .tag.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 /* the two documents, linked under the intro */
 .introlinks{display:flex;flex-direction:column;gap:6px;margin-top:14px}.introlinks a{font-weight:600}
+/* Undo, on the card and in the activity log */
+.toast .actundo{display:inline-block;margin-top:6px;font-weight:700;color:var(--ink)}
+.actlog li .actundo{flex:0 0 auto;font-size:12px;font-weight:700;margin-left:auto}

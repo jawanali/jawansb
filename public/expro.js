@@ -324,7 +324,7 @@ function xpWizSave() {
   saves.push({id: 'xd-' + w.k, kind: 'xpday', is_public: false, day: w.k, skipped: undefined, bed: c.bed, wake1: c.wake1, wake: c.wake, wakeR1: w.wakeR, wakeR2: w.fell ? w.wake2R : undefined, back: w.fell ? c.back : undefined,
     fell: !!w.fell, coffee: !!w.coffee, adderall: !!w.adderall, sleepMin: c.sleepMin, acts: ids});
   xpWiz = null; xpView = w.k;
-  xpSave(saves, w.k === xpToday() ? 'Morning logged' : `Morning of ${xpDayName(w.k)} logged`).then(ok => ok && gone.length && xpDelete(gone));
+  xpSave(saves, w.k === xpToday() ? 'Morning logged' : `Morning of ${xpDayName(w.k)} logged`).then(ok => ok && gone.length && xpDelete(gone, false));
 }
 
 /* --- saving --- */
@@ -338,10 +338,12 @@ async function xpSave(l, msg) {
   if (msg) flash(msg);
   return true;
 }
-async function xpDelete(ids) {
+async function xpDelete(ids, msg) {   // msg false: no message and no Undo (a deletion EXPRO does by itself)
+  const copies = all.filter(x => ids.includes(x.id));
   all = all.filter(x => !ids.includes(x.id)); render();
   const {error} = await sb.from('items').delete().in('id', ids);
   if (error) { flash('Delete failed: ' + error.message); load(); }
+  else if (msg !== false && copies.length) flash(msg || `Deleted ${copies.length > 1 ? copies.length + ' items' : '"' + (copies[0].title || 'it') + '"'}`, copies);
 }
 async function xpCleanup() {   // once: remove the first EXPRO's tasks, blocks, days and settings (you asked for a clean start)
   if (xpCleaned) return; xpCleaned = true;

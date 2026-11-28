@@ -199,7 +199,7 @@ document.addEventListener('click', ev => {
   else if (a === 'xlevdel') {
     const e = all.find(x => x.id === xpEv.id), at = xpEv.at; xpEv = null;
     if (v === 'one') xpSave([{...e, skip: [...(e.skip || []), at]}], `"${e.title}" removed on ${xpFmt(at, {month: 'short', day: 'numeric'})}`);
-    else xpDelete([e.id]).then(() => flash(`"${e.title}" deleted`));
+    else xpDelete([e.id], `"${e.title}" deleted`);
   }
 });
 document.addEventListener('keydown', ev => {

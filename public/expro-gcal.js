@@ -116,7 +116,7 @@ async function xpGSync(quiet = true) {
     const l = [...saves.values()].filter(o => !gone.includes(o.id));
     xpGRaw(true);
     if (l.length || true) await xpSave([...l, cfg]);
-    if (gone.length) await xpDelete(gone);
+    if (gone.length) await xpDelete(gone, false);   // deleted in Google: no Undo here
     xpGRaw(false);
     const n = r.events.length, errs = r.results.filter(x => x.error);
     // Google's complaints aren't shown or logged (you asked: they were false alarms)
@@ -161,10 +161,10 @@ xpSave = (l, msg) => {
   if (!xpGRawOn && xpGOn() && l.some(o => o.kind === 'event')) { l = l.map(o => o.kind === 'event' ? {...o, dirty: true} : o); xpGSoon(); }
   return xpSave0(l, msg);
 };
-xpDelete = ids => {
+xpDelete = (ids, msg) => {
   const gids = xpGRawOn ? [] : all.filter(x => ids.includes(x.id) && ['event', 'act'].includes(x.kind) && x.gid).map(x => ({gid: x.gid, cal: x.kind === 'act' ? x.gcal || xpGLogTarget() : xpGCal(x)}));
   if (gids.length && xpGOn()) { const c = xpCfg(); xpSave0([{...c, gcalDel: [...(c.gcalDel || []), ...gids]}]); xpGSoon(); }
-  return xpDelete0(ids);
+  return xpDelete0(ids, msg);
 };
 
 /* --- connecting --- */

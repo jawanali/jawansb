@@ -275,7 +275,7 @@ document.addEventListener('click', ev => {
     xpLog = {title: g.title, goal: g.id, types: g.types, end: p2(n.getHours()) + ':' + p2(n.getMinutes()), h: Math.floor(left / 60), m: left % 60, rating: 0, touched: true}; renderExpro(); setTimeout(() => { const f = document.querySelector('.xlform'); if (f) f.scrollIntoView({block: 'center', behavior: 'smooth'}); });
   }
   else if (a === 'xlgoaldone') { const o = all.find(x => x.id === xpGoal.id); xpGoal = null; xpSave([{...o, done: o.done ? undefined : xpToday()}], o.done ? `"${o.title}" is back on` : `"${o.title}" finished`); }
-  else if (a === 'xlgoaldel') { const o = all.find(x => x.id === xpGoal.id); xpGoal = null; xpDelete([o.id]).then(() => flash(`"${o.title}" deleted`)); }
+  else if (a === 'xlgoaldel') { const o = all.find(x => x.id === xpGoal.id); xpGoal = null; xpDelete([o.id], `"${o.title}" deleted`); }
 });
 document.addEventListener('change', ev => {
   if (page === 'expro' && xpGoal && ev.target.id === 'xgNoDue') { xpGoalKeep(); xpGoal.noDue = ev.target.checked; renderExpro(); return; }
