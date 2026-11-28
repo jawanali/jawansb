@@ -18,10 +18,12 @@ const xpGCal = e => e.gcal || 'primary';
 const xpGKey = (cal, gid) => cal + '|' + gid;
 const xpGColor = cal => ((xpCfg().gcal || {}).cals || []).find(c => c.id === cal)?.color;
 const xpTZ = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-async function xpGApi(path, body) {
-  const s = (await sb.auth.getSession()).data.session;
+async function xpGApi(path, body, again) {
+  const s = again ? (await sb.auth.refreshSession()).data.session : (await sb.auth.getSession()).data.session;
   const r = await fetch('/api/gcal/' + path, {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + (s ? s.access_token : '')}, body: JSON.stringify(body)});
   const o = await r.json().catch(() => ({error: 'The server didn’t answer'}));
+  if (r.status === 401 && o.error !== 'reconnect' && !again) return xpGApi(path, body, true);   // your site login had gone stale (a tab left open, a computer asleep): renew it and try once more
+  if (r.status === 401 && o.error !== 'reconnect') { const e = new Error('Your site login ran out: log out and back in'); e.code = 'login'; throw e; }
   if (!r.ok) { const e = new Error(o.error || 'Failed'); e.code = o.error; throw e; }
   return o;
 }
@@ -118,6 +120,7 @@ async function xpGSync(quiet = true) {
   } catch (e) {
     xpGRaw(false);
     xpGErr = e.code === 'reconnect' ? 'Google needs you to connect again' : e.message;
+    if (e.code === 'login') setTimeout(() => { xpGErr = ''; }, 60e3);   // let the next sync try again
     if (!quiet || e.code === 'reconnect') flash('Google Calendar: ' + xpGErr);
   } finally { xpGBusy = false; if (page === 'expro') renderExpro(); }
 }
