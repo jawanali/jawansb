@@ -1067,9 +1067,9 @@ textarea{
 .xlhr{position:absolute;left:0;right:0;pointer-events:none}
 .xlhr span{position:absolute;top:-7px;left:0;font-size:10px;color:var(--mute);background:var(--card);padding-right:4px}
 .xlcol{position:relative;background-color:color-mix(in srgb,var(--ink) 3%,transparent);background-image:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px calc(var(--px) * 1px));cursor:copy}
-.xlnow{--now:rgba(110,175,235,.6);position:absolute;left:0;right:0;height:0;border-top:2px dotted var(--now);z-index:4;pointer-events:none}   /* light blue by day */
+.xlnow{--now:rgba(110,175,235,.6);position:absolute;left:0;right:0;height:2px;background:repeating-linear-gradient(to right,var(--now) 0 10px,transparent 10px 18px);z-index:4;pointer-events:none}   /* light blue dashes by day */
 :root[data-page="exp"] .xlnow{--now:rgba(45,90,170,.75)}   /* darker blue at night (after 5pm EXPRO goes dark) */
-.xlnow::before{content:'NOW';position:absolute;left:0;top:-9px;background:var(--now);color:#fff;font-size:9px;font-weight:700;letter-spacing:1px;padding:1px 4px;line-height:14px}
+.xlnow::before{content:'NOW';position:absolute;left:0;top:-8px;background:var(--now);color:#fff;font-size:9px;font-weight:700;letter-spacing:1px;padding:1px 4px;line-height:14px}
 .xlev{position:absolute;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;text-align:left;overflow:hidden;background:var(--ink);color:var(--bg);border:1px solid var(--card);padding:2px 4px;font:inherit;font-size:11px;line-height:1.2;cursor:pointer;z-index:1}
 .xlev b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xlev small{display:block;font-size:10px;opacity:.8;white-space:nowrap}
 /* month */
