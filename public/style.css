@@ -1230,3 +1230,9 @@ textarea{
 .xlmoodrow .xltagrow .chip{font-size:10px}
 .xlmoodrow .xldx{align-self:center;color:var(--mute)}
 @media (max-width:600px){.xlmgrid{gap:2px;padding-left:13px}.xlmw{font-size:9px;letter-spacing:-.2px;padding:11px 0;overflow-wrap:normal;hyphens:auto}}
+/* EXPRO Today buttons: all three in the same type; Going to bed is night-colored */
+.xlday .xlbtns .go,.xlday .xlbtns .go2{font-family:inherit;font-weight:700;font-size:13px;letter-spacing:1px;line-height:1.2}
+.xlday .xlbtns .xlbedbtn{background:linear-gradient(135deg,#141a33,#2a2560);color:#c9c2ff;border-color:#3d3880}
+.xlday .xlbtns .xlbedbtn:hover{background:linear-gradient(135deg,#1a2142,#352f78)}
+.xlday .xlbtns .go,.xlday .xlbtns .go2{flex:1 1 0;min-height:46px}
+@media (max-width:760px){.xlday .xlbtns{flex-wrap:wrap}.xlday .xlbtns .go{flex:1 1 100%}}

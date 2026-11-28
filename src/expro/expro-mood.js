@@ -104,3 +104,11 @@ document.addEventListener('click', ev => {
     renderExpro();
   }
 });
+
+// LOG MOOD takes the average color of the feelings you've picked today (each word's grid color, as strong as on the grid)
+function xpMoodBtnStyle() {
+  const ws = xpMoods().filter(m => m.day === xpToday()).flatMap(m => m.words || []); if (!ws.length) return '';
+  const rgb = ws.map(w => { const p = xpMoodPos(w), c = xpMoodColor(...p), h = c.bg; return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) * c.a + 255 * (1 - c.a)); });
+  const avg = [0, 1, 2].map(i => Math.round(rgb.reduce((s, x) => s + x[i], 0) / rgb.length)), hex = '#' + avg.map(v => v.toString(16).padStart(2, '0')).join('');
+  return ` style="background:${hex};border-color:${hex};color:${ink(hex)}" title="Today's feelings: ${esc([...new Set(ws)].join(', '))}"`;
+}
