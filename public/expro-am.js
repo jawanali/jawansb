@@ -19,7 +19,7 @@ let xpIdx = null;
 const xpDayActs = k => { if (!xpIdx) { xpIdx = new Map(); xpActs().forEach(a => { if (!xpIdx.has(a.day)) xpIdx.set(a.day, []); xpIdx.get(a.day).push(a); }); } return xpIdx.get(k) || []; };
 const xpFreshOn = (k, d) => xpDayActs(k).some(a => a.what === 'fresh' && ((a.x || {}).did || []).includes(d));
 const xpExOn = k => xpDayActs(k).some(a => a.what === 'exercise');
-const xpUsedDay = k => xpDayActs(k).length > 0 || !!xpMorning(k);
+const xpUsedDay = k => k >= xpStart() && (xpDayActs(k).length > 0 || !!xpMorning(k));
 const xpSince = test => { for (let i = 0; i < 400; i++) if (test(xpShift(xpToday(), -i))) return i; return null; };   // days since you last did it (0 = today)
 const xpGaps = test => {   // the average number of days between times you did it
   const l = [...new Set(xpActs().map(a => a.day))].filter(test).sort();
@@ -41,7 +41,7 @@ function xpBath() {
 /* --- warnings at the top --- */
 function xpAlerts() {
   const l = [], t = xpToday(), used = xpActs().length > 0;
-  if (!used) return l;
+  if (!used || !xpLive()) return l;
   const ex = xpSince(xpExOn); if (ex == null || ex >= 2) l.push(ex == null ? 'No exercise logged yet' : `No exercise in ${ex} days`);
   for (const [d, n] of [['shower', 'No shower'], ['shave', 'No shave'], ['hair', 'Hair not done']]) { const s = xpSince(k => xpFreshOn(k, d)); if (s != null && s >= 3) l.push(`${n} in ${s} days`); }
   const b = xpBath();
@@ -55,7 +55,7 @@ function xpAlerts() {
 // exercise and a shower not done yet today; ones you put off yesterday are marked
 function xpPending() {
   const t = xpToday();
-  if (!xpMorning(t) || xpView !== t) return [];
+  if (!xpLive() || !xpMorning(t) || xpView !== t) return [];
   return [['exercise', 'Exercise', xpExOn(t)], ['shower', 'Shower', xpFreshOn(t, 'shower')]].filter(([k, , done]) => !done)
     .map(([k, n]) => ({k, n, ...xpLaterState('am:' + k)})).filter(p => !p.hidden);
 }

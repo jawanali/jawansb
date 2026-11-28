@@ -1121,3 +1121,7 @@ textarea{
 .xlonoff{display:grid;gap:4px;margin:4px 0 2px;justify-items:start}
 .xlonoff>span{display:inline-flex;gap:8px;align-items:baseline;border:1px solid var(--line);padding:3px 8px;font-size:12px;color:var(--mute)}
 .xlonoff b{color:var(--ink);font-size:13px}
+/* EXPRO: a goal's time by day and by part */
+.xlbreak{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:10px}.xlbreak .xlqh{margin:6px 0 0}
+.xlbar{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:8px;align-items:center;font-size:12px}
+.xlbar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xlbar i{display:block;height:6px;background:var(--line)}.xlbar u{display:block;height:100%;background:var(--ink)}.xlbar b{font-weight:600;white-space:nowrap}

@@ -28,6 +28,10 @@ const xpAt = (k, hm) => new Date(`${k}T${hm}`).toISOString();
 const xpDayName = k => k === xpToday() ? 'Today' : k === xpShift(xpToday(), -1) ? 'Yesterday' : new Date(k + 'T12:00').toLocaleDateString(undefined, {weekday: 'long', month: 'short', day: 'numeric'});
 const xpId = p => p + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const xpHalf = r => Math.round(r * 2) / 2;
+// your EXPRO life starts on this day: before it, nothing is asked of you or counted against you (you can still log things)
+const XP_START = '2026-11-28';
+const xpStart = () => (all.find(x => x.id === 'xpcfg') || {}).start || XP_START;
+const xpLive = () => xpToday() >= xpStart();
 const exproTheme = () => new Date().getHours() < 17 ? 'xplight' : 'exp';   // app.js: the page colors
 
 const xpActs = () => all.filter(x => x.kind === 'act');
@@ -74,7 +78,7 @@ function xpStreaks(h) {
   const recs = new Map(xpDays().filter(r => !r.skipped).map(r => [r.day, r])), keys = [...new Set([...recs.keys(), ...xpActs().map(a => a.day)])].sort();
   const s = {on: 0, not: 0, runOn: 0, runNot: 0, bestOn: 0, bestNot: 0, qOn: [], qNot: [], days: 0, per: h.per || 'd'};
   const per = new Map(), t = xpToday();   // period -> did it at least once (true) / known days without it (false)
-  if (keys.length) for (let k = keys[0]; k <= t; k = xpShift(k, 1)) {
+  if (keys.length) for (let k = keys[0] < xpStart() ? xpStart() : keys[0]; k <= t; k = xpShift(k, 1)) {   // nothing counts before your start day
     const v = h.f(recs.get(k) || {}, k), p = xpPeriod(k, s.per);
     if (v == null) { if (s.per === 'd' && k !== t) per.set(p, null); continue; }
     if (v) s.days++;
@@ -104,7 +108,7 @@ function renderExpro() {
   clearInterval(xpThemeT); xpThemeT = setInterval(() => { if (page === 'expro' && document.documentElement.dataset.page !== exproTheme()) render(); }, 60e3);
   const t = xpToday(); xpView = xpView || t;
   const rec = xpMorning(t);
-  if (!rec && !xpWiz && new Date().getHours() >= 4 && !xpWizSeen[t]) { xpWizSeen[t] = 1; xpWizOpen(); }   // first time today: good morning
+  if (!rec && !xpWiz && xpLive() && new Date().getHours() >= 4 && !xpWizSeen[t]) { xpWizSeen[t] = 1; xpWizOpen(); }   // first time today: good morning
   const w = xpWindows(), low = w.filter(x => x.q != null && x.q < 2.5 && x.n !== 'Today'), alerts = xpAlerts();
   const acts = xpActs().filter(a => a.day === xpView).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
   const dq = xpDayQol(xpView), vr = xpMorning(xpView);
@@ -112,7 +116,7 @@ function renderExpro() {
     ${low.length ? `<div class="xlwarn"><b>Quality of life is under 2.5</b> ${low.map(x => `${x.n.toLowerCase()}: ${x.q.toFixed(2)}`).join(', ')}</div>` : ''}
     ${alerts.map(x => `<div class="xlwarn"><b>${esc(x)}</b></div>`).join('')}
     <div class="xlqol">${w.map(x => `<div class="${x.q != null && x.q < 2.5 ? 'bad' : ''}"><small>${x.n.toUpperCase()}</small><b>${x.q != null ? x.q.toFixed(2) : '-'}</b></div>`).join('')}</div>
-    ${!rec ? `<button class="go xlmorning" data-act="xlwiz">GOOD MORNING: LOG YOUR WAKE-UP</button>` : ''}
+    ${!rec && xpLive() ? `<button class="go xlmorning" data-act="xlwiz">GOOD MORNING: LOG YOUR WAKE-UP</button>` : ''}
     ${xpLevel === 'day' && xpView === t ? xpTodoHtml() : ''}
     ${xpStripHtml()}
     ${xpLevel !== 'day' ? (xpLevel === 'week' ? xpPlotHtml() + xpWeekHtml() : xpLevel === 'month' ? xpMonthHtml() : xpYearHtml()) : `
@@ -194,6 +198,7 @@ function xpLogForm() {
   const f = xpLog, titles = [...new Set(xpActs().filter(a => !a.what).map(a => a.title))].slice(-200);
   return `<div class="xlform">${f.goal ? `<h4 class="xlqh">WORK ON A GOAL</h4>` : ''}
     <input id="xlT" placeholder="What did you do?" maxlength="80" autocomplete="off" list="xlTitles" value="${esc(f.title || '')}"><datalist id="xlTitles">${titles.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    ${f.goal ? `<input id="xlP" placeholder="Which part? (optional, e.g. rearranging the desk)" maxlength="80" autocomplete="off" list="xlParts" value="${esc(f.part || '')}"><datalist id="xlParts">${[...new Set(xpActs().filter(a => a.goal === f.goal && a.x && a.x.part).map(a => a.x.part))].map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}
     <div class="xlrow2"><label>Ended<input id="xlE" type="time" value="${f.end}"></label>
       <label>Took<span class="xlhm"><input id="xlH" type="number" min="0" max="23" inputmode="numeric" value="${f.h}"><small>hours</small><input id="xlM" type="number" min="0" max="59" inputmode="numeric" value="${f.m}"><small>minutes</small></span></label></div>
     <label>How was it?</label>${xpStarPick('log', f.rating)}
@@ -207,8 +212,9 @@ function xpLogSave() {
   let end = new Date(`${xpView === xpToday() ? xpKey(new Date()) : xpView}T${$('xlE').value || '12:00'}`);
   if (end - Date.now() > 3 * 36e5) end = new Date(+end - 864e5);   // after midnight, "11:30pm" means last night
   const start = new Date(end - m * 6e4);
+  const part = xpLog.goal && $('xlP') ? $('xlP').value.trim() : '';   // a part of a goal: "Clean my room: rearranging the desk"
   const prev = [...xpActs()].reverse().find(a => key(a.title) === key(title));   // the same thing again: same tags
-  const a = {id: xpId('a'), kind: 'act', is_public: false, title, day: xpView, start: start.toISOString(), end: end.toISOString(), minutes: m, rating: xpLog.rating,
+  const a = {id: xpId('a'), kind: 'act', is_public: false, title: part ? `${title}: ${part}` : title, x: part ? {part} : undefined, day: xpView, start: start.toISOString(), end: end.toISOString(), minutes: m, rating: xpLog.rating,
     types: prev ? prev.types : [], people: prev ? prev.people : [], places: prev ? prev.places : [], goal: xpLog.goal, created: new Date().toISOString()};
   xpLog = null;
   xpSave([a], `Logged "${title}"`);
@@ -378,6 +384,7 @@ document.addEventListener('input', ev => {
   if (page !== 'expro' || !xpLog) return;
   if (ev.target.id === 'xlT') { xpLog.title = ev.target.value; const prev = [...xpActs()].reverse().find(a => key(a.title) === key(ev.target.value) && a.minutes > 1); if (prev && !xpLog.touched) { $('xlH').value = Math.floor(prev.minutes / 60); $('xlM').value = prev.minutes % 60; } }   // done before: same length
   if (['xlH', 'xlM'].includes(ev.target.id)) xpLog.touched = true;
+  if (ev.target.id === 'xlP') xpLog.part = ev.target.value;
   if (['xlE', 'xlH', 'xlM'].includes(ev.target.id)) { xpLog.end = $('xlE').value; xpLog.h = $('xlH').value; xpLog.m = $('xlM').value; }
 });
 document.addEventListener('keydown', ev => {
