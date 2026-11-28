@@ -220,8 +220,8 @@ const xpInfoTxt = title => { const i = xpInfo(title); return i ? [i.avg != null 
 let xpEvDrag = null, xpEvDragged = false;
 document.addEventListener('pointerdown', ev => {
   if (page !== 'expro' || ev.pointerType === 'touch' || ev.button) return;
-  const b = ev.target.closest('.xlev[data-act="xlev"]'); if (!b) return;
-  const e = all.find(x => x.id === b.dataset.v); if (!e || e.allDay) return;
+  const b = ev.target.closest('.xlev[data-act="xlev"],.xlev.done[data-act="xledit"]'); if (!b) return;
+  const e = all.find(x => x.id === b.dataset.v); if (!e || e.allDay || (e.kind === 'act' && e.what === 'sleep')) return;
   const col = b.closest('.xlcol'), g = col.closest('.xlgrid');
   xpEvDrag = {e, b, from: b.dataset.day, x: ev.clientX, y: ev.clientY, off: ev.clientY - b.getBoundingClientRect().top, lo: +g.dataset.lo, px: +g.dataset.px, moved: false};
 });
@@ -247,7 +247,12 @@ document.addEventListener('pointerup', () => {
   if (!d.moved) return;
   xpEvDragged = true; setTimeout(() => { xpEvDragged = false; });
   if (!d.to) return renderExpro();
+  const msg = `"${d.e.title}" moved to ${xpFmt(d.to.day, {weekday: 'short'})} ${xpMinTxt(d.to.m)}`;
+  if (d.e.kind === 'act') {   // something you logged: same length, new time
+    const st = new Date(+new Date(d.to.day + 'T00:00') + d.to.m * 6e4), en = new Date(+st + (d.e.minutes || 30) * 6e4);
+    return xpSave([{...d.e, start: st.toISOString(), end: en.toISOString(), day: xpKey(new Date(+st - 4 * 36e5))}], msg);
+  }
   const shift = xpGap(d.from, d.to.day);   // a weekly one moves as a whole: same shift for every week
-  xpSave([{...d.e, day: xpShift(d.e.day, shift), start: d.to.m}], `"${d.e.title}" moved to ${xpFmt(d.to.day, {weekday: 'short'})} ${xpMinTxt(d.to.m)}`);
+  xpSave([{...d.e, day: xpShift(d.e.day, shift), start: d.to.m}], msg);
 });
 document.addEventListener('click', ev => { if (xpEvDragged) { ev.stopPropagation(); ev.preventDefault(); } }, true);   // a drag isn't a click

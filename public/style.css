@@ -1186,3 +1186,9 @@ textarea{
 .xlev.tent{opacity:.62;border:2px dashed var(--ink)!important;background-image:none}
 .xlev.tent:hover{opacity:.9}
 .xldur{margin-top:-4px}
+/* EXPRO: logged things on the calendar (solid, with stars), and a little room between a row's length and its tags */
+.xlev.done{border:1px solid color-mix(in srgb,var(--ink) 45%,transparent);background-color:color-mix(in srgb,var(--ink) 22%,var(--card))}
+.xlev.done.sleep{opacity:.5;background-color:color-mix(in srgb,var(--ink) 10%,var(--card))}
+.xlevst{font-size:11px;margin:1px 0 0;line-height:1}
+.xlti small{margin-right:8px}
+.xltagrow{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.xltagrow .xlchip{margin:0}

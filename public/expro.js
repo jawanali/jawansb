@@ -154,7 +154,7 @@ function xpRow(a) {
   const tm = a.start ? xpClock(a.start) : '';
   return `<li class="xlrow" data-act="xledit" data-v="${a.id}">
     <span class="xltm">${tm}</span>
-    <span class="xlti"><b>${esc(a.title)}</b>${a.minutes > 1 ? `<small>${dur(a.minutes)}</small>` : ''}${xpChips(tagsOf(a, 'types').filter(t => !XP_AUTO_TAGS.includes(key(t))))}</span>
+    <span class="xlti"><b>${esc(a.title)}</b>${a.minutes > 1 ? `<small>${dur(a.minutes)}</small>` : ''}${(l => l.length ? `<span class="xltagrow">${xpChips(l)}</span>` : '')(tagsOf(a, 'types').filter(t => !XP_AUTO_TAGS.includes(key(t))))}</span>
     <span class="rt xlst">${stars(a.rating || 0)}${(i => i ? `<small class="xlinfo">${i}</small>` : '')(xpInfoTxt(a.title))}</span>
     <label class="xlexp" data-act="xlnop"><input type="checkbox" data-xexp="${a.id}"${a.onExp ? ' checked' : ''}>EXP</label></li>`;
 }
@@ -231,7 +231,7 @@ function xpLogSave(more) {
   const part = xpLog.goal && $('xlP') ? $('xlP').value.trim() : '';   // a part of a goal: "Clean my room: rearranging the desk"
   const prev = [...xpActs()].reverse().find(a => key(a.title) === key(title));   // the same thing again: same tags
   const a = {id: xpId('a'), kind: 'act', is_public: false, title: part ? `${title}: ${part}` : title, x: part ? {part} : undefined, day: xpView, start: start.toISOString(), end: end.toISOString(), minutes: m, rating: xpLog.rating,
-    types: xpLog.types || (prev ? prev.types : []), people: prev ? prev.people : [], places: prev ? prev.places : [], goal: xpLog.goal, created: new Date().toISOString(), ...xpExtras(xpLog)};
+    types: xpLog.types || (prev ? prev.types : []), people: prev ? prev.people : [], places: prev ? prev.places : [], goal: xpLog.goal, ev: xpLog.ev, created: new Date().toISOString(), ...xpExtras(xpLog)};
   const saves = [a], g = part && xpLog.goal && all.find(x => x.id === xpLog.goal), done = $('xlPD') && $('xlPD').checked;
   if (g) {   // the piece: added if it's new, checked off if you said it's done
     const l = g.pieces || [], has = l.some(p => key(p.n) === key(part));

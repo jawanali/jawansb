@@ -318,13 +318,13 @@ document.addEventListener('click', ev => {
     if (g) xpEv.title = v ? `${g.title}: ${v}` : g.title; renderExpro();
   }
   else if (a === 'xlevgoal' && xpEv) { const id = xpEv.goal; xpEv = null; xpGoalOpen(id); renderExpro(); }
-  else if (a === 'xlevlog' && xpEv) {   // log the time this event planned, against its goal and piece
-    xpEvKeep(); const g = all.find(x => x.id === xpEv.goal), day = xpEv.at || xpEv.day;
-    if (!g) return; if (day > xpToday()) return flash("That hasn't happened yet");
+  else if (a === 'xlevlog' && xpEv) {   // log the time this event planned (against its goal and piece, if it has one): the log takes its place on the calendar
+    xpEvKeep(); const g = all.find(x => x.id === xpEv.goal), day = xpEv.at || xpEv.day, evId = xpEv.id, title = xpEv.title, types = xpEv.types;
+    if (day > xpToday()) return flash("That hasn't happened yet");
     const s = xpHMmin(xpEv.s), e = xpHMmin(xpEv.e), len = Math.max(5, (e - s + 1440) % 1440 || 60);
     const part = xpEv.part || '';
     xpEv = null; xpForm = null; xpView = day;
-    xpLog = {title: g.title, goal: g.id, part, types: g.types, end: p2(Math.floor(e / 60) % 24) + ':' + p2(e % 60), h: Math.floor(len / 60), m: len % 60, rating: 0, touched: true};
+    xpLog = {title: g ? g.title : title, goal: g ? g.id : undefined, part: g ? part : '', types: g ? g.types : types, ev: evId, end: p2(Math.floor(e / 60) % 24) + ':' + p2(e % 60), h: Math.floor(len / 60), m: len % 60, rating: 0, touched: true};
     renderExpro(); setTimeout(() => { const f = document.querySelector('.xlform'); if (f) f.scrollIntoView({block: 'center', behavior: 'smooth'}); });
   }
   else if (a === 'xlpartpick' && xpLog) { xpLog.part = v; if ($('xlP')) $('xlP').value = v; document.querySelectorAll('[data-act="xlpartpick"]').forEach(x => x.classList.toggle('on', x.dataset.v === v)); }
