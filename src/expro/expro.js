@@ -53,13 +53,15 @@ const exproExp = () => all.filter(a => a.kind === 'act' && !a.onExp).reduce((s, 
 let xpView = null, xpWiz = null, xpLog = null, xpCleaned = false, xpThemeT = 0;
 
 /* --- quality of life --- */
-const xpWeight = a => a.what === 'wake' ? XP_WAKE_MIN : Math.max(1, a.minutes || 0) * (XP_W[a.what] || 1);   // minutes, like EXP
+const XP_MOOD_MIN = 30;   // a mood log counts toward quality of life as if it were a 30-minute activity
+const xpWeight = a => a.kind === 'mood' ? XP_MOOD_MIN : a.what === 'wake' ? XP_WAKE_MIN : Math.max(1, a.minutes || 0) * (XP_W[a.what] || 1);   // minutes, like EXP
+const xpRatedOn = (a, b) => [...xpActs(), ...all.filter(x => x.kind === 'mood')].filter(x => x.day >= a && x.day <= b);   // what counts toward quality of life: what you did, and your mood logs
 const xpQol = l => { l = l.filter(a => a.rating); const w = l.reduce((s, a) => s + xpWeight(a), 0); return w ? l.reduce((s, a) => s + a.rating * xpWeight(a), 0) / w : null; };
-const xpDayQol = k => xpQol(xpDayActs(k));
+const xpDayQol = k => xpQol([...xpDayActs(k), ...all.filter(x => x.kind === 'mood' && x.day === k)]);
 function xpWindows() {
   const t = xpToday(), d = new Date(t + 'T12:00'), mon = xpShift(t, -((d.getDay() + 6) % 7));
-  const inR = (a, b) => xpActs().filter(x => x.day >= a && x.day <= b);
-  return [['Today', inR(t, t)], ['This week', inR(mon, t)], ['This month', inR(t.slice(0, 8) + '01', t)], ['This year', inR(t.slice(0, 5) + '01-01', t)], ['All time', xpActs()]]
+  const inR = xpRatedOn;
+  return [['Today', inR(t, t)], ['This week', inR(mon, t)], ['This month', inR(t.slice(0, 8) + '01', t)], ['This year', inR(t.slice(0, 5) + '01-01', t)], ['All time', inR('0000', '9999')]]
     .map(([n, l]) => ({n, q: xpQol(l), c: l.length}));
 }
 
@@ -122,7 +124,7 @@ function renderExpro() {
   const w = xpWindows(), low = w.filter(x => x.q != null && x.q < 2.5 && x.n !== 'Today'), alerts = xpAlerts();
   const acts = xpActs().filter(a => a.day === xpView).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
   const dq = xpDayQol(xpView), vr = xpMorning(xpView);
-  const qolHtml = `<div class="xlqol"><h4 class="xlqh">QUALITY OF LIFE</h4>${w.map(x => `<div class="${x.q != null && x.q < 2.5 ? 'bad' : ''}"><small>${x.n.toUpperCase()}</small><b>${x.q != null ? x.q.toFixed(2) : '-'}</b></div>`).join('')}</div>`;
+  const qolHtml = `<div class="xlqol"><h4 class="xlqh">QUALITY OF LIFE</h4>${w.map(x => `<div class="${x.q != null && x.q < 2.5 ? 'bad' : ''}"><small>${x.n.toUpperCase()}</small><b>${x.q != null ? x.q.toFixed(2) : '-'}</b></div>`).join('')}<button class="link xlmoodtog" data-act="xlmoodstats">${xpCfg().showMood ? 'Hide' : 'Show'} mood stats</button>${xpCfg().showMood ? xpMoodBoxHtml() : ''}</div>`;
   const dayCard = `<div class="xlday">
       <div class="xlnav"><button class="ib" data-act="xlday" data-v="-1" aria-label="Day before">&larr;</button><b>${esc(xpDayName(xpView))}</b><button class="ib" data-act="xlday" data-v="1" aria-label="Day after">&rarr;</button>${xpView !== t ? '<button class="link" data-act="xlday" data-v="0">Today</button>' : ''}${(m => m != null ? `<span class="xldm" title="This day's average mood">mood ${m.toFixed(1)}</span>` : '')(xpDayMood(xpView))}<span class="xldq" title="This day's quality of life">${dq != null ? dq.toFixed(2) : ''}</span></div>
       ${vr && !vr.skipped ? `<p class="mute xlmeta">${[vr.sleepMin != null ? 'Slept ' + dur(vr.sleepMin) : '', vr.wake ? 'up ' + xpClock(vr.wake) : '', vr.fell ? 'fell back asleep' : ''].filter(Boolean).join(', ')} <button class="link" data-act="xlwiz" data-v="${xpView}">Redo morning</button></p>` : xpView !== t && xpView < t ? `<p class="mute xlmeta">No morning logged. <button class="link" data-act="xlwiz" data-v="${xpView}">Log it</button></p>` : ''}
@@ -144,7 +146,7 @@ function renderExpro() {
       ${dayCard}
       ${overview}
     </div>
-    <aside class="xlright">${qolHtml}${xpMoodBoxHtml()}${xpTagStats()}${xpAmStats()}${xpProcStats()}${xpStreaksHtml()}</aside>
+    <aside class="xlright">${qolHtml}${xpTagStats()}${xpAmStats()}${xpProcStats()}${xpStreaksHtml()}</aside>
   </div>
   ${xpEv ? xpEvHtml() : ''}
   ${xpGoal ? xpGoalHtml() : ''}

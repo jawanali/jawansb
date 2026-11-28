@@ -109,8 +109,8 @@ function xpMonthHtml() {
       return `<button class="xlmd${k.slice(0, 7) !== first.slice(0, 7) ? ' out' : ''}${k === t ? ' now' : ''}${xpQcls(q)}" data-act="xlgoday" data-v="${k}"><b>${+k.slice(8)}</b>${q != null ? `<em>${q.toFixed(1)}</em>` : ''}${ev.slice(0, 2).map(e => `<span>${esc(e.title)}</span>`).join('')}${ev.length > 2 ? `<span>+${ev.length - 2}</span>` : ''}</button>`; }).join('')}</div></div>`;
 }
 function xpYearHtml() {   // the year in review
-  const y = xpView.slice(0, 4), acts = xpActs().filter(a => a.day.startsWith(y)), q = xpQol(acts);
-  const months = [...Array(12)].map((_, i) => { const m = `${y}-${p2(i + 1)}`, l = acts.filter(a => a.day.startsWith(m)); return {m, q: xpQol(l), n: l.length}; });
+  const y = xpView.slice(0, 4), acts = xpActs().filter(a => a.day.startsWith(y)), q = xpQol(xpRatedOn(y + '-01-01', y + '-12-31'));
+  const months = [...Array(12)].map((_, i) => { const m = `${y}-${p2(i + 1)}`, l = acts.filter(a => a.day.startsWith(m)); return {m, q: xpQol(xpRatedOn(m + '-01', m + '-31')), n: l.length}; });
   const by = new Map(); acts.filter(a => !['wake', 'sleep', 'coffee', 'adderall', 'fellback'].includes(a.what)).forEach(a => { const k = key(a.title), o = by.get(k) || {n: a.title, c: 0, r: [], min: 0}; o.c++; o.r.push(a.rating); o.min += a.minutes || 0; by.set(k, o); });
   const top = [...by.values()].sort((a, b) => b.c - a.c).slice(0, 8), loved = [...by.values()].filter(o => o.c >= 3).sort((a, b) => xpAvg(b.r) - xpAvg(a.r)).slice(0, 5);
   const days = xpDays().filter(r => r.day.startsWith(y) && r.wake), sleep = xpAvg(days.filter(r => r.sleepMin != null).map(r => r.sleepMin));
@@ -134,7 +134,7 @@ function xpStripHtml() {
   let body = '';
   if (to === 'week') body = xpWeekDays(xpView).map(k => `<span class="${k === t ? 'now' : ''}${xpQcls(k <= t ? xpDayQol(k) : null)}"><small>${xpFmt(k, {weekday: 'narrow'})}</small><b>${+k.slice(8)}</b>${xpEventsOn(k).slice(0, 3).map(() => '<i></i>').join('')}</span>`).join('');
   if (to === 'month') { const s = xpMon(xpView.slice(0, 8) + '01'); body = [...Array(35)].map((_, j) => { const k = xpShift(s, j); return `<span class="${k.slice(0, 7) !== xpView.slice(0, 7) ? 'out' : ''}${k === t ? ' now' : ''}${xpQcls(k <= t ? xpDayQol(k) : null)}">${xpEventsOn(k).length ? '<i></i>' : ''}</span>`; }).join(''); }
-  if (to === 'year') body = [...Array(12)].map((_, j) => { const m = `${xpView.slice(0, 4)}-${p2(j + 1)}`; return `<span class="${m === t.slice(0, 7) ? 'now' : ''}${xpQcls(xpQol(xpActs().filter(a => a.day.startsWith(m))))}"><small>${xpFmt(m + '-15', {month: 'narrow'})}</small></span>`; }).join('');
+  if (to === 'year') body = [...Array(12)].map((_, j) => { const m = `${xpView.slice(0, 4)}-${p2(j + 1)}`; return `<span class="${m === t.slice(0, 7) ? 'now' : ''}${xpQcls(xpQol(xpRatedOn(m + '-01', m + '-31')))}"><small>${xpFmt(m + '-15', {month: 'narrow'})}</small></span>`; }).join('');
   if (to === 'day') body = `<span class="wide"><b>${esc(xpDayName(xpView))}</b><small>${xpEventsOn(xpView).length} events</small></span>`;
   const name = {day: 'BACK TO THE DAY', week: 'THIS WEEK', month: xpFmt(xpView, {month: 'long'}).toUpperCase(), year: xpView.slice(0, 4) + ' IN REVIEW'}[to];
   return `<button class="xlstrip to-${to}" data-act="xllevel" data-v="${to}"><small>${name}</small><span class="xlstripb">${body}</span></button>`;

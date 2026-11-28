@@ -78,7 +78,7 @@ function xpMoodBoxHtml() {
   const rows = [['Today', ms.filter(m => m.day === t)], ['This week', ms.filter(m => m.day >= wk)], ['This month', ms.filter(m => m.day >= mo)], ['All time', ms]];
   const words = new Map(); ms.filter(m => m.day >= wk).forEach(m => (m.words || []).forEach(w => words.set(w, (words.get(w) || 0) + 1)));
   const top = [...words.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6), links = xpMoodLinks();
-  return `<div class="xlqol xlmoodbox"><h4 class="xlqh">MOOD</h4>${rows.map(([n, l]) => { const a = xpMoodAvg(l); return `<div><small>${n.toUpperCase()}</small><b>${a != null ? a.toFixed(2) : '-'}</b></div>`; }).join('')}
+  return `<div class="xlmoodbox"><h4 class="xlqh">MOOD</h4>${rows.map(([n, l]) => { const a = xpMoodAvg(l); return `<div class="xlmrow"><small>${n.toUpperCase()}</small><b>${a != null ? a.toFixed(2) : '-'}</b></div>`; }).join('')}
     ${top.length ? `<p class="xlmtop">${top.map(([w, c]) => `<span class="chip" style="background:${xpMoodWordColor(w)};color:${ink(xpMoodWordColor(w))}">${esc(w)}${c > 1 ? ' ' + c : ''}</span>`).join('')}</p>` : ''}
     ${links && (links.up.length || links.down.length) ? `<div class="xlmlinks">${links.up.length ? `<small>BEFORE A BETTER MOOD</small>${links.up.map(o => `<p class="good">${esc(o.n)} <em>+${o.d.toFixed(1)}</em></p>`).join('')}` : ''}
       ${links.down.length ? `<small>BEFORE A WORSE MOOD</small>${links.down.map(o => `<p class="bad">${esc(o.n)} <em>${o.d.toFixed(1)}</em></p>`).join('')}` : ''}</div>` : ''}
@@ -94,6 +94,7 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act^="xlmood"]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v;
   if (a === 'xlmood') { xpMoodOpen(); renderExpro(); }
+  else if (a === 'xlmoodstats') { const c = xpCfg(); xpSave([{...c, showMood: c.showMood ? undefined : true}]); }   // folded in the quality of life box (remembered on every device)
   else if (a === 'xlmoodx') { xpMoodF = null; renderExpro(); }
   else if (a === 'xlmoodsave') xpMoodSave();
   else if (a === 'xlmooddel') xpDelete([v], 'Mood log deleted');
