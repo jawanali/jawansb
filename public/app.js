@@ -275,7 +275,7 @@ const card = (e, pv, movable) => {
   const ptags = grp('people', 'with') + grp('places', 'at');
   const parts = {
     title: ttl('exp', e),
-    time: `<div class="top"><span>${s.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'})} · ${tm(s)}–${tm(en)}</span><span>${dur(e.minutes)} · +${e.minutes} EXP</span></div>`,
+    time: `<div class="top"><span>${e.sessions && e.sessions.length > 1 ? (d => `${s.toLocaleDateString([], d)}${s.toDateString() !== en.toDateString() ? ' – ' + en.toLocaleDateString([], d) : ''} · ${e.sessions.length} sessions`)({month: 'short', day: 'numeric', year: 'numeric'}) : `${s.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'})} · ${tm(s)}–${tm(en)}`}</span><span>${dur(e.minutes)} · +${e.minutes} EXP</span></div>`,
     type: types,
     tags: ptags ? `<div class="ptags">${ptags}</div>` : '',
     rating: `<div class="rt">${stars(e.rating)}</div>`,
@@ -659,7 +659,7 @@ function drawDrafts() {
   const l = drafts().filter(x => (x.kind === 'post') === (draft.kind === 'b')).sort((a, b) => (b.saved || '').localeCompare(a.saved || ''));
   $('drf').hidden = !l.length || (draft.old && !wasDraft());   // not shown while editing an already-published post
   $('drfN').textContent = l.length ? `(${l.length})` : '';
-  $('drafts').innerHTML = l.map(x => `<div class="drow${x.id === draft.editId ? ' on' : ''}"><button class="link" data-act="loaddraft" data-v="${x.id}">${esc(x.title || 'Untitled')}</button><span class="mute">${x.saved ? new Date(x.saved).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) : ''}</span>${ib('del', x.id, 'Delete draft')}</div>`).join('');
+  $('drafts').innerHTML = l.map(x => `<div class="drow${x.id === draft.editId ? ' on' : ''}"><button class="link" data-act="loaddraft" data-v="${x.id}">${esc(x.title || 'Untitled')}</button><span class="mute">${x.minutes > 0 ? `${x.sessions && x.sessions.length > 1 ? x.sessions.length + ' sessions, ' : ''}${dur(x.minutes)} so far · ` : ''}${x.saved ? new Date(x.saved).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) : ''}</span>${ib('del', x.id, 'Delete draft')}</div>`).join('');
 }
 function suggest(k) {
   const q = $('i-' + k).value.trim().toLowerCase(), box = $('s-' + k);
@@ -686,7 +686,15 @@ $('secs').addEventListener('pointermove', ev => {
 });
 const endSec = () => { if (dragSec) dragSec.classList.remove('dragging'); dragSec = null; };
 $('secs').addEventListener('pointerup', endSec); $('secs').addEventListener('pointercancel', endSec);
-function updExp() { const m = Math.round((new Date($('e').value) - new Date($('s').value)) / 6e4); $('exp').textContent = m > 0 ? '+' + m + ' EXP' : ''; }
+/* --- SESSIONS: something done in pieces (a book over a few nights) gets one Start/End per session ("+ Another session").
+       Save it as a draft until you're done; when you log it, its EXP is all the sessions added up. Saved as sessions:
+       [{start, end, minutes}], with start = the first session's start and end = the last one's end. --- */
+const sessRow = (s, e, i) => `<div class="sess"><div class="two"><div><label>Start</label><input class="ss" type="datetime-local" value="${s}"></div><div><label>End</label><input class="se" type="datetime-local" value="${e}"></div></div><button class="sx" data-act="rmsess" data-v="${i}" aria-label="Remove this session">x</button></div>`;
+const sessRead = () => [[$('s').value, $('e').value], ...[...$('more').querySelectorAll('.sess')].map(x => [x.querySelector('.ss').value, x.querySelector('.se').value])]
+  .map(([a, b]) => { const s = new Date(a), e = new Date(b); return {s, e, m: Math.round((e - s) / 6e4)}; });
+const sessDraw = l => { $('more').innerHTML = l.map(([s, e], i) => sessRow(s, e, i)).join(''); updExp(); };
+const sessExtra = () => [...$('more').querySelectorAll('.sess')].map(x => [x.querySelector('.ss').value, x.querySelector('.se').value]);
+function updExp() { const l = sessRead(), m = l.reduce((a, x) => a + (x.m > 0 ? x.m : 0), 0); $('exp').textContent = m > 0 ? '+' + m + ' EXP' + (l.length > 1 ? ` over ${l.length} sessions (${dur(m)})` : '') : ''; }
 function addTag(k) {
   const el = $('i-' + k), v = el.value.trim().replace(/,$/, '').trim(); el.value = '';
   if (!v) return;
@@ -701,7 +709,10 @@ function openModal(kind, old) {
   orderOf(old || {}).map(k => $('secs').querySelector(`[data-sec="${k}"]`)).filter(Boolean).forEach(x => $('secs').appendChild(x));   // lay the blocks out in this post's order
   if (old) draft = {...draft, rating: old.rating || 0, imgs: (old.images || []).map((r, i) => ({key: r, ref: r, url: imgSrc(r), h: (old.imgH || [])[i] || null})), editId: old.id, old, ...Object.fromEntries(TAG_KEYS.map(k => [k, [...tagsOf(old, k)]]))};
   const now = new Date();
-  $('s').value = loc(old && old.start ? new Date(old.start) : new Date(now - 36e5)); $('e').value = loc(old && old.end ? new Date(old.end) : now);
+  const ss = old && old.sessions && old.sessions.length > 1 ? old.sessions : null, s0 = ss ? ss[0] : old;
+  $('s').value = loc(s0 && s0.start ? new Date(s0.start) : new Date(now - 36e5)); $('e').value = loc(s0 && s0.end ? new Date(s0.end) : now);
+  sessDraw(ss ? ss.slice(1).map(x => [loc(new Date(x.start)), loc(new Date(x.end))]) : []);
+  $('addsess').hidden = !!(old && old.kind === 'act');   // EXPRO activities are one sitting each (log the next sitting in EXPRO)
   $('t').value = old ? old.title : ''; edSet(old); $('fi').value = '';
   document.querySelectorAll('.xe').forEach(x => x.hidden = kind === 'b');
   $('mh').textContent = (old && !wasDraft() ? 'Edit ' : 'New ') + (kind === 'b' ? 'post' : 'experience') + (wasDraft() ? ' · draft' : '');
@@ -779,10 +790,10 @@ const PV_COL = 116, PV_MAXC = 5;   // a board column's width on a computer, and 
 const PV_LABEL = Object.fromEntries(PV_PARTS);
 const formOrder = () => [...$('secs').children].map(x => x.dataset.sec);
 function draftItem() {   // the post as currently typed into the form
-  const ok = d => isNaN(d) ? new Date() : d, s = ok(new Date($('s').value)), e = ok(new Date($('e').value)), {text, html} = edGet();
+  const ok = d => isNaN(d) ? new Date() : d, sl = sessRead().filter(x => x.m > 0), s = ok(sl.length ? new Date(Math.min(...sl.map(x => +x.s))) : new Date($('s').value)), e = ok(sl.length ? new Date(Math.max(...sl.map(x => +x.e))) : new Date($('e').value)), {text, html} = edGet();
   const pics = draft.imgs.map(im => ({key: im.key, src: im.url, h: im.h}));
   if (draft.kind === 'b') return {id: 'pv', kind: 'post', title: $('t').value.trim() || 'Untitled', created: (draft.old && draft.old.created) || new Date().toISOString(), body: text, html, pics, pvImg: draft.pv.img, pvImgH: draft.pv.imgH};
-  return {id: 'pv', title: $('t').value.trim() || 'Untitled', start: s.toISOString(), end: e.toISOString(), minutes: Math.max(0, Math.round((e - s) / 6e4)),
+  return {id: 'pv', title: $('t').value.trim() || 'Untitled', start: s.toISOString(), end: e.toISOString(), minutes: sl.length ? sl.reduce((a, x) => a + x.m, 0) : Math.max(0, Math.round((e - s) / 6e4)), sessions: sl.length > 1 ? sl.map(x => ({start: x.s.toISOString(), end: x.e.toISOString(), minutes: x.m})) : undefined,
     rating: draft.rating, types: draft.types, people: draft.people, places: draft.places, desc: text, html, pics: draft.imgs.map(im => ({key: im.key, src: im.url, h: im.h})), pvImg: draft.pv.img, pvImgH: draft.pv.imgH};
 }
 function pvMode(on) {
@@ -858,8 +869,10 @@ $('fi').addEventListener('change', async ev => {
 });
 async function save(asDraft) {
   TAG_KEYS.forEach(k => addTag(k));   // anything typed but not yet added becomes a tag
-  const b = draft.kind === 'b', t = $('t').value.trim(), s = new Date($('s').value), e = new Date($('e').value), m = Math.round((e - s) / 6e4);
-  const err = asDraft ? '' : !t ? 'Give it a title.' : !b && !(m > 0) ? 'End time must be after the start time.' : !b && !draft.rating ? 'Pick a star rating.' : '';
+  const b = draft.kind === 'b', t = $('t').value.trim(), sl = b ? [] : sessRead().sort((x, y) => x.s - y.s), good = sl.filter(x => x.m > 0);
+  const s = good.length ? new Date(Math.min(...good.map(x => +x.s))) : new Date($('s').value), e = good.length ? new Date(Math.max(...good.map(x => +x.e))) : new Date($('e').value), m = good.reduce((a, x) => a + x.m, 0);
+  const sessions = good.length > 1 ? good.map(x => ({start: x.s.toISOString(), end: x.e.toISOString(), minutes: x.m})) : null;
+  const err = asDraft ? '' : !t ? 'Give it a title.' : !b && sl.some(x => !(x.m > 0)) ? (sl.length > 1 ? 'Each session\'s end must be after its start.' : 'End time must be after the start time.') : !b && !draft.rating ? 'Pick a star rating.' : '';
   if (err) { $('err').textContent = err; return; }
   $('go').disabled = $('sd').disabled = true; (asDraft ? $('sd') : $('go')).textContent = 'Saving…'; $('err').textContent = '';
   const fail = msg => { $('err').textContent = msg; btnReset(); };
@@ -885,7 +898,7 @@ async function save(asDraft) {
     : {is_public: pub, num: (draft.old && draft.old.num) || nextNum(b ? posts() : ents()), ...(b ? {} : {logged: (draft.old && !wasDraft() && (draft.old.logged || draft.old.start)) || new Date().toISOString()})};   // logged = when it first went up (editing an older one keeps it old)
   const o = b ? {kind: 'post', id, ...extra, title: t, body: d, html, images, imgH, order, created: draft.old && !wasDraft() ? draft.old.created : new Date().toISOString(),
       pvShow: draft.pv.show, pvOrder: draft.pv.order || undefined, pvC: draft.pv.c, pvR: draft.pv.r, pvImg: draft.pv.img, pvImgH: draft.pv.imgH}
-    : {id, ...extra, title: t, desc: d, html, start: iso(s), end: iso(e), minutes: m || 0, rating: draft.rating, types: draft.types, people: draft.people, places: draft.places, images, imgH, order, movie: metaOf('movie'), music: metaOf('music'),
+    : {id, ...extra, title: t, desc: d, html, start: iso(s), end: iso(e), minutes: m || 0, sessions: sessions || undefined, rating: draft.rating, types: draft.types, people: draft.people, places: draft.places, images, imgH, order, movie: metaOf('movie'), music: metaOf('music'),
       pvShow: draft.pv.show, pvOrder: draft.pv.order || undefined, pvC: draft.pv.c, pvR: draft.pv.r, pvImg: draft.pv.img, pvImgH: draft.pv.imgH,   // the preview card's settings
       ...(draft.old && draft.old.kind === 'act' ? {kind: 'act', what: draft.old.what, day: draft.old.day, goal: draft.old.goal, x: draft.old.x, onExp: pub, num: pub ? (draft.old.num || nextNum(ents())) : draft.old.num} : {})};   // an EXPRO activity stays one (Public = shared on EXP)
   const ok = await put(o);
@@ -936,6 +949,8 @@ document.addEventListener('click', ev => {
   else if (a === 'pvback') pvMode(false);
   else if (a === 'pvauto') { draft.pv.c = draft.pv.r = undefined; sizePvCard(); }
   else if (a === 'savedraft') save(true);
+  else if (a === 'addsess') { const n = new Date(); sessDraw([...sessExtra(), [loc(new Date(n - 36e5)), loc(n)]]); }   // a new session: the last hour, change it to when you did it
+  else if (a === 'rmsess') sessDraw(sessExtra().filter((x, i) => i !== +v));
   else if (a === 'loaddraft') { const x = all.find(y => y.id === v); if (x) openModal(x.kind === 'post' ? 'b' : 'e', x); $('drf').open = true; }
   else if (a === 'flt') { tog(sel[k]); render(); }
   else if (a === 'tagflt') {   // tag on an entry: filter by it, or clear that filter if it's already on
@@ -986,7 +1001,7 @@ $('secs').addEventListener('keydown', ev => {
 $('secs').addEventListener('input', ev => { if (ev.target.dataset.k) suggest(ev.target.dataset.k); });
 $('secs').addEventListener('mousedown', ev => { if (ev.target.closest('.sug')) ev.preventDefault(); });   // clicking a suggestion keeps you typing in the box
 $('secs').addEventListener('focusout', ev => { if (ev.target.dataset.k) $('s-' + ev.target.dataset.k).hidden = true; });
-$('s').addEventListener('input', updExp); $('e').addEventListener('input', updExp);
+$('s').addEventListener('input', updExp); $('e').addEventListener('input', updExp); $('more').addEventListener('input', updExp);
 // color pickers in Settings: preview live while dragging, save when the picker closes
 $('pgSet').addEventListener('input', ev => { if (ev.target.type === 'color') { const c = ev.target.previousElementSibling; c.style.background = ev.target.value; c.style.color = ink(ev.target.value); } });
 $('pgSet').addEventListener('change', ev => { if (ev.target.type === 'color') setColor(ev.target.dataset.k, ev.target.dataset.v, ev.target.value); });

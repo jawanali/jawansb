@@ -44,7 +44,9 @@ const exproTheme = () => new Date().getHours() < 17 ? 'xplight' : 'exp';   // ap
 // An experience gets its EXPRO day (4am to 4am) worked out here; it isn't saved onto the public post.
 const xpEntryDay = x => x.day || (x.day = xpKey(new Date(+new Date(x.start) - 4 * 36e5)));
 const XP_EXP_FROM = '2026-11-27';   // the day EXP posts started counting in EXPRO
-const xpActs = () => all.filter(x => x.kind === 'act' || (!x.kind && !x.draft && x.start && x.end && xpEntryDay(x) >= (xpStart() < XP_EXP_FROM ? xpStart() : XP_EXP_FROM)));
+const xpActs = () => all.filter(x => x.kind === 'act' || (!x.kind && !x.draft && x.start && x.end && xpEntryDay(x) >= (xpStart() < XP_EXP_FROM ? xpStart() : XP_EXP_FROM))).flatMap(xpSessOf);
+// an EXP post done in sessions (a book read over a few nights) is in EXPRO once per session, on the day and at the time it happened
+const xpSessOf = x => x.kind || !(x.sessions && x.sessions.length > 1) ? [x] : x.sessions.map((s, i) => ({...x, start: s.start, end: s.end, minutes: s.minutes, sess: i, day: xpKey(new Date(+new Date(s.start) - 4 * 36e5))}));
 const xpDays = () => all.filter(x => x.kind === 'xpday');
 const xpDayRec = k => all.find(x => x.id === 'xd-' + k);
 const xpMorning = k => { const r = xpDayRec(k); return r && (r.wake || r.skipped) ? r : null; };   // the morning's answers (a bedtime alone doesn't count)
@@ -54,7 +56,7 @@ let xpView = null, xpWiz = null, xpLog = null, xpCleaned = false, xpThemeT = 0;
 
 /* --- quality of life --- */
 const XP_MOOD_MIN = 30;   // a mood log counts toward quality of life as if it were a 30-minute activity
-const xpWeight = a => a.kind === 'mood' ? XP_MOOD_MIN : a.what === 'wake' ? XP_WAKE_MIN : Math.max(1, a.minutes || 0) * (XP_W[a.what] || 1);   // minutes, like EXP
+const xpWeight = a => a.kind === 'mood' ? XP_MOOD_MIN : a.what === 'wake' ? XP_WAKE_MIN : Math.max(1, a.minutes || 0) * (XP_W[a.what] || 1) * (xpPrayBonus(a) ? 2 : 1);   // minutes, like EXP (the 4th and 5th prayer of a day count double)
 const xpRatedOn = (a, b) => [...xpActs(), ...all.filter(x => x.kind === 'mood')].filter(x => x.day >= a && x.day <= b);   // what counts toward quality of life: what you did, and your mood logs
 const xpQol = l => { l = l.filter(a => a.rating); const w = l.reduce((s, a) => s + xpWeight(a), 0); return w ? l.reduce((s, a) => s + a.rating * xpWeight(a), 0) / w : null; };
 const xpDayQol = k => xpQol([...xpDayActs(k), ...all.filter(x => x.kind === 'mood' && x.day === k)]);
@@ -155,7 +157,7 @@ function renderExpro() {
   ${xpGPick ? xpGPickHtml() : ''}
   ${xpThing ? xpThingHtml() : ''}
   ${xpMoodF ? xpMoodHtml() : ''}
-  ${xpWiz ? xpWizHtml() : ''}`;
+  ${xpWiz ? xpWizHtml() : xpBed ? xpBedHtml() : ''}`;
   if (xpLog) setTimeout(() => $('xlT') && !$('xlT').value && $('xlT').focus({preventScroll: true}));
 }
 const xpWizSeen = {};
@@ -163,7 +165,7 @@ function xpRow(a) {
   const tm = a.start ? xpClock(a.start) : '';
   return `<li class="xlrow" data-act="xledit" data-v="${a.id}">
     <span class="xltm">${tm}</span>
-    <span class="xlti"><b>${esc(a.title)}</b>${a.minutes > 1 ? `<small>${dur(a.minutes)}</small>` : ''}${(l => l.length ? `<span class="xltagrow">${xpChips(l)}</span>` : '')(tagsOf(a, 'types').filter(t => !XP_AUTO_TAGS.includes(key(t))))}</span>
+    <span class="xlti"><b>${esc(a.title)}</b>${xpPrayBonus(a) ? '<em class="xl2x" title="4th and 5th prayers count double">2x</em>' : ''}${a.sess != null ? `<small>session ${a.sess + 1} of ${a.sessions.length}, ${dur(a.minutes)}</small>` : a.minutes > 1 ? `<small>${dur(a.minutes)}</small>` : ''}${(l => l.length ? `<span class="xltagrow">${xpChips(l)}</span>` : '')(tagsOf(a, 'types').filter(t => !XP_AUTO_TAGS.includes(key(t))))}</span>
     <span class="rt xlst">${stars(a.rating || 0)}${(i => i ? `<small class="xlinfo">${i}</small>` : '')(xpInfoTxt(a.title))}</span>
     <label class="xlexp" data-act="xlnop"><input type="checkbox" data-xexp="${a.id}"${a.onExp || !a.kind ? ' checked' : ''}${!a.kind ? ' disabled title="Posted on EXP"' : ''}>EXP</label></li>`;
 }
@@ -196,7 +198,7 @@ function xpFound() {
   const m = new Map(), add = (id, n, day) => { const o = m.get(id) || {id, n, days: new Set()}; o.n = n; o.days.add(day); m.set(id, o); };
   const sorted = [...xpActs()].sort((a, b) => (a.start || '').localeCompare(b.start || ''));
   for (const a of sorted) {
-    if (!a.what) add('t:' + key(a.title), a.title, a.day);
+    if (!a.what && !xpIsPrayer(a)) add('t:' + key(a.title), a.title, a.day);   // prayers have their own streak (expro-am.js)
     if (a.what !== 'procrast') tagsOf(a, 'types').filter(t => !XP_AUTO_TAGS.includes(key(t))).forEach(t => add('tag:' + key(t), t + ' (tag)', a.day));   // a tag you use often is a habit too
     else if (a.what === 'exercise' && a.x && a.x.kind) add('x:' + a.x.kind, {run: 'Running', swim: 'Swimming', lift: 'Lifting', bike: 'Biking'}[a.x.kind], a.day);
     else if (['breakfast', 'family', 'outfit'].includes(a.what)) add('w:' + a.what, {breakfast: 'Ate', family: 'Time with family', outfit: 'Logged an outfit'}[a.what], a.day);
@@ -365,7 +367,7 @@ async function xpCleanup() {   // once: remove the first EXPRO's tasks, blocks, 
 let xpRating = null;
 function xpRateAt(ev, box) {
   const r = box.firstElementChild.getBoundingClientRect(), v = Math.min(5, Math.max(.5, Math.ceil((ev.clientX - r.left) / r.width * 10) / 2)), k = box.dataset.xstar;
-  if (k === 'log') xpLog.rating = v; else if (k === 'form') xpForm.rating = v; else if (k === 'later') xpLater.rating = v; else if (k === 'mood') { xpMoodF.rating = v; xpMoodF.touched = true; } else xpWiz[k] = v;
+  if (k === 'log') xpLog.rating = v; else if (k === 'form') xpForm.rating = v; else if (k === 'later') xpLater.rating = v; else if (k === 'mood') { xpMoodF.rating = v; xpMoodF.touched = true; } else if (k.startsWith('n:')) xpBed[k.slice(2)] = v; else xpWiz[k] = v;
   box.innerHTML = stars(v) + `<b>${v} / 5</b>`;
 }
 document.addEventListener('pointerdown', ev => {
@@ -388,10 +390,7 @@ document.addEventListener('click', ev => {
   else if (a === 'xllog') { const n = new Date(); xpForm = null; xpLog = {end: p2(n.getHours()) + ':' + p2(n.getMinutes()), h: 0, m: 30, rating: 0}; renderExpro(); }
   else if (a === 'xllogx') { xpLog = null; renderExpro(); }
   else if (a === 'xllogsave') xpLogSave();
-  else if (a === 'xlbed') {   // going to bed now: the next morning's check-in starts from this
-    const k = xpShift(xpToday(), 1), r = xpDayRec(k);
-    xpSave([{...(r || {id: 'xd-' + k, kind: 'xpday', is_public: false, day: k}), bed: new Date().toISOString(), skipped: undefined}], `Bedtime ${xpClock(new Date().toISOString())} logged. Good night`);
-  }
+  else if (a === 'xlbed') { xpBedOpen(); renderExpro(); }   // the bedtime questions (expro-am.js); the next morning's check-in starts from the bedtime
   else if (a === 'xlimp') { const c = xpCfg(); xpSave([{...c, imp: {...c.imp, [v]: b.dataset.on === '1'}}]); }
   else if (a === 'xlstreaktog') { const c = xpCfg(); xpSave([{...c, hideStreaks: c.hideStreaks ? undefined : true}]); }
   else if (a === 'xlbg') { xpShowBg = !xpShowBg; renderExpro(); }

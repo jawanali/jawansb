@@ -45,7 +45,7 @@ function xpTodo() {
   const t = xpToday(), out = [];
   if (!xpLive()) return out;
   const tail = st => [st.wait ? 'later at ' + xpAtTxt(st.at) : '', st.pushes ? `pushed ${st.pushes} time${st.pushes > 1 ? 's' : ''}` : ''];
-  xpPending().forEach(p => out.push({id: 'am:' + p.k, key: 'am:' + p.k, n: p.n, am: p.k, hound: p.hound, wait: p.wait, pushes: p.pushes, note: tail(p).filter(Boolean).join(', ')}));
+  xpPending().forEach(p => out.push({id: 'am:' + p.k, key: 'am:' + p.k, n: p.n, am: p.k, form: p.form, hound: p.hound, wait: p.wait, pushes: p.pushes, note: [p.count, ...tail(p)].filter(Boolean).join(', ')}));
   for (const g of xpGoals().filter(g => !g.done)) {
     const st = xpLaterState(g.id); if (st.hidden) continue;
     if (g.mode === 'open') {
@@ -72,8 +72,8 @@ function xpTodoHtml() {
   return `<div class="xltodo"><div class="xltodoh"><h4 class="xlqh">TO DO</h4><button class="link" data-act="xlgoalnew">+ Goal</button></div>
     ${l.map(i => `<div class="xltd${i.hound || i.pushes >= 2 ? ' hound' : ''}${i.warn ? ' warn' : ''}${i.wait ? ' wait' : ''}"${i.g && xpTagColor(i.g) && !(i.hound || i.pushes >= 2) ? ` style="border-left:4px solid ${xpTagColor(i.g)};padding-left:8px"` : ''}>
       ${i.g && (i.left || i.open) ? `<span class="xlgrab" data-goal="${i.g.id}" title="Drag onto the calendar">::</span>` : '<span class="xlgrab off"></span>'}
-      <button class="xltdn" data-act="${i.g ? 'xlgoal' : 'xlform'}" data-v="${i.g ? i.g.id : i.am === 'shower' ? 'fresh' : 'exercise'}"><b>${esc(i.n)}</b><small>${[i.left ? dur(i.left) : '', i.note].filter(Boolean).join(', ')}</small></button>
-      ${i.g ? (i.left || i.open ? `<button class="go2" data-act="xlgoallog" data-v="${i.g.id}">LOG</button>` : '') : `<button class="go2" data-act="xlform" data-v="${i.am === 'shower' ? 'fresh' : 'exercise'}">LOG</button>`}
+      <button class="xltdn" data-act="${i.g ? 'xlgoal' : 'xlform'}" data-v="${i.g ? i.g.id : i.form}"><b>${esc(i.n)}</b><small>${[i.left ? dur(i.left) : '', i.note].filter(Boolean).join(', ')}</small></button>
+      ${i.g ? (i.left || i.open ? `<button class="go2" data-act="xlgoallog" data-v="${i.g.id}">LOG</button>` : '') : `<button class="go2" data-act="xlform" data-v="${i.form}">LOG</button>`}
       ${i.warn ? '' : `<button class="link" data-act="xllater" data-v="${esc(i.key)}">Later</button>`}
     </div>`).join('') || `<p class="mute xlnone">${gs.length ? 'Nothing left for today.' : 'No goals yet.'}</p>`}</div>`;
 }
@@ -351,7 +351,7 @@ function xpPlanned(k) {
     else if (g.mode === 'due') { const s = xpShare(g, k); if (s.share) out.push({g, left: s.share, note: 'due ' + xpFmt(g.due, {weekday: 'short', month: 'short', day: 'numeric'})}); }
     else if (g.mode === 'rep') out.push({g, left: g.each, note: g.per === 'w' ? `${g.times || 1}x a week` : 'every day'});
   }
-  [['am:exercise', 'Exercise'], ['am:shower', 'Shower']].forEach(([key, n]) => { if (later[key] && later[key].day === k) out.push({n, note: 'moved here'}); });
+  [['am:exercise', 'Exercise'], ['am:shower', 'Shower'], ['am:minox', 'Minox'], ['am:prayer', 'Prayer']].forEach(([key, n]) => { if (later[key] && later[key].day === k) out.push({n, note: 'moved here'}); });
   return out;
 }
 function xpPlannedHtml(k) {

@@ -27,7 +27,21 @@ const xpGaps = test => {   // the average number of days between times you did i
 // habits that come from what you log rather than the morning questions: a day you used EXPRO without doing it counts as "not"
 const xpActHabit = (id, n, test) => ({id, n, tone: 1, f: (r, k) => test(k) ? true : k === xpToday() || !xpUsedDay(k) ? null : false});
 XP_HABITS.push(xpActHabit('exercise', 'Exercised', xpExOn), xpActHabit('teeth', 'Brushed teeth', k => xpFreshOn(k, 'teeth')), xpActHabit('shower', 'Showered', k => xpFreshOn(k, 'shower')),
-  xpActHabit('hair', 'Made hair', k => xpFreshOn(k, 'hair')), xpActHabit('minox', 'Minox', k => xpFreshOn(k, 'minox')));
+  xpActHabit('hair', 'Made hair', k => xpFreshOn(k, 'hair')), xpActHabit('minox', 'Minox twice', k => xpMinoxN(k) >= 2),
+  {id: 'prayer', n: 'Prayed 3 times', tone: 1, f: (r, k) => !xpEverPrayed() ? null : xpPrayers(k).length >= 3 ? true : k === xpToday() || !xpUsedDay(k) ? null : false},
+  xpActHabit('skincare', 'Skincare at night', k => xpDayActs(k).some(a => a.what === 'skincare')), xpActHabit('nteeth', 'Brushed teeth at night', k => xpDayActs(k).some(a => a.what === 'nteeth')),
+  xpActHabit('cofprep', 'Coffee ready for the morning', k => xpDayActs(k).some(a => a.what === 'cofprep')));
+
+/* --- things that need doing more than once a day: minox twice (counted from Freshen up), prayer 3 times. A 4th and 5th
+       prayer are a bonus: each counts double toward quality of life. A prayer is anything you log called Prayer (or Pray,
+       Prayed, Salah, Namaz), or tagged Prayer. --- */
+const XP_MINOX_NEED = 2, XP_PRAY_NEED = 3, XP_PRAY_MAX = 5;
+const xpMinoxN = k => xpDayActs(k).filter(a => a.what === 'fresh' && ((a.x || {}).did || []).includes('minox')).length;
+const XP_PRAY_RE = /^(pray|prayer|prayers|prayed|praying|salah|salat|namaz)\b/i;
+const xpIsPrayer = a => a.what !== 'procrast' && (XP_PRAY_RE.test((a.title || '').trim()) || tagsOf(a, 'types').some(t => key(t) === 'prayer'));
+const xpPrayers = k => xpDayActs(k).filter(xpIsPrayer).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+const xpEverPrayed = () => { xpDayActs(''); return xpIdx.prayed ?? (xpIdx.prayed = xpActs().some(xpIsPrayer)); };
+const xpPrayBonus = a => { if (a.kind !== 'act' || !a.day || !xpIsPrayer(a)) return false; const i = xpPrayers(a.day).findIndex(p => p.id === a.id); return i >= XP_PRAY_NEED && i < XP_PRAY_MAX; };
 
 /* --- bathroom numbers --- */
 function xpBath() {
@@ -55,8 +69,11 @@ function xpAlerts() {
 function xpPending() {
   const t = xpToday();
   if (!xpLive() || !xpMorning(t) || xpView !== t) return [];
-  return [['exercise', 'Exercise', xpExOn(t)], ['shower', 'Shower', xpFreshOn(t, 'shower')]].filter(([k, , done]) => !done)
-    .map(([k, n]) => ({k, n, ...xpLaterState('am:' + k)})).filter(p => !p.hidden);
+  const mx = xpMinoxN(t), pr = xpPrayers(t).length, prOn = xpEverPrayed();
+  return [['exercise', 'Exercise', xpExOn(t), 'exercise'], ['shower', 'Shower', xpFreshOn(t, 'shower'), 'fresh'],
+    ['minox', 'Minox', mx >= XP_MINOX_NEED, 'fresh:minox', `${mx} of ${XP_MINOX_NEED}`],
+    ['prayer', pr >= XP_PRAY_NEED ? 'Bonus prayer' : 'Prayer', !prOn || pr >= XP_PRAY_MAX, 'pray', pr >= XP_PRAY_NEED ? `${pr} of ${XP_PRAY_MAX}, counts double` : `${pr} of ${XP_PRAY_NEED}`]]
+    .filter(([k, , done]) => !done).map(([k, n, , form, count]) => ({k, n, form, count, ...xpLaterState('am:' + k)})).filter(p => !p.hidden);
 }
 
 /* --- the quick-log menu and its forms --- */
@@ -185,7 +202,8 @@ document.addEventListener('click', ev => {
   if (page !== 'expro') return;
   const b = ev.target.closest('[data-act^="xl"]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v, f = xpForm;
-  if (a === 'xlform') { xpLog = null; xpFormOpen(v); renderExpro(); setTimeout(() => { const f = document.querySelector('.xlform'); if (f) f.scrollIntoView({block: 'center', behavior: 'smooth'}); }); }
+  if (a === 'xlform' && v === 'pray') { const p = [...xpActs()].reverse().find(xpIsPrayer), n = new Date(); xpForm = null; xpLog = {title: p ? p.title : 'Prayer', types: p ? p.types : ['Prayer'], end: p2(n.getHours()) + ':' + p2(n.getMinutes()), h: 0, m: Math.min(p ? p.minutes || 10 : 10, 59), rating: 0}; renderExpro(); }   // a prayer: like your last one
+  else if (a === 'xlform') { const [w, pre] = v.split(':'); xpLog = null; xpFormOpen(w); if (pre) xpForm.did = [pre]; renderExpro(); setTimeout(() => { const f = document.querySelector('.xlform'); if (f) f.scrollIntoView({block: 'center', behavior: 'smooth'}); }); }
   else if (a === 'xlformx') { xpForm = null; renderExpro(); }
   else if (a === 'xlformsave') xpFormSave();
   else if (a === 'xltog' && f) { const k = b.dataset.k; if (b.dataset.multi) f[k] = f[k].includes(v) ? f[k].filter(x => x !== v) : [...f[k], v]; else f[k] = v; renderExpro(); }
@@ -220,4 +238,53 @@ function xpFoodRedraw() {   // redraw just the calorie list, keeping the cursor 
 document.addEventListener('keydown', ev => {
   if (page !== 'expro') return;
   if (ev.key === 'Enter' && ev.target.id === 'xlPiece') { ev.preventDefault(); xpAddPiece(); }
+});
+
+/* --- GOING TO BED: a few questions, like the morning's: skincare, brushed teeth, coffee ready for the morning. Each yes is
+       logged as an activity with stars (tag Night). The bedtime itself goes on the next day's record, where the morning
+       check-in picks it up. Tapping Going to bed again the same night changes your answers. --- */
+const XP_BEDQ = [['skincare', 'Skincare?', 'Skincare'], ['nteeth', 'Brushed your teeth?', 'Brushed teeth'], ['cofprep', 'Coffee ready for the morning?', 'Prepared coffee']];
+let xpBed = null;
+function xpBedOpen() {
+  const k = xpShift(xpToday(), 1), r = xpDayRec(k), ids = (r && r.nacts) || {}, A = w => ids[w] && all.find(x => x.id === ids[w]);
+  const again = !!(r && r.nacts && r.bed && Date.now() - new Date(r.bed) < 12 * 36e5);
+  xpBed = {step: 0, at: again ? xpHM(r.bed) : xpNowHM()};
+  XP_BEDQ.forEach(([w]) => { xpBed[w] = again ? !!A(w) : null; xpBed[w + 'R'] = A(w) ? A(w).rating : 0; });
+}
+function xpBedHtml() {
+  const f = xpBed, steps = [...XP_BEDQ.map(q => q[0]), 'done'], s = steps[f.step], q = XP_BEDQ.find(x => x[0] === s);
+  const body = q ? `<h2>${q[1]}</h2><div class="xlyn"><button class="tag${f[s] === true ? ' on' : ''}" data-act="xlnyn" data-k="${s}" data-v="1">Yes</button><button class="tag${f[s] === false ? ' on' : ''}" data-act="xlnyn" data-k="${s}" data-v="0">No</button></div>
+      ${f[s] ? `<label>How was it?</label>${xpStarPick('n:' + s + 'R', f[s + 'R'])}` : ''}`
+    : `<h2>Good night</h2><ul class="xlsum">${XP_BEDQ.map(([w, , n]) => `<li>${esc(n)}: ${f[w] ? f[w + 'R'] + ' stars' : 'no'}</li>`).join('')}</ul>
+      <label>Bedtime</label><input type="time" id="xnAt" value="${f.at}">`;
+  return `<div class="xlwiz xlnight"><div class="xlcard">
+    <div class="xlsteps">${steps.map((x, i) => `<i class="${i <= f.step ? 'on' : ''}"></i>`).join('')}</div>
+    ${body}
+    <div class="xlbtns">${f.step ? '<button class="go2" data-act="xlnback">BACK</button>' : ''}<button class="go" data-act="${s === 'done' ? 'xlnsave' : 'xlnnext'}">${s === 'done' ? 'SAVE' : 'NEXT'}</button></div>
+    <button class="link xlskip" data-act="xlnskip">Skip the questions, just log bedtime</button><button class="link xlskip" data-act="xlnx">Cancel</button></div></div>`;
+}
+function xpBedSave(questions) {
+  const f = xpBed, t = xpToday(), k = xpShift(t, 1), r = xpDayRec(k), ids = {...((r && r.nacts) || {})}, saves = [], gone = [];
+  let bed = new Date(`${xpKey(new Date())}T${($('xnAt') && $('xnAt').value) || f.at}`); if (bed - Date.now() > 3 * 36e5) bed = new Date(+bed - 864e5);   // "11:50pm" just after midnight: last night
+  if (questions) XP_BEDQ.forEach(([w, , n], i) => {
+    const prev = ids[w] && all.find(x => x.id === ids[w]);
+    if (!f[w]) { if (prev) gone.push(prev.id); delete ids[w]; return; }
+    const end = new Date(+bed - (XP_BEDQ.length - 1 - i) * 6e4), a = {...(prev || {id: xpId('a'), kind: 'act', is_public: false, created: new Date().toISOString(), title: n, types: ['Night']}),
+      what: w, day: t, start: new Date(+end - 6e4).toISOString(), end: end.toISOString(), minutes: 1, rating: f[w + 'R']};
+    ids[w] = a.id; saves.push(a);
+  });
+  saves.push({...(r || {id: 'xd-' + k, kind: 'xpday', is_public: false, day: k}), bed: bed.toISOString(), skipped: undefined, nacts: questions ? ids : (r && r.nacts)});
+  xpBed = null;
+  xpSave(saves, `Bedtime ${xpClock(bed.toISOString())} logged. Good night`).then(ok => ok && gone.length && xpDelete(gone, false));
+}
+document.addEventListener('click', ev => {
+  if (page !== 'expro' || !xpBed) return;
+  const b = ev.target.closest('[data-act^="xln"]'); if (!b) return;
+  const a = b.dataset.act, f = xpBed, steps = [...XP_BEDQ.map(q => q[0]), 'done'], s = steps[f.step];
+  if (a === 'xlnyn') { f[b.dataset.k] = b.dataset.v === '1'; renderExpro(); }
+  else if (a === 'xlnnext') { if (f[s] == null) return flash('Yes or no?'); if (f[s] && !f[s + 'R']) return flash('Rate it'); f.step++; renderExpro(); }
+  else if (a === 'xlnback') { if ($('xnAt')) f.at = $('xnAt').value || f.at; f.step--; renderExpro(); }
+  else if (a === 'xlnsave') xpBedSave(true);
+  else if (a === 'xlnskip') xpBedSave(false);
+  else if (a === 'xlnx') { xpBed = null; renderExpro(); }
 });

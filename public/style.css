@@ -512,9 +512,10 @@ textarea{
 
 .two{
   display:grid;
-  grid-template-columns:1fr 1fr;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
   gap:10px
 }
+.two input{min-width:0;width:100%}
 
 .expv{
   font:400 15px Roboto,system-ui,sans-serif;
@@ -1238,3 +1239,11 @@ textarea{
 @media (max-width:760px){.xlday .xlbtns{flex-wrap:wrap}.xlday .xlbtns .go{flex:1 1 100%}}
 .xlmoodtog{justify-self:start;font-size:12px;margin-top:6px}
 .xlmoodbox{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}.xlmoodbox .xlmrow:first-of-type{border-top:0}
+/* EXPRO going to bed: the bedtime questions card has a night stripe; a bonus prayer says 2x */
+.xlnight .xlcard{border-top:4px solid #3d3880}
+.xlnight .xlskip+.xlskip{margin-top:-4px}
+.xl2x{font-style:normal;font-size:10px;font-weight:700;letter-spacing:.06em;margin-left:6px;padding:1px 4px;background:var(--ink);color:var(--bg);vertical-align:middle}
+/* EXP form: an experience done in sessions */
+.sess{display:flex;gap:8px;align-items:end;margin-top:8px;min-width:0}.sess>.two{flex:1;min-width:0}.sess input{min-width:0;width:100%}
+.sess .sx{background:none;border:1px solid var(--line,#888);color:inherit;width:32px;height:38px;cursor:pointer;flex:none}
+.addsess{margin-top:8px}

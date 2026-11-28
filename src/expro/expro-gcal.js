@@ -59,8 +59,10 @@ async function xpGSync(quiet = true) {
     // logged things go to Google too (for the phone widget): name and time only, once each, and again whenever they change
     const logTo = xpGLogTarget(), logIds = new Set(), noneIds = [];
     const gm = {...(c0.gmap || {})}, gmPatch = {}, G = a => a.kind === 'act' ? a : {...a, ...(gm[a.id] || {})};
-    Object.keys(gm).filter(id => !all.some(x => x.id === id)).forEach(id => { ops.push({op: 'delete', gid: gm[id].gid, cal: gm[id].gcal || 'primary', ref: 'gone:' + id}); gmPatch[id] = null; });   // an EXP post you deleted: its Google copy goes too
-    xpActs().map(G).forEach(a => {
+    const L = xpActs().map(a => a.sess != null ? {...a, id: a.id + '~' + a.sess} : a);   // an EXP post done in sessions: one Google event per session ("id~0", "id~1", ...)
+    const split = id => all.some(x => x.id === id && x.sessions && x.sessions.length > 1);
+    Object.keys(gm).filter(id => !L.some(a => a.id === id) && (!all.some(x => x.id === id) || split(id))).forEach(id => { ops.push({op: 'delete', gid: gm[id].gid, cal: gm[id].gcal || 'primary', ref: 'gone:' + id}); gmPatch[id] = null; });   // an EXP post you deleted: its Google copy goes too
+    L.map(G).forEach(a => {
       const want = xpActCal(a), ok = want !== 'none' && xpGLogOk(a, from, to), was = a.gcal || logTo;
       if (ok && a.gid && was !== want) { ops.push({op: 'delete', gid: a.gid, cal: was, ref: 'unlog:' + a.id}, {op: 'insert', cal: want, ref: a.id, ev: xpActToG(a)}); logIds.add(a.id); }   // its calendar changed: moved
       else if (ok && (!a.gid || a.gsig !== xpGSig(a))) { ops.push(a.gid ? {op: 'patch', gid: a.gid, cal: was, ref: a.id, ev: xpActToG(a)} : {op: 'insert', cal: want, ref: a.id, ev: xpActToG(a)}); logIds.add(a.id); }
@@ -76,7 +78,7 @@ async function xpGSync(quiet = true) {
     // 2. send it, and get the picked calendars' events back
     const r = await xpGApi('sync', {blob: c0.gcal.blob, ops, cals, timeMin: new Date(from + 'T00:00').toISOString(), timeMax: new Date(to + 'T00:00').toISOString()});
     const read = new Set(r.read || cals);
-    const saves = new Map(), gone = [], put1 = o => saves.set(o.id, o), cur = id => saves.get(id) || all.find(x => x.id === id);
+    const saves = new Map(), gone = [], put1 = o => saves.set(o.id, o), cur = id => saves.get(id) || all.find(x => x.id === id) || L.find(a => a.id === id);
     const failed = new Set(r.results.filter(x => x.error).map(x => x.ref));
     for (const x of r.results) {
       if (x.ref.startsWith('unev:')) { const e = cur(x.ref.slice(5)); if (e) put1({...e, gid: undefined, gupd: undefined, dirty: e.gto === 'none' ? undefined : e.dirty}); continue; }
@@ -91,7 +93,7 @@ async function xpGSync(quiet = true) {
     noneIds.forEach(id => { const e = cur(id); if (e) put1({...e, dirty: undefined}); });   // kept off Google: nothing to send
     // 3. what changed in Google
     const byGid = new Map(), byId = new Map(); xpEvents().forEach(e => { const n = cur(e.id); if (n.gid) byGid.set(xpGKey(xpGCal(n), n.gid), n); byId.set(n.id, n); });
-    const seen = new Set(), repSeen = new Set(), actIds = new Set(xpActs().map(a => a.id));
+    const seen = new Set(), repSeen = new Set(), actIds = new Set(L.map(a => a.id));
     for (const g of r.events) {
       if (g.expro && actIds.has(g.expro)) continue;   // the Google copy of something you logged: it's already here as itself
       const rk = g.rid && xpGKey(g.cal, g.rid);
