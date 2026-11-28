@@ -164,15 +164,15 @@ XP_HABITS.push({id: 'procrast', n: 'Procrastinated', tone: -1, f: (r, k) => xpDa
 function xpPlotHtml() {
   const gs = xpGoals().filter(g => !g.done && (g.mode !== 'due' || xpShare(g).remaining));
   if (!gs.length) return '';
-  return `<div class="xltodo"><h4 class="xlqh">GOALS</h4>${gs.map(g => `<div class="xltd"><span class="xlgrab" data-goal="${g.id}" title="Drag onto the calendar">::</span>
+  return `<div class="xltodo"><h4 class="xlqh">GOALS</h4>${gs.map(g => `${(g.pieces || []).filter(p => !p.done).map(p => `<div class="xltd xlsubpiece"><span class="xlgrab" data-goal="${g.id}" data-part="${esc(p.n)}" title="Drag onto the calendar">::</span><button class="xltdn" data-act="xlgoal" data-v="${g.id}"><b>${esc(p.n)}</b><small>piece of ${esc(g.title)}</small></button></div>`).join('')}<div class="xltd"><span class="xlgrab" data-goal="${g.id}" title="Drag onto the calendar">::</span>
     <button class="xltdn" data-act="xlgoal" data-v="${g.id}"><b>${esc(g.title)}</b><small>${g.mode === 'open' ? `${xpWorked(g) ? dur(xpWorked(g)) + ' so far' : 'not started'}${g.due ? ', due ' + xpFmt(g.due, {weekday: 'short', month: 'short', day: 'numeric'}) : ''}` : g.mode === 'due' ? `${dur(xpShare(g).remaining)} left, due ${xpFmt(g.due, {weekday: 'short', month: 'short', day: 'numeric'})}` : `${dur(g.each)} ${g.per === 'w' ? `${g.times}x a week` : 'every day'}`}</small></button></div>`).join('')}</div>`;
 }
 
 /* --- a goal's sheet: new, or see and change one --- */
 function xpGoalOpen(id) {
   const g = id && all.find(x => x.id === id), t = xpToday();
-  xpGoal = g ? {id, title: g.title, mode: g.mode, h: Math.floor((g.mode === 'due' ? g.total : g.each) / 60), m: (g.mode === 'due' ? g.total : g.each) % 60, due: g.due || xpShift(t, 6), days: [...(g.days || [])], per: g.per || 'd', times: g.times || 3, types: [...(g.types || [])]}
-    : {title: '', mode: 'open', h: 2, m: 0, due: xpShift(xpLive() ? t : xpStart(), 6), days: [], per: 'd', times: 3, types: []};
+  xpGoal = g ? {id, title: g.title, mode: g.mode, h: Math.floor((g.mode === 'due' ? g.total : g.each) / 60), m: (g.mode === 'due' ? g.total : g.each) % 60, due: g.due || xpShift(t, 6), days: [...(g.days || [])], per: g.per || 'd', times: g.times || 3, types: [...(g.types || [])], pieces: (g.pieces || []).map(p => ({...p}))}
+    : {title: '', mode: 'open', h: 2, m: 0, due: xpShift(xpLive() ? t : xpStart(), 6), days: [], per: 'd', times: 3, types: [], pieces: []};
   if (g) xpGoal.noDue = g.mode === 'open' && !g.due;
 }
 const xpGoalRange = due => { const l = []; for (let k = xpLive() ? xpToday() : xpStart(); k <= due && l.length < 62; k = xpShift(k, 1)) l.push(k); return l; };
@@ -196,6 +196,7 @@ function xpGoalHtml() {
       <p class="mute">${picked.length ? `${dur(each)} on each of ${picked.length} day${picked.length > 1 ? 's' : ''}` : 'Pick at least one day'}</p>`
     : `<label>How long each time?</label><span class="xlhm"><input type="number" min="0" inputmode="numeric" data-xg="h" value="${f.h}"><small>hours</small><input type="number" min="0" max="59" inputmode="numeric" data-xg="m" value="${f.m}"><small>minutes</small></span>
       ${xpTogs('gper', [['d', 'Every day'], ['w', 'Times a week']], f.per)}${f.per === 'w' ? `<div class="xlrow2"><label>Times a week<input type="number" min="1" max="7" inputmode="numeric" data-xg="times" value="${f.times}"></label></div>` : ''}`}
+    ${xpPiecesHtml(f)}
     ${g ? xpBreakHtml(g) : ''}
     ${g ? `<div class="xlgprog">${g.mode === 'due' ? `<b>${dur(worked)} done of ${dur(g.total)}</b>` : g.mode === 'rep' ? `<b>${dur(worked)} done</b>` : ''}${g.mode === 'due' ? `<i><u style="width:${Math.min(100, worked / g.total * 100)}%"></u></i>` : ''}
       ${sessions.slice(0, 5).map(a => `<small>${xpFmt(a.day, {month: 'short', day: 'numeric'})}: ${dur(a.minutes)}, ${a.rating} stars</small>`).join('')}${xpProcs().some(a => (a.x || {}).key === g.id) ? `<small>Pushed back ${xpProcs().filter(a => (a.x || {}).key === g.id).length} times in all</small>` : ''}</div>` : ''}
@@ -214,7 +215,7 @@ function xpGoalSave() {
   if (!title) return $('xgT').focus();
   if (f.mode !== 'open' && !(min > 0)) return flash('How long?');
   if (f.mode === 'due' && !f.days.some(d => d >= xpToday())) return flash('Pick at least one day');
-  const g = {...(old || {id: xpId('g'), kind: 'goal', is_public: false, created: new Date().toISOString()}), title, mode: f.mode, types: f.types && f.types.length ? f.types : undefined,
+  const g = {...(old || {id: xpId('g'), kind: 'goal', is_public: false, created: new Date().toISOString()}), title, mode: f.mode, types: f.types && f.types.length ? f.types : undefined, pieces: f.pieces && f.pieces.length ? f.pieces : undefined,
     ...(f.mode === 'open' ? {due: f.noDue ? undefined : f.due, days: [...new Set(f.days)].filter(d => f.noDue || d <= f.due).sort()} : f.mode === 'due' ? {total: min, due: f.due, days: [...new Set(f.days)].sort()} : {each: min, per: f.per, times: f.per === 'w' ? Math.max(1, Math.min(7, +f.times || 1)) : undefined})};
   xpGoal = null;
   xpSave([g], old ? `"${title}" saved` : `"${title}" added`);
@@ -223,7 +224,7 @@ function xpGoalSave() {
 document.addEventListener('pointerdown', ev => {
   if (page !== 'expro') return;
   const h = ev.target.closest('.xlgrab[data-goal]'); if (!h) return;
-  ev.preventDefault(); xpGrab = {id: h.dataset.goal, x: ev.clientX, y: ev.clientY, moved: false};
+  ev.preventDefault(); xpGrab = {id: h.dataset.goal, part: h.dataset.part || '', x: ev.clientX, y: ev.clientY, moved: false};
 });
 document.addEventListener('pointermove', ev => {
   const g = xpGrab; if (!g) return;
@@ -244,8 +245,9 @@ document.addEventListener('pointerup', ev => {
   if (col) { const gr = col.closest('.xlgrid'); k = col.dataset.day; m = Math.max(0, Math.round((+gr.dataset.lo + (ev.clientY - col.getBoundingClientRect().top) / +gr.dataset.px * 60) / 15) * 15); }
   else if (g.moved) return;   // dropped somewhere else: nothing
   const len = goal.mode === 'open' ? 60 : goal.mode === 'due' ? (xpShare(goal, k).share || Math.ceil(xpShare(goal, k).remaining / Math.max(1, xpShare(goal, k).days.length)) || 60) : goal.each;
-  if (!col) { xpEvOpen(null, k, Math.min(m, 1380)); xpEv.title = goal.title; xpEv.goal = goal.id; xpEv.e = p2(Math.floor((Math.min(m, 1380) + len) / 60) % 24) + ':' + p2((Math.min(m, 1380) + len) % 60); return renderExpro(); }   // a tap: the event sheet, filled in
-  xpSave([{id: xpId('ev'), kind: 'event', is_public: false, title: goal.title, goal: goal.id, types: goal.types, day: k, start: m, len: Math.max(15, Math.min(len, 1440 - m)), created: new Date().toISOString()}], `"${goal.title}" planned for ${xpMinTxt(m)}`);
+  const name = g.part ? `${goal.title}: ${g.part}` : goal.title;
+  if (!col) { xpEvOpen(null, k, Math.min(m, 1380)); xpEv.title = name; xpEv.goal = goal.id; xpEv.part = g.part || undefined; xpEv.types = goal.types || []; xpEv.e = p2(Math.floor((Math.min(m, 1380) + len) / 60) % 24) + ':' + p2((Math.min(m, 1380) + len) % 60); return renderExpro(); }   // a tap: the event sheet, filled in
+  xpSave([{id: xpId('ev'), kind: 'event', is_public: false, title: name, goal: goal.id, part: g.part || undefined, types: goal.types, day: k, start: m, len: Math.max(15, Math.min(g.part ? 60 : len, 1440 - m)), created: new Date().toISOString()}], `"${name}" planned for ${xpMinTxt(m)}`);
 });
 
 /* --- clicks and typing --- */
@@ -283,3 +285,60 @@ document.addEventListener('change', ev => {
   if (page === 'expro' && xpGoal && ['h', 'm'].includes(ev.target.dataset.xg)) { xpGoalKeep(); renderExpro(); }
 });
 document.addEventListener('keydown', ev => { if (page === 'expro' && ev.key === 'Escape' && xpGoal) { xpGoal = null; renderExpro(); } });
+
+/* --- PIECES: the parts of a goal, added whenever you figure them out ("assemble selects", "color"). Check one off when it's
+       done; plan one on the calendar; log time on one (logging a new part adds it as a piece). A goal's look-back shows
+       the time each piece took. goal.pieces = [{id, n, done (date)}]; work on a piece: activity x.part = its name. --- */
+const xpPieceMin = (gid, n) => xpActs().filter(a => a.goal === gid && a.x && a.x.part && key(a.x.part) === key(n)).reduce((s, a) => s + (a.minutes || 0), 0);
+function xpPiecesHtml(f) {
+  const l = f.pieces || [];
+  return `<label>Pieces</label><div class="xlpieces">${l.map(p => { const m = f.id ? xpPieceMin(f.id, p.n) : 0;
+    return `<div class="xlpiece${p.done ? ' done' : ''}"><label class="chk"><input type="checkbox" data-xpiece="${p.id}"${p.done ? ' checked' : ''}> ${esc(p.n)}</label><small>${m ? dur(m) : ''}</small>
+      ${f.id && !p.done ? `<button class="link" data-act="xlpieceplan" data-v="${p.id}">Plan</button>` : ''}<button class="xldx" data-act="xlpiecerm" data-v="${p.id}" aria-label="Remove ${esc(p.n)}">x</button></div>`; }).join('') || '<p class="mute">No pieces yet. Add them as you figure them out.</p>'}</div>
+    <div class="xlrowin"><input id="xgPiece" placeholder="Add a piece (e.g. assemble selects)" maxlength="80" autocomplete="off"><button class="go2" data-act="xlpieceadd">ADD</button></div>`;
+}
+function xpPiecesSet(l, msg) {   // a saved goal saves its pieces right away; a new one keeps them until SAVE
+  xpGoalKeep(); xpGoal.pieces = l;
+  const g = xpGoal.id && all.find(x => x.id === xpGoal.id);
+  if (g) xpSave([{...g, pieces: l.length ? l : undefined}], msg); else renderExpro();
+}
+document.addEventListener('click', ev => {
+  if (page !== 'expro') return;
+  const b = ev.target.closest('[data-act^="xlpiece"],[data-act^="xlev"],[data-act="xlpartpick"]'); if (!b) return;
+  const a = b.dataset.act, v = b.dataset.v;
+  if (a === 'xlpieceadd' && xpGoal) { const n = ($('xgPiece').value || '').trim(); if (!n) return; if ((xpGoal.pieces || []).some(p => key(p.n) === key(n))) return flash('Already a piece'); xpPiecesSet([...(xpGoal.pieces || []), {id: xpId('pc'), n}]); setTimeout(() => $('xgPiece') && $('xgPiece').focus({preventScroll: true})); }
+  else if (a === 'xlpiecerm' && xpGoal) xpPiecesSet((xpGoal.pieces || []).filter(p => p.id !== v));
+  else if (a === 'xlpieceplan' && xpGoal) {   // a piece onto the calendar: the event sheet, filled in
+    const g = all.find(x => x.id === xpGoal.id), p = (xpGoal.pieces || []).find(x => x.id === v); if (!g || !p) return;
+    const n = new Date(), m = Math.min(1380, Math.ceil((n.getHours() * 60 + n.getMinutes() + 30) / 30) * 30);
+    xpGoal = null; xpEvOpen(null, xpLive() ? xpToday() : xpStart(), m); Object.assign(xpEv, {title: `${g.title}: ${p.n}`, goal: g.id, part: p.n, types: g.types || []}); renderExpro();
+  }
+  else if (a === 'xlevpart' && xpEv) {   // which piece this planned time is for
+    xpEvKeep(); const g = all.find(x => x.id === xpEv.goal); xpEv.part = v || undefined;
+    if (g) xpEv.title = v ? `${g.title}: ${v}` : g.title; renderExpro();
+  }
+  else if (a === 'xlevgoal' && xpEv) { const id = xpEv.goal; xpEv = null; xpGoalOpen(id); renderExpro(); }
+  else if (a === 'xlevlog' && xpEv) {   // log the time this event planned, against its goal and piece
+    xpEvKeep(); const g = all.find(x => x.id === xpEv.goal), day = xpEv.at || xpEv.day;
+    if (!g) return; if (day > xpToday()) return flash("That hasn't happened yet");
+    const s = xpHMmin(xpEv.s), e = xpHMmin(xpEv.e), len = Math.max(5, (e - s + 1440) % 1440 || 60);
+    const part = xpEv.part || '';
+    xpEv = null; xpForm = null; xpView = day;
+    xpLog = {title: g.title, goal: g.id, part, types: g.types, end: p2(Math.floor(e / 60) % 24) + ':' + p2(e % 60), h: Math.floor(len / 60), m: len % 60, rating: 0, touched: true};
+    renderExpro(); setTimeout(() => { const f = document.querySelector('.xlform'); if (f) f.scrollIntoView({block: 'center', behavior: 'smooth'}); });
+  }
+  else if (a === 'xlpartpick' && xpLog) { xpLog.part = v; if ($('xlP')) $('xlP').value = v; document.querySelectorAll('[data-act="xlpartpick"]').forEach(x => x.classList.toggle('on', x.dataset.v === v)); }
+});
+document.addEventListener('change', ev => {
+  if (page !== 'expro' || !ev.target.dataset || !ev.target.dataset.xpiece) return;
+  const id = ev.target.dataset.xpiece, on = ev.target.checked;
+  if (xpGoal) xpPiecesSet((xpGoal.pieces || []).map(p => p.id === id ? {...p, done: on ? xpToday() : undefined} : p), on ? 'Piece done' : undefined);
+});
+document.addEventListener('keydown', ev => { if (page === 'expro' && ev.key === 'Enter' && ev.target.id === 'xgPiece') { ev.preventDefault(); ev.stopPropagation(); document.querySelector('[data-act="xlpieceadd"]').click(); } }, true);
+// the goal section of an event that came from a goal
+function xpEvGoalHtml(f) {
+  const g = f.goal && all.find(x => x.id === f.goal); if (!g) return '';
+  return `<div class="xlevgoal"><small>PART OF A GOAL</small><button class="link" data-act="xlevgoal">${esc(g.title)}</button>
+    ${(g.pieces || []).length ? `<div class="xltogs">${(g.pieces || []).filter(p => !p.done || key(p.n) === key(f.part || '')).map(p => `<button class="tag${key(f.part || '') === key(p.n) ? ' on' : ''}" data-act="xlevpart" data-v="${esc(p.n)}">${esc(p.n)}</button>`).join('')}<button class="tag${!f.part ? ' on' : ''}" data-act="xlevpart" data-v="">Whole goal</button></div>` : ''}
+    <button class="go2" data-act="xlevlog">LOG TIME ON IT</button></div>`;
+}

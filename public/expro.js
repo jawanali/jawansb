@@ -206,7 +206,9 @@ function xpLogForm() {
     <div class="xlTwrap"><input id="xlT" placeholder="What did you do?" maxlength="80" autocomplete="off" value="${esc(f.title || '')}"></div>
     ${f.dym ? (o => `<div class="xldym">Did you mean <b>${esc(o.t)}</b>? <button class="go2" data-act="xldym" data-v="${esc(o.k)}">USE IT</button><button class="link" data-act="xldym" data-v="keep">No, it's something new</button></div>`)(xpTitles().find(x => x.k === f.dym) || {t: '', k: ''}) : ''}
     ${xpTagsHtml('log', f.types)}
-    ${f.goal ? `<input id="xlP" placeholder="Which part? (optional, e.g. rearranging the desk)" maxlength="80" autocomplete="off" list="xlParts" value="${esc(f.part || '')}"><datalist id="xlParts">${[...new Set(xpActs().filter(a => a.goal === f.goal && a.x && a.x.part).map(a => a.x.part))].map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}
+    ${f.goal ? `<input id="xlP" placeholder="Which part? (optional, e.g. rearranging the desk)" maxlength="80" autocomplete="off" list="xlParts" value="${esc(f.part || '')}"><datalist id="xlParts">${[...new Set(xpActs().filter(a => a.goal === f.goal && a.x && a.x.part).map(a => a.x.part))].map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+      ${(g => g && (g.pieces || []).some(p => !p.done) ? `<div class="xltogs">${g.pieces.filter(p => !p.done).map(p => `<button class="tag${key(f.part || '') === key(p.n) ? ' on' : ''}" data-act="xlpartpick" data-v="${esc(p.n)}">${esc(p.n)}</button>`).join('')}</div>` : '')(all.find(x => x.id === f.goal))}
+      <label class="chk xlpdone"><input type="checkbox" id="xlPD"${f.pieceDone ? ' checked' : ''}> This piece is done</label>` : ''}
     <div class="xlrow2"><label>Ended<input id="xlE" type="time" value="${f.end}"></label>
       <label>Took<span class="xlhm"><input id="xlH" type="number" min="0" max="23" inputmode="numeric" value="${f.h}"><small>hours</small><input id="xlM" type="number" min="0" max="59" inputmode="numeric" value="${f.m}"><small>minutes</small></span></label></div>
     <label>How was it?</label>${xpStarPick('log', f.rating)}
@@ -226,9 +228,15 @@ function xpLogSave(more) {
   const prev = [...xpActs()].reverse().find(a => key(a.title) === key(title));   // the same thing again: same tags
   const a = {id: xpId('a'), kind: 'act', is_public: false, title: part ? `${title}: ${part}` : title, x: part ? {part} : undefined, day: xpView, start: start.toISOString(), end: end.toISOString(), minutes: m, rating: xpLog.rating,
     types: xpLog.types || (prev ? prev.types : []), people: prev ? prev.people : [], places: prev ? prev.places : [], goal: xpLog.goal, created: new Date().toISOString(), ...xpExtras(xpLog)};
+  const saves = [a], g = part && xpLog.goal && all.find(x => x.id === xpLog.goal), done = $('xlPD') && $('xlPD').checked;
+  if (g) {   // the piece: added if it's new, checked off if you said it's done
+    const l = g.pieces || [], has = l.some(p => key(p.n) === key(part));
+    const nl = has ? l.map(p => key(p.n) === key(part) && done ? {...p, done: xpToday()} : p) : [...l, {id: xpId('pc'), n: part, done: done ? xpToday() : undefined}];
+    saves.push({...g, pieces: nl});
+  }
   xpLog = null;
-  if (more) return xpToExp(a);
-  xpSave([a], `Logged "${title}"${a.onExp ? ' and shared on EXP' : ''}`);
+  if (more) { if (saves.length > 1) xpSave([saves[1]]); return xpToExp(a); }
+  xpSave(saves, `Logged "${a.title}"${done && part ? ', piece done' : ''}${a.onExp ? ' and shared on EXP' : ''}`);
 }
 
 /* --- the morning check-in --- */
