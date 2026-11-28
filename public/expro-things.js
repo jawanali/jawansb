@@ -157,7 +157,7 @@ document.addEventListener('click', ev => {
   else if (a === 'xlquicklog') { const o = xpTitles().find(x => 't:' + x.k === v); if (o) xpLogLike(o); }
   else if (a === 'xlpicktitle') {   // a name picked from the list under the log form
     const o = xpTitles().find(x => x.k === v); if (!o || !xpLog) return;
-    const m = xpUsualMin(o); xpLog.title = o.t; xpLog.types = o.types; if (!xpLog.touched) { xpLog.h = Math.floor(m / 60); xpLog.m = m % 60; }
+    const m = xpUsualMin(o); xpLog.title = o.t; xpLog.types = o.types; if (!xpLog.touched) { xpLog.h = Math.floor(m / 60); xpLog.m = m % 60; xpLog.start = undefined; }
     renderExpro();
   }
   else if (a === 'xldym') { if (!xpLog) return; if (v === 'keep') xpLog.newOk = true; else { const o = xpTitles().find(x => x.k === v); if (o) { xpLog.title = o.t; xpLog.types = (xpLog.types || []).length ? xpLog.types : o.types; } } xpLog.dym = null; if ($('xlT')) $('xlT').value = xpLog.title; xpLogSave(); }

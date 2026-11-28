@@ -1185,3 +1185,4 @@ textarea{
 /* EXPRO: events that aren't set in stone: faded, dashed edge */
 .xlev.tent{opacity:.62;border:2px dashed var(--ink)!important;background-image:none}
 .xlev.tent:hover{opacity:.9}
+.xldur{margin-top:-4px}

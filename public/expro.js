@@ -32,6 +32,10 @@ const xpHalf = r => Math.round(r * 2) / 2;
 const XP_START = '2026-11-28';
 const xpStart = () => (all.find(x => x.id === 'xpcfg') || {}).start || XP_START;
 const xpLive = () => xpToday() >= xpStart();
+// start and end times as "HH:MM": the start is kept if you set it, else it's the end minus the usual length
+const xpHMadd = (hm, n) => { const m = ((xpHMmin(hm) + n) % 1440 + 1440) % 1440; return p2(Math.floor(m / 60)) + ':' + p2(m % 60); };
+const xpStartOf = (f, endKey = 'end') => f.start || xpHMadd(f[endKey] || '12:00', -((+f.h || 0) * 60 + (+f.m || 0) || 30));
+const xpSpanMin = (s, e) => (xpHMmin(e) - xpHMmin(s) + 1440) % 1440;   // past midnight counts as the same stretch
 const exproTheme = () => new Date().getHours() < 17 ? 'xplight' : 'exp';   // app.js: the page colors
 
 const xpActs = () => all.filter(x => x.kind === 'act');
@@ -209,8 +213,8 @@ function xpLogForm() {
     ${f.goal ? `<input id="xlP" placeholder="Which part? (optional, e.g. rearranging the desk)" maxlength="80" autocomplete="off" list="xlParts" value="${esc(f.part || '')}"><datalist id="xlParts">${[...new Set(xpActs().filter(a => a.goal === f.goal && a.x && a.x.part).map(a => a.x.part))].map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       ${(g => g && (g.pieces || []).some(p => !p.done) ? `<div class="xltogs">${g.pieces.filter(p => !p.done).map(p => `<button class="tag${key(f.part || '') === key(p.n) ? ' on' : ''}" data-act="xlpartpick" data-v="${esc(p.n)}">${esc(p.n)}</button>`).join('')}</div>` : '')(all.find(x => x.id === f.goal))}
       <label class="chk xlpdone"><input type="checkbox" id="xlPD"${f.pieceDone ? ' checked' : ''}> This piece is done</label>` : ''}
-    <div class="xlrow2"><label>Ended<input id="xlE" type="time" value="${f.end}"></label>
-      <label>Took<span class="xlhm"><input id="xlH" type="number" min="0" max="23" inputmode="numeric" value="${f.h}"><small>hours</small><input id="xlM" type="number" min="0" max="59" inputmode="numeric" value="${f.m}"><small>minutes</small></span></label></div>
+    <div class="xlrow2"><label>Start<input id="xlS" type="time" value="${xpStartOf(f)}"></label><label>End<input id="xlE" type="time" value="${f.end}"></label></div>
+    <small class="mute xldur" id="xlDur">${dur(xpSpanMin(xpStartOf(f), f.end))}</small>
     <label>How was it?</label>${xpStarPick('log', f.rating)}
     ${xpExtrasHtml('xl', f)}
     <div class="xlbtns"><button class="go" data-act="xllogsave">SAVE</button><button class="link" data-act="xllogx">Cancel</button></div></div>`;
@@ -218,7 +222,7 @@ function xpLogForm() {
 const xpStarPick = (k, r) => `<div class="pk xlpk" data-xstar="${k}">${stars(r || 0)}<b>${r ? r + ' / 5' : ''}</b></div>`;
 function xpLogSave(more) {
   const title = $('xlT').value.trim(); if (!title) { $('xlT').focus(); return; }
-  const m = (+$('xlH').value || 0) * 60 + (+$('xlM').value || 0); if (!(m > 0)) { flash('How long did it take?'); $('xlM').focus(); return; }
+  const m = xpSpanMin($('xlS').value || '00:00', $('xlE').value || '00:00'); if (!(m > 0)) { flash('The end has to be after the start'); $('xlE').focus(); return; }
   if (!xpLog.rating && !more) { flash('Pick a star rating'); return; }
   let end = new Date(`${xpView === xpToday() ? xpKey(new Date()) : xpView}T${$('xlE').value || '12:00'}`);
   if (end - Date.now() > 3 * 36e5) end = new Date(+end - 864e5);   // after midnight, "11:30pm" means last night
@@ -401,10 +405,10 @@ document.addEventListener('change', ev => {
 });
 document.addEventListener('input', ev => {
   if (page !== 'expro' || !xpLog) return;
-  if (ev.target.id === 'xlT') { xpLog.title = ev.target.value; const prev = [...xpActs()].reverse().find(a => key(a.title) === key(ev.target.value) && a.minutes > 1); if (prev && !xpLog.touched) { $('xlH').value = Math.floor(prev.minutes / 60); $('xlM').value = prev.minutes % 60; } }   // done before: same length
-  if (['xlH', 'xlM'].includes(ev.target.id)) xpLog.touched = true;
+  if (ev.target.id === 'xlT') { xpLog.title = ev.target.value; const prev = [...xpActs()].reverse().find(a => key(a.title) === key(ev.target.value) && a.minutes > 1); if (prev && !xpLog.touched) { xpLog.start = xpHMadd($('xlE').value, -prev.minutes); $('xlS').value = xpLog.start; $('xlDur').textContent = dur(prev.minutes); } }   // done before: same length
+  if (['xlS', 'xlE'].includes(ev.target.id)) xpLog.touched = true;
   if (ev.target.id === 'xlP') xpLog.part = ev.target.value;
-  if (['xlE', 'xlH', 'xlM'].includes(ev.target.id)) { xpLog.end = $('xlE').value; xpLog.h = $('xlH').value; xpLog.m = $('xlM').value; }
+  if (['xlS', 'xlE'].includes(ev.target.id)) { xpLog.start = $('xlS').value; xpLog.end = $('xlE').value; $('xlDur').textContent = dur(xpSpanMin(xpLog.start, xpLog.end)); }
 });
 document.addEventListener('keydown', ev => {
   if (page !== 'expro') return;

@@ -76,14 +76,13 @@ function xpFormOpen(w) {
   if (w === 'exercise' && last && lx.kind === 'lift') xpForm.sets = lx.sets.map(s => ({...s}));   // last lift day's sets, to beat
 }
 const xpTogs = (k, opts, cur, multi) => `<div class="xltogs">${opts.map(([v, n]) => `<button class="tag${(multi ? (cur || []).includes(v) : cur === v) ? ' on' : ''}" data-act="xltog" data-k="${k}" data-v="${v}"${multi ? ' data-multi="1"' : ''}>${n}</button>`).join('')}</div>`;
-const xpTimeFields = (f, label = 'Took') => `<div class="xlrow2"><label>Ended<input type="time" data-xv="at" value="${f.at}"></label>
-  <label>${label}<span class="xlhm"><input type="number" min="0" max="23" inputmode="numeric" data-xv="h" value="${f.h}"><small>hours</small><input type="number" min="0" max="59" inputmode="numeric" data-xv="m" value="${f.m}"><small>minutes</small></span></label></div>`;
+const xpTimeFields = f => `<div class="xlrow2"><label>Start<input type="time" data-xv="start" value="${xpStartOf(f, 'at')}"></label><label>End<input type="time" data-xv="at" value="${f.at}"></label></div>`;
 function xpFormHtml() {
   const f = xpForm, name = XP_QUICK.find(x => x[0] === f.w)[1];
   let body = '';
   if (f.w === 'bm') body = `${xpTogs('t', [['pee', 'Pee'], ['poop', 'Poop'], ['both', 'Both']], f.t)}${xpTimeFields(f)}<label>How was it?</label>`;
   if (f.w === 'fresh') body = `${xpTogs('did', XP_FRESH, f.did, 1)}${xpTimeFields(f)}<label>How do you feel?</label>`;
-  if (f.w === 'family') body = `${xpTimeFields(f, 'How long')}<label>How was it?</label>`;
+  if (f.w === 'family') body = `${xpTimeFields(f)}<label>How was it?</label>`;
   if (f.w === 'outfit') {
     const known = xpPieces().filter(p => !f.pieces.some(x => key(x) === key(p.n)));
     body = `<div class="xldchips">${f.pieces.map(p => `<span class="chip">${esc(p)}<button class="xldx" data-act="xlpiecex" data-v="${esc(p)}" aria-label="Remove ${esc(p)}">x</button></span>`).join('') || '<span class="mute">Tap what you wore, or add a piece.</span>'}</div>
@@ -112,10 +111,10 @@ function xpFormHtml() {
     <div class="xlbtns"><button class="go" data-act="xlformsave">SAVE</button><button class="link" data-act="xlformx">Cancel</button></div></div>`;
 }
 function xpFormSave(more) {
-  const f = xpForm, min = (+f.h || 0) * 60 + (+f.m || 0);
+  const f = xpForm, min = xpSpanMin(xpStartOf(f, 'at'), f.at || '12:00');
   const err = f.w === 'bm' && !f.t ? 'Pee, poop or both?' : f.w === 'fresh' && !f.did.length ? 'What did you do?' : f.w === 'outfit' && !f.pieces.length ? 'Add what you wore'
     : f.w === 'exercise' && f.kind === 'lift' && !f.sets.some(s => s.lift && +s.reps) ? 'Add a lift with its reps' : f.w === 'breakfast' && !f.text.trim() ? 'What did you eat?'
-    : f.w !== 'outfit' && !(min > 0) ? 'How long did it take?' : !f.rating && !more ? 'Pick a star rating' : '';
+    : f.w !== 'outfit' && !(min > 0) ? 'The end has to be after the start' : !f.rating && !more ? 'Pick a star rating' : '';
   if (err) return flash(err);
   const mins = f.w === 'outfit' ? 1 : min;
   let end = new Date(`${xpView === xpToday() ? xpKey(new Date()) : xpView}T${f.at || '12:00'}`);
