@@ -42,7 +42,7 @@ function xpBath() {
 function xpAlerts() {
   const l = [], t = xpToday(), used = xpActs().length > 0;
   if (!used || !xpLive()) return l;
-  const ex = xpSince(xpExOn); if (ex == null || ex >= 2) l.push(ex == null ? 'No exercise logged yet' : `No exercise in ${ex} days`);
+  const ex = xpSince(xpExOn); if (ex == null ? xpGap(xpStart(), t) >= 2 : ex >= 2) l.push(ex == null ? 'No exercise logged yet' : `No exercise in ${ex} days`);   // not on your first couple of days
   for (const [d, n] of [['shower', 'No shower'], ['shave', 'No shave'], ['hair', 'Hair not done']]) { const s = xpSince(k => xpFreshOn(k, d)); if (s != null && s >= 3) l.push(`${n} in ${s} days`); }
   const b = xpBath();
   if (b.days >= 5) {

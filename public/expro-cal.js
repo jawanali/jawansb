@@ -32,7 +32,7 @@ function xpComing() {   // the next week's events, for the morning
        plan it came from: an event it was logged from (ev), or one with the same name or goal at an overlapping time. --- */
 function xpLoggedOn(k) {
   const d0 = new Date(k + 'T00:00'), d1 = new Date(xpShift(k, 1) + 'T00:00');
-  return xpActs().filter(a => a.start && a.end && (a.minutes || 0) >= 5 && a.what !== 'procrast').map(a => {
+  return xpActs().filter(a => a.start && a.end).map(a => {   // all of it, even one-minute things
     const s = Math.max(+new Date(a.start), +d0), e = Math.min(+new Date(a.end), +d1); if (e <= s) return null;
     return {id: a.id, act: true, a, title: a.title, types: a.types, start: Math.round((s - d0) / 6e4), len: Math.round((e - s) / 6e4), sleep: a.what === 'sleep' || a.what === 'fellback'};
   }).filter(Boolean);
