@@ -142,7 +142,7 @@ function renderExpro() {
       ${dayCard}
       ${overview}
     </div>
-    <aside class="xlright">${qolHtml}${xpStreaksHtml()}${xpAmStats()}${xpTagStats()}${xpProcStats()}</aside>
+    <aside class="xlright">${qolHtml}${xpTagStats()}${xpAmStats()}${xpProcStats()}${xpStreaksHtml()}</aside>
   </div>
   ${xpEv ? xpEvHtml() : ''}
   ${xpGoal ? xpGoalHtml() : ''}
