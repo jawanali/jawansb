@@ -98,11 +98,27 @@ async function load() {
   render(); if (!$('modal').hidden) drawDrafts();
   if (owner) backfill();
 }
+/* --- EXPRO's code isn't part of the public site: once you're logged in, it's fetched from the server, which only hands it
+       to your login (/api/expro in src/worker.js). Visitors never receive it. --- */
+let xpCode = null;
+function xpLoadCode() {
+  if (xpCode || !owner) return xpCode;
+  xpCode = (async () => {
+    const s = (await sb.auth.getSession()).data.session;
+    const r = await fetch('/api/expro', {headers: {authorization: 'Bearer ' + (s ? s.access_token : '')}, cache: 'no-store'});
+    if (!r.ok) throw new Error('EXPRO could not load (' + r.status + ')');
+    const el = document.createElement('script'); el.textContent = await r.text(); document.head.appendChild(el);
+    render();
+  })().catch(e => { xpCode = null; flash(e.message); });
+  return xpCode;
+}
+const xpReady = () => typeof renderExpro === 'function';
 async function init() {
   if (sb) {
     const {data} = await sb.auth.getSession(); owner = !!data.session;
-    sb.auth.onAuthStateChange((_ev, sess) => { const was = owner; owner = !!sess; if (was !== owner) load(); });
+    sb.auth.onAuthStateChange((_ev, sess) => { const was = owner; owner = !!sess; if (owner) xpLoadCode(); if (was !== owner) load(); });
   }
+  if (owner) xpLoadCode();
   await load();
 }
 // row() turns an item back into the shape Supabase stores: id, kind and is_public get their own columns, everything else goes in "data"
@@ -368,7 +384,7 @@ function render() {
   const E = ents(), filtered = KINDS.some(([k]) => sel[k].size);
   const f = E.filter(e => KINDS.every(([k]) => !sel[k].size || tagsOf(e, k).some(t => sel[k].has(key(t))))).sort(cmp), sh = agg(f);
   // page switching + theme
-  document.documentElement.dataset.page = page === 'blog' ? 'blog' : page === 'port' ? 'port' : page === 'expro' ? exproTheme() : 'exp';   // each page's colors
+  document.documentElement.dataset.page = page === 'blog' ? 'blog' : page === 'port' ? 'port' : page === 'expro' && xpReady() ? exproTheme() : 'exp';   // each page's colors
   document.documentElement.dataset.view = page;   // which page is open (the newsletter design page uses it to take the right column's space)
   const list = page === 'exp' || page === 'blog';   // the two pages with a board
   $('pgList').hidden = !list; $('pgSet').hidden = page !== 'set'; $('pgPort').hidden = page !== 'port'; $('pgStats').hidden = page !== 'stats';
@@ -378,7 +394,7 @@ function render() {
   $('nvP').classList.toggle('cur', page === 'port'); $('nvE').classList.toggle('cur', page === 'exp' || page === 'set' || page === 'stats'); $('nvB').classList.toggle('cur', page === 'blog');
   $('nvX').hidden = !owner; $('nvX').classList.toggle('cur', page === 'expro');
   // top cards show the filtered numbers while a filter is on
-  const xpe = filtered ? 0 : exproExp();   // your private EXPRO activities count too (only you can see them, so visitors' total leaves them out)
+  const xpe = filtered || !xpReady() ? 0 : exproExp();   // your private EXPRO activities count too (only you can see them, so visitors' total leaves them out)
   $('totExp').textContent = (sh.exp + xpe).toLocaleString(); $('totExp').title = xpe ? `${sh.exp.toLocaleString()} from experiences + ${xpe.toLocaleString()} from EXPRO activities` : ''; $('totQ').textContent = sh.n ? sh.qol.toFixed(2) : '—'; $('totN').textContent = sh.n;
   $('lblExp').textContent = filtered ? 'FILTERED EXP' : 'TOTAL EXP'; $('lblQ').textContent = filtered ? 'FILTERED QoL' : 'QUALITY OF LIFE'; $('lblN').textContent = filtered ? 'MATCHING' : 'EXPERIENCES';
   $('side').hidden = page !== 'exp';   // stats and filters only on the EXP page
@@ -421,7 +437,7 @@ function render() {
   if (page === 'set') renderSet();
   if (page === 'stats') renderStats();
   if (['news', 'write', 'design'].includes(page)) renderNews();
-  if (page === 'expro') renderExpro();
+  if (page === 'expro') { if (xpReady()) renderExpro(); else $('pgExpro').innerHTML = owner ? '<p class="mute">Loading EXPRO...</p>' : '<p class="mute">Log in to use EXPRO.</p>'; }
 }
 /* --- FILTER MENU: slides open and shut instead of snapping. The search box hides tags that don't match what you type. --- */
 function fsOpen(want) {

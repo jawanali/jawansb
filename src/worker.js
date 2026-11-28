@@ -11,6 +11,10 @@
    /api/gcal/...    (you only) EXPRO's link to your Google Calendar: see GOOGLE CALENDAR below */
 
 const OWNER = 'jawanali@gmail.com';
+// EXPRO's code: kept out of public/ and bundled into this server as text, so only your login can get it (/api/expro)
+import xp1 from './expro/expro.js'; import xp2 from './expro/expro-food.js'; import xp3 from './expro/expro-am.js'; import xp4 from './expro/expro-cal.js';
+import xp5 from './expro/expro-goals.js'; import xp6 from './expro/expro-patterns.js'; import xp7 from './expro/expro-gcal.js'; import xp8 from './expro/expro-things.js';
+const EXPRO_CODE = [xp1, xp2, xp3, xp4, xp5, xp6, xp7, xp8].join('\n;\n');
 const FROM_ADDR = 'newsletter@jawansb.com';
 const LIST = 'Newsletter';   // the name of the subscriber list (a "segment") in Resend; made automatically if missing
 const SB_URL = 'https://kbrizeqpoiqgimewxixw.supabase.co', SB_KEY = 'sb_publishable_sGD5U1QpwoL4Aa4zO28c4w_0IjhUAJm';
@@ -191,6 +195,10 @@ async function gcal(req, env, u, p, body) {
 async function api(req, env, u) {
   const p = u.pathname.slice(5), body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
   if (p.startsWith('gcal/')) return gcal(req, env, u, p, body);
+  if (p === 'expro') {   // EXPRO's code, for you only (FAKE_OWNER=1 exists only in the local test copy)
+    if (env.FAKE_OWNER !== '1' && !await isOwner(req)) return json({error: 'Log in first.'}, 401);
+    return new Response(EXPRO_CODE, {headers: {'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'private, no-store'}});
+  }
 
   if (p === 'health') return json({ok: true, key: !!env.RESEND_API_KEY, fake: env.FAKE_SEND === '1', host: u.hostname});
 

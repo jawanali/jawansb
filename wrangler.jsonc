@@ -3,6 +3,8 @@
   "compatibility_date": "2026-10-01",
   // the behind-the-scenes code (newsletter signup and sending). It only handles addresses starting with /api/
   "main": "src/worker.js",
+  // EXPRO's code (src/expro/*.js) is bundled into the server as plain text, not served as public files
+  "rules": [{ "type": "Text", "globs": ["**/expro/*.js"], "fallthrough": false }],
   // the addresses this site answers on. Both are listed so neither gets dropped; Cloudflare makes the www address and its certificate itself
   "routes": [
     { "pattern": "jawansb.com", "custom_domain": true },
