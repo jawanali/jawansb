@@ -148,7 +148,7 @@ function renderExpro() {
       ${dayCard}
       ${overview}
     </div>
-    <aside class="xlright">${qolHtml}${xpTagStats()}${xpAmStats()}${xpProcStats()}${xpStreaksHtml()}</aside>
+    <aside class="xlright">${qolHtml}${xpTagStats()}${xpAmStats()}${xpProcStats()}${xpStreaksHtml()}<button class="link xqlink" data-act="xqopen">Preview the move to Quests</button></aside>
   </div>
   ${xpEv ? xpEvHtml() : ''}
   ${xpGoal ? xpGoalHtml() : ''}
@@ -157,6 +157,7 @@ function renderExpro() {
   ${xpGPick ? xpGPickHtml() : ''}
   ${xpThing ? xpThingHtml() : ''}
   ${xpMoodF ? xpMoodHtml() : ''}
+  ${xqShow ? xqPreviewHtml() : ''}
   ${xpWiz ? xpWizHtml() : xpBed ? xpBedHtml() : ''}`;
   if (xpLog) setTimeout(() => $('xlT') && !$('xlT').value && $('xlT').focus({preventScroll: true}));
 }

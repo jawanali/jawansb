@@ -1247,3 +1247,9 @@ textarea{
 .sess{display:flex;gap:8px;align-items:end;margin-top:8px;min-width:0}.sess>.two{flex:1;min-width:0}.sess input{min-width:0;width:100%}
 .sess .sx{background:none;border:1px solid var(--line,#888);color:inherit;width:32px;height:38px;cursor:pointer;flex:none}
 .addsess{margin-top:8px}
+/* EXPRO: preview of the move to Quests */
+.xqlink{margin-top:18px}
+.xqcard{max-height:100%;overflow:auto;width:min(640px,100%);align-content:start}
+.xqcard ul{margin:4px 0 4px;padding-left:18px}.xqcard li{margin:3px 0;overflow-wrap:anywhere}
+.xqcard em{font-style:normal;opacity:.65;font-size:.86em;margin-left:4px}.xqcard small{opacity:.65;margin-left:4px}
+.xqtag{margin:8px 0}.xqtag .xqtag{margin-left:14px}.xqtag h4{margin:6px 0 2px}.xqtag p{margin:2px 0}

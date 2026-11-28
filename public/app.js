@@ -91,8 +91,13 @@ const actToggle = show => { $('actLog').hidden = !(show ?? $('actLog').hidden); 
 const toDoc = r => ({...r.data, id: r.id, is_public: r.is_public, kind: r.kind === 'entry' ? undefined : r.kind});
 async function load() {
   if (!sb) { $('status').textContent = 'Could not load Supabase'; return; }
-  const {data, error} = await sb.from('items').select('*');   // visitors only receive public rows; you receive everything
-  if (error) { flash('Could not load: ' + error.message); return; }
+  // visitors only receive public rows; you receive everything. The database hands out at most 1000 rows at a time, so ask a page at a time.
+  const data = [];
+  for (;;) {
+    const {data: part, error} = await sb.from('items').select('*').order('id').range(data.length, data.length + 999);
+    if (error) { flash('Could not load: ' + error.message); return; }
+    data.push(...part); if (part.length < 1000) break;
+  }
   all = data.map(toDoc); loaded = true;
   CANON = {}; ents().forEach(e => TAG_KEYS.forEach(k => tagsOf(e, k).forEach(n => CANON[k + ':' + key(n)] ??= n)));
   render(); if (!$('modal').hidden) drawDrafts();
@@ -900,6 +905,7 @@ async function save(asDraft) {
       pvShow: draft.pv.show, pvOrder: draft.pv.order || undefined, pvC: draft.pv.c, pvR: draft.pv.r, pvImg: draft.pv.img, pvImgH: draft.pv.imgH}
     : {id, ...extra, title: t, desc: d, html, start: iso(s), end: iso(e), minutes: m || 0, sessions: sessions || undefined, rating: draft.rating, types: draft.types, people: draft.people, places: draft.places, images, imgH, order, movie: metaOf('movie'), music: metaOf('music'),
       pvShow: draft.pv.show, pvOrder: draft.pv.order || undefined, pvC: draft.pv.c, pvR: draft.pv.r, pvImg: draft.pv.img, pvImgH: draft.pv.imgH,   // the preview card's settings
+      quests: draft.old ? draft.old.quests : undefined,   // which quests it belongs to (EXPRO's redesign)
       ...(draft.old && draft.old.kind === 'act' ? {kind: 'act', what: draft.old.what, day: draft.old.day, goal: draft.old.goal, x: draft.old.x, onExp: pub, num: pub ? (draft.old.num || nextNum(ents())) : draft.old.num} : {})};   // an EXPRO activity stays one (Public = shared on EXP)
   const ok = await put(o);
   if (!ok) return fail('Could not save. Are you still logged in?');
