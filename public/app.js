@@ -314,7 +314,7 @@ const introHtml = t => t.split(/\n\s*\n/).map(p => `<p>${linkify(p.trim()).repla
 function drawIntro() {
   const st = settings();
   $('pgTitle').textContent = st.introTitle || INTRO_TITLE;
-  $('intro').innerHTML = loaded ? introHtml(st.intro || INTRO_TEXT) + '<p class="introlinks"><a href="/technical">Read Technical Jargon</a><a href="/manifesto">Peep Manifesto</a></p>' : '';   // wait for your saved text, so the default doesn't flash first; then the two documents
+  $('intro').innerHTML = loaded ? introHtml(st.intro || INTRO_TEXT) : '';   // wait for your saved text, so the default doesn't flash first
   $('intro').hidden = introHidden; $('introx').innerHTML = introHidden ? ICON_DOWN : ICON_X;
   $('introx').title = introHidden ? 'Show the intro' : 'Hide'; $('introx').setAttribute('aria-label', introHidden ? 'Show the intro' : 'Hide the intro');
 }

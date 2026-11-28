@@ -1,9 +1,10 @@
 #!/bin/bash
-# Turns the two documents in public/docs (TECHNICAL.md, MANIFESTO.md) into black-on-white PDFs next to them.
+# Turns the two documents in docs/ (TECHNICAL.md, MANIFESTO.md) into black-on-white PDFs next to them.
+# docs/ is private: it is not part of the website. To publish later, copy the PDFs into public/docs/.
 # Run it after editing either .md file:   bash scripts/docs-pdf.sh
 # It uses "marked" (downloaded by npx) to turn Markdown into a page, then Google Chrome (headless) to print that page to PDF.
 set -e
-cd "$(dirname "$0")/../public/docs"
+cd "$(dirname "$0")/../docs"
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 TMP="$(mktemp -d)"
 for name in TECHNICAL MANIFESTO; do
@@ -22,6 +23,6 @@ for name in TECHNICAL MANIFESTO; do
 </style></head><body>$body</body></html>
 HTML
   "$CHROME" --headless=new --disable-gpu --no-pdf-header-footer --print-to-pdf="$PWD/$name.pdf" "file://$TMP/$name.html" 2>/dev/null
-  echo "made public/docs/$name.pdf"
+  echo "made docs/$name.pdf"
 done
 rm -rf "$TMP"
