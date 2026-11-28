@@ -1182,3 +1182,6 @@ textarea{
 .xlsubpiece{padding-left:22px}.xlsubpiece .xltdn b{font-weight:500;font-size:14px}
 .xlevgoal{display:grid;gap:8px;border:1px solid var(--line);padding:10px 12px}.xlevgoal>small{font-size:10px;letter-spacing:1.5px;color:var(--mute)}.xlevgoal>.link{justify-self:start;font-size:15px}.xlevgoal .go2{margin:0;justify-self:start;padding:9px 16px}
 .xlpdone{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--ink)}
+/* EXPRO: events that aren't set in stone: faded, dashed edge */
+.xlev.tent{opacity:.62;border:2px dashed var(--ink)!important;background-image:none}
+.xlev.tent:hover{opacity:.9}

@@ -58,7 +58,7 @@ document.addEventListener('click', ev => {
   if (a === 'xlsug') { const g = xpGhostsOn(b.dataset.day).find(x => x.p.key === b.dataset.v); if (g) { xpSug = {p: g.p, day: b.dataset.day}; renderExpro(); } return; }
   const s = xpSug; if (!s) return; xpSug = null;
   if (a === 'xlsugx') renderExpro();
-  else if (a === 'xlsugplan') xpSave([{id: xpId('ev'), kind: 'event', is_public: false, title: s.p.title, goal: s.p.goal, day: s.day, start: s.p.start, len: s.p.len, created: new Date().toISOString()}], `"${s.p.title}" planned for ${xpMinTxt(s.p.start)}`);
+  else if (a === 'xlsugplan') xpSave([{id: xpId('ev'), kind: 'event', is_public: false, tent: true, title: s.p.title, goal: s.p.goal, day: s.day, start: s.p.start, len: s.p.len, created: new Date().toISOString()}], `"${s.p.title}" planned for ${xpMinTxt(s.p.start)}`);
   else if (a === 'xlsugdid') {   // log it, filled in from the pattern
     const end = Math.min(1439, s.p.start + s.p.len);
     xpLevel = 'day'; xpView = s.day; xpForm = null;

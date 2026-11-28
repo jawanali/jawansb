@@ -31,7 +31,7 @@ function xpToG(e) {
   return {summary: e.title, description: e.notes || '',
     start: e.allDay ? {date: e.day} : {dateTime: at(e.start), timeZone: xpTZ()},
     end: e.allDay ? {date: xpShift(e.day, e.span || 1)} : {dateTime: at(e.start + e.len), timeZone: xpTZ()},
-    recurrence: e.rep === 'w' ? ['RRULE:FREQ=WEEKLY'] : [], extendedProperties: {private: {expro: e.id}}};
+    recurrence: e.rep === 'w' ? ['RRULE:FREQ=WEEKLY'] : [], transparency: e.tent ? 'transparent' : 'opaque', extendedProperties: {private: {expro: e.id}}};   // not set in stone: "free" in Google
 }
 // Google event -> EXPRO's fields
 function xpFromG(g) {

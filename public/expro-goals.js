@@ -132,7 +132,7 @@ function xpLaterSave() {
   if (g && f.mode === 'day' && g.mode !== 'rep') saves.push({...g, days: [...new Set([...(g.days || []).filter(d => d !== t), f.day])].sort()});   // the work moves with it
   if (g && f.mode === 'time' && (f.left || g.mode === 'open')) {   // later today: on the calendar at that time
     const old = xpEventsOn(t).find(e => e.goal === g.id && !e.rep && e.day === t), m = xpHMmin(f.at);
-    saves.push({...(old || {id: xpId('ev'), kind: 'event', is_public: false, created: now.toISOString()}), title: g.title, goal: g.id, day: t, start: m, len: Math.max(15, Math.min(f.left || 60, 1440 - m))});
+    saves.push({...(old || {id: xpId('ev'), kind: 'event', is_public: false, created: now.toISOString()}), tent: old ? old.tent : true, title: g.title, goal: g.id, day: t, start: m, len: Math.max(15, Math.min(f.left || 60, 1440 - m))});
   }
   const where = f.mode === 'time' ? 'later today at ' + xpAtTxt(f.at) : f.day === xpShift(t, 1) ? 'tomorrow' : xpFmt(f.day, {weekday: 'long', month: 'short', day: 'numeric'});
   saves.push({id: xpId('a'), kind: 'act', is_public: false, what: 'procrast', title: `Procrastinated: ${f.n}`, day: t, start: now.toISOString(), end: new Date(+now + 6e4).toISOString(), minutes: 1, rating: f.rating,
@@ -246,8 +246,8 @@ document.addEventListener('pointerup', ev => {
   else if (g.moved) return;   // dropped somewhere else: nothing
   const len = goal.mode === 'open' ? 60 : goal.mode === 'due' ? (xpShare(goal, k).share || Math.ceil(xpShare(goal, k).remaining / Math.max(1, xpShare(goal, k).days.length)) || 60) : goal.each;
   const name = g.part ? `${goal.title}: ${g.part}` : goal.title;
-  if (!col) { xpEvOpen(null, k, Math.min(m, 1380)); xpEv.title = name; xpEv.goal = goal.id; xpEv.part = g.part || undefined; xpEv.types = goal.types || []; xpEv.e = p2(Math.floor((Math.min(m, 1380) + len) / 60) % 24) + ':' + p2((Math.min(m, 1380) + len) % 60); return renderExpro(); }   // a tap: the event sheet, filled in
-  xpSave([{id: xpId('ev'), kind: 'event', is_public: false, title: name, goal: goal.id, part: g.part || undefined, types: goal.types, day: k, start: m, len: Math.max(15, Math.min(g.part ? 60 : len, 1440 - m)), created: new Date().toISOString()}], `"${name}" planned for ${xpMinTxt(m)}`);
+  if (!col) { xpEvOpen(null, k, Math.min(m, 1380)); xpEv.title = name; xpEv.goal = goal.id; xpEv.part = g.part || undefined; xpEv.tent = true; xpEv.types = goal.types || []; xpEv.e = p2(Math.floor((Math.min(m, 1380) + len) / 60) % 24) + ':' + p2((Math.min(m, 1380) + len) % 60); return renderExpro(); }   // a tap: the event sheet, filled in
+  xpSave([{id: xpId('ev'), kind: 'event', is_public: false, tent: true, title: name, goal: goal.id, part: g.part || undefined, types: goal.types, day: k, start: m, len: Math.max(15, Math.min(g.part ? 60 : len, 1440 - m)), created: new Date().toISOString()}], `"${name}" planned for ${xpMinTxt(m)}`);
 });
 
 /* --- clicks and typing --- */
@@ -311,7 +311,7 @@ document.addEventListener('click', ev => {
   else if (a === 'xlpieceplan' && xpGoal) {   // a piece onto the calendar: the event sheet, filled in
     const g = all.find(x => x.id === xpGoal.id), p = (xpGoal.pieces || []).find(x => x.id === v); if (!g || !p) return;
     const n = new Date(), m = Math.min(1380, Math.ceil((n.getHours() * 60 + n.getMinutes() + 30) / 30) * 30);
-    xpGoal = null; xpEvOpen(null, xpLive() ? xpToday() : xpStart(), m); Object.assign(xpEv, {title: `${g.title}: ${p.n}`, goal: g.id, part: p.n, types: g.types || []}); renderExpro();
+    xpGoal = null; xpEvOpen(null, xpLive() ? xpToday() : xpStart(), m); Object.assign(xpEv, {title: `${g.title}: ${p.n}`, goal: g.id, part: p.n, types: g.types || [], tent: true}); renderExpro();
   }
   else if (a === 'xlevpart' && xpEv) {   // which piece this planned time is for
     xpEvKeep(); const g = all.find(x => x.id === xpEv.goal); xpEv.part = v || undefined;
@@ -341,4 +341,25 @@ function xpEvGoalHtml(f) {
   return `<div class="xlevgoal"><small>PART OF A GOAL</small><button class="link" data-act="xlevgoal">${esc(g.title)}</button>
     ${(g.pieces || []).length ? `<div class="xltogs">${(g.pieces || []).filter(p => !p.done || key(p.n) === key(f.part || '')).map(p => `<button class="tag${key(f.part || '') === key(p.n) ? ' on' : ''}" data-act="xlevpart" data-v="${esc(p.n)}">${esc(p.n)}</button>`).join('')}<button class="tag${!f.part ? ' on' : ''}" data-act="xlevpart" data-v="">Whole goal</button></div>` : ''}
     <button class="go2" data-act="xlevlog">LOG TIME ON IT</button></div>`;
+}
+
+/* --- a day ahead: the goals you've planned for it (drag them onto that day's schedule) --- */
+function xpPlanned(k) {
+  const out = [], later = xpCfg().later || {};
+  for (const g of xpGoals().filter(g => !g.done)) {
+    if (g.mode === 'open' && (g.days || []).includes(k)) out.push({g, note: [xpWorked(g) ? dur(xpWorked(g)) + ' so far' : 'not started', g.due ? 'due ' + xpFmt(g.due, {weekday: 'short', month: 'short', day: 'numeric'}) : ''].filter(Boolean).join(', ')});
+    else if (g.mode === 'due') { const s = xpShare(g, k); if (s.share) out.push({g, left: s.share, note: 'due ' + xpFmt(g.due, {weekday: 'short', month: 'short', day: 'numeric'})}); }
+    else if (g.mode === 'rep') out.push({g, left: g.each, note: g.per === 'w' ? `${g.times || 1}x a week` : 'every day'});
+  }
+  [['am:exercise', 'Exercise'], ['am:shower', 'Shower']].forEach(([key, n]) => { if (later[key] && later[key].day === k) out.push({n, note: 'moved here'}); });
+  return out;
+}
+function xpPlannedHtml(k) {
+  const l = xpPlanned(k), evs = xpEventsOn(k);
+  return `<div class="xltodo"><div class="xltodoh"><h4 class="xlqh">PLANNED FOR ${esc(xpFmt(k, {weekday: 'long', month: 'short', day: 'numeric'}).toUpperCase())}</h4><button class="link" data-act="xlgoalnew">+ Goal</button></div>
+    ${l.map(i => { const e = i.g && evs.find(e => e.goal === i.g.id); return `<div class="xltd"${i.g && xpTagColor(i.g) ? ` style="border-left:4px solid ${xpTagColor(i.g)};padding-left:8px"` : ''}>
+      ${i.g ? `<span class="xlgrab" data-goal="${i.g.id}" title="Drag onto the calendar">::</span>` : '<span class="xlgrab off"></span>'}
+      <button class="xltdn" ${i.g ? `data-act="xlgoal" data-v="${i.g.id}"` : ''}><b>${esc(i.g ? i.g.title : i.n)}</b><small>${[i.left ? dur(i.left) : '', e ? 'planned ' + xpMinTxt(e.start) : '', i.note].filter(Boolean).join(', ')}</small></button></div>
+      ${i.g ? (i.g.pieces || []).filter(p => !p.done).map(p => `<div class="xltd xlsubpiece"><span class="xlgrab" data-goal="${i.g.id}" data-part="${esc(p.n)}" title="Drag onto the calendar">::</span><button class="xltdn" data-act="xlgoal" data-v="${i.g.id}"><b>${esc(p.n)}</b><small>piece</small></button></div>`).join('') : ''}`; }).join('')
+      || '<p class="mute xlnone">Nothing planned for this day yet.</p>'}</div>${xpHorizonHtml()}`;
 }

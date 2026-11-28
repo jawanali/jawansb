@@ -130,7 +130,7 @@ function renderExpro() {
       ${low.length ? `<div class="xlwarn"><b>Quality of life is under 2.5</b> ${low.map(x => `${x.n.toLowerCase()}: ${x.q.toFixed(2)}`).join(', ')}</div>` : ''}
       ${alerts.map(x => `<div class="xlwarn"><b>${esc(x)}</b></div>`).join('')}
       ${!rec && xpLive() ? `<button class="go xlmorning" data-act="xlwiz">GOOD MORNING: LOG YOUR WAKE-UP</button>` : ''}
-      ${xpView === t ? xpTodoHtml() : ''}
+      ${xpView === t ? xpTodoHtml() : xpView > t ? xpPlannedHtml(xpView) : ''}
       ${dayCard}
       ${overview}
     </div>
