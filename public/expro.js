@@ -285,7 +285,7 @@ function xpWizHtml() {
 function xpWizCalc() {   // the morning's times (time awake between falling back asleep doesn't count as sleep)
   const w = xpWiz, wake1 = xpAt(w.k, w.wake), wake = w.fell ? xpAt(w.k, w.wake2 || w.wake) : wake1, back = w.fell ? xpAt(w.k, w.back || w.wake) : wake1;
   const bedDay = w.bed >= '12:00' ? xpShift(w.k, -1) : w.k, bed = xpAt(bedDay, w.bed);
-  return {wake1, wake, back, bed, sleepMin: Math.round((new Date(wake1) - new Date(bed) + new Date(wake) - new Date(back)) / 6e4), wakeRating: w.fell ? w.wake2R : w.wakeR};
+  return {wake1, wake, back, bed, sleepMin: Math.round(((+new Date(wake1) - +new Date(bed)) + (+new Date(wake) - +new Date(back))) / 6e4), wakeRating: w.fell ? w.wake2R : w.wakeR};
 }
 function xpWizSummary() {
   const w = xpWiz, c = xpWizCalc(), l = [`Slept ${dur(Math.max(0, c.sleepMin))}, ${xpClock(c.bed)} to ${xpClock(c.wake)}${w.fell ? `, awake ${xpClock(c.wake1)} to ${xpClock(c.back)}` : ''}`, ...(w.fell ? [`Fell back asleep: ${w.fellR} stars`] : []), `Woke up ${xpClock(c.wake)}: ${c.wakeRating} stars`];
