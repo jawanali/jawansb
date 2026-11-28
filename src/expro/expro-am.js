@@ -3,12 +3,11 @@
      bathroom (pee / poop / both, how long), freshening up (teeth, shower, shave, trim, hair, minox), outfit (the pieces you
      wore; every piece is remembered), exercise (run / swim / bike: distance and time; lift: weight and reps per set),
      breakfast (what you ate; calories estimated from a built-in food list) and time with family.
-   Exercise counts 2x toward quality of life. Two days without it, or three without a shower, shave or doing your hair,
+   Exercise's minutes count double toward quality of life. Two days without it, or three without a shower, shave or doing your hair,
    and EXPRO says so at the top. Exercise and a shower not done yet today wait in TO DO (expro-goals.js).
    Activity details are kept in "x": bm {t}, fresh {did}, outfit {pieces}, exercise {kind, bike, dist, unit, sets: [{lift, w, reps}]},
    breakfast {text, kcal, items: [{n, q, kcal}]}. Moving exercise or a shower to later works like goals (expro-goals.js, LATER). */
 
-XP_W.exercise = 2;
 const XP_QUICK = [['bm', 'Bathroom'], ['fresh', 'Freshen up'], ['outfit', 'Outfit'], ['exercise', 'Exercise'], ['breakfast', 'Breakfast'], ['family', 'Family time']];
 const XP_FRESH = [['teeth', 'Brushed teeth'], ['shower', 'Showered'], ['shave', 'Shaved'], ['trim', 'Trimmed'], ['hair', 'Made hair'], ['minox', 'Minox']];
 const XP_EX = [['run', 'Run'], ['swim', 'Swim'], ['lift', 'Lift'], ['bike', 'Bike']];

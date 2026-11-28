@@ -4,7 +4,8 @@
      (and how you slept), whether you fell back asleep, and coffee maker / Adderall. Each answer becomes an activity.
    - ACTIVITIES are saved like EXP experiences (kind "act"), so each can be retitled, described, tagged and given photos
      in the normal EXP form. Tick EXP on one to share it there (it then shows on EXP like any experience).
-   - QUALITY OF LIFE: the weighted average of your activity stars. Waking up counts 3x, sleep 2x, everything else 1x.
+   - QUALITY OF LIFE: like EXP, the average of your stars weighted by minutes (a 3-hour thing counts 90 times a 2-minute one).
+     Waking up is short but matters most, so it counts as if it lasted 4 hours; exercise counts double its minutes.
      Under 2.5 for the week, month, year or all time, EXPRO says so at the top.
    - STREAKS: from your mornings: days on, days not, and how many in a row, for each habit.
    - MOOD: a day's mood is that day's quality of life; EXPRO compares days with and without each habit.
@@ -16,7 +17,8 @@
               desc, types, people, places, images, onExp (shared on EXP)}
      xpday   id "xd-YYYY-MM-DD": {day, bed, wake1, fell, wake, coffee, adderall, sleepMin, acts: {sleep, wake, coffee, adderall}, skipped} */
 
-const XP_W = {wake: 3, sleep: 2};   // how much each kind of activity counts toward quality of life (anything else: 1)
+const XP_W = {exercise: 2};   // minutes count this many times over toward quality of life (anything else: 1)
+const XP_WAKE_MIN = 240;   // waking up counts as if it lasted this many minutes
 const XP_OLD = ['task', 'tasktype', 'day', 'exprocfg'];   // the first EXPRO's kinds, removed once
 const p2 = n => String(n).padStart(2, '0');
 const xpKey = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
@@ -51,7 +53,7 @@ const exproExp = () => all.filter(a => a.kind === 'act' && !a.onExp).reduce((s, 
 let xpView = null, xpWiz = null, xpLog = null, xpCleaned = false, xpThemeT = 0;
 
 /* --- quality of life --- */
-const xpWeight = a => XP_W[a.what] || 1;
+const xpWeight = a => a.what === 'wake' ? XP_WAKE_MIN : Math.max(1, a.minutes || 0) * (XP_W[a.what] || 1);   // minutes, like EXP
 const xpQol = l => { l = l.filter(a => a.rating); const w = l.reduce((s, a) => s + xpWeight(a), 0); return w ? l.reduce((s, a) => s + a.rating * xpWeight(a), 0) / w : null; };
 const xpDayQol = k => xpQol(xpDayActs(k));
 function xpWindows() {
