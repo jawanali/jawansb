@@ -108,14 +108,14 @@ function xpFormHtml() {
       ${e.items.length ? `<ul class="xlfood">${e.items.map(i => `<li><span>${esc(i.part)}</span>${i.kcal != null && !i.manual ? `<b>${Math.round(i.kcal)}</b>` : `<input type="number" inputmode="numeric" data-xkcal="${esc(i.part)}" value="${i.manual ? i.kcal : ''}" placeholder="cal">`}</li>`).join('')}<li class="tot"><span>About</span><b>${Math.round(e.kcal)} cal</b></li></ul>` : ''}
       ${xpTimeFields(f)}<label>How was it?</label>`;
   }
-  return `<div class="xlform"><h4 class="xlqh">${name.toUpperCase()}</h4>${body}${xpStarPick('form', f.rating)}
+  return `<div class="xlform"><h4 class="xlqh">${name.toUpperCase()}</h4>${body}${xpStarPick('form', f.rating)}${xpExtrasHtml('xf', f)}
     <div class="xlbtns"><button class="go" data-act="xlformsave">SAVE</button><button class="link" data-act="xlformx">Cancel</button></div></div>`;
 }
-function xpFormSave() {
+function xpFormSave(more) {
   const f = xpForm, min = (+f.h || 0) * 60 + (+f.m || 0);
   const err = f.w === 'bm' && !f.t ? 'Pee, poop or both?' : f.w === 'fresh' && !f.did.length ? 'What did you do?' : f.w === 'outfit' && !f.pieces.length ? 'Add what you wore'
     : f.w === 'exercise' && f.kind === 'lift' && !f.sets.some(s => s.lift && +s.reps) ? 'Add a lift with its reps' : f.w === 'breakfast' && !f.text.trim() ? 'What did you eat?'
-    : f.w !== 'outfit' && !(min > 0) ? 'How long did it take?' : !f.rating ? 'Pick a star rating' : '';
+    : f.w !== 'outfit' && !(min > 0) ? 'How long did it take?' : !f.rating && !more ? 'Pick a star rating' : '';
   if (err) return flash(err);
   const mins = f.w === 'outfit' ? 1 : min;
   let end = new Date(`${xpView === xpToday() ? xpKey(new Date()) : xpView}T${f.at || '12:00'}`);
@@ -135,8 +135,11 @@ function xpFormSave() {
   if (f.w === 'breakfast') { const e = xpFood(f.text, f.manual); title = 'Breakfast'; x = {text: f.text.trim(), kcal: Math.round(e.kcal), items: e.items.map(i => ({n: i.part, kcal: i.kcal != null ? Math.round(i.kcal) : null}))}; types = ['Food']; desc = `${f.text.trim()}\nAbout ${Math.round(e.kcal)} calories`; }
   const a = {id: xpId('a'), kind: 'act', is_public: false, what: f.w, x, title, desc, day: xpView, start: start.toISOString(), end: end.toISOString(), minutes: mins, rating: f.rating,
     types, people: [], places: [], created: new Date().toISOString()};
+  const ex = xpExtras(f); if (ex.desc) ex.desc = [a.desc, ex.desc].filter(Boolean).join('\n'); else delete ex.desc;   // your words go under EXPRO's summary
+  Object.assign(a, ex);
   xpForm = null;
-  xpSave([a], `Logged "${title}"`);
+  if (more) return xpToExp(a);
+  xpSave([a], `Logged "${title}"${a.onExp ? ' and shared on EXP' : ''}`);
 }
 
 /* --- clothes: every piece you've worn, and the outfits you liked most --- */

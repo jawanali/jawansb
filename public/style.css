@@ -1144,3 +1144,28 @@ textarea{
 .xlqfoot{display:flex;justify-content:flex-end;gap:14px;margin:-4px 0 10px;font-size:12px}
 .xlqadd{border-style:dashed}
 .xltagst p{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.xltagst em{font-style:normal}.xltagst .good{color:#2a9d5c}.xltagst .bad{color:#d92d20}
+/* EXPRO layout: coming up | to do, today, calendar | quality of life, streaks, numbers. Phones: the middle first, then the sides */
+.xl.xl3{max-width:1500px;display:grid;grid-template-columns:240px minmax(0,1fr) 300px;gap:20px;align-items:start}
+.xlleft,.xlmid,.xlright{display:grid;gap:16px;min-width:0;align-content:start}
+.xlleft{position:sticky;top:12px}
+.xlright .xlqol{display:grid;grid-template-columns:1fr;gap:0;background:var(--card);border:1px solid var(--line);padding:10px 14px}
+.xlright .xlqol .xlqh{margin:0 0 4px}
+.xlright .xlqol div{display:flex;justify-content:space-between;align-items:baseline;padding:5px 0;background:none;border-top:1px solid var(--line);text-align:left}
+.xlright .xlqol div:first-of-type{border-top:0}
+.xlright .xlqol small{font-size:11px}.xlright .xlqol b{font-size:18px}
+.xlright .xlstreaks{grid-template-columns:1fr}
+.xlright .xlstats{grid-template-columns:1fr}
+.xlright .xlh{margin:0}
+.xlover{background:var(--card);border:1px solid var(--line);padding:12px 14px;display:grid;gap:10px}
+.xlover>.xlday{border:0;padding:0;background:none}
+.xltabs{display:flex;gap:0;border:1px solid var(--line);align-self:start;justify-self:start}
+.xltabs .tag{margin:0;border:0;border-right:1px solid var(--line);padding:9px 18px;font-size:14px;font-weight:600;letter-spacing:.5px;background:none}
+.xltabs .tag:last-child{border-right:0}.xltabs .tag.on{background:var(--ink);color:var(--bg)}
+.xlinfo{display:block;font-size:10px;opacity:.75;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xlst .xlinfo{font-size:11px;margin-top:2px;color:var(--mute);opacity:1}
+.xldesc{width:100%;font:inherit;font-size:14px;padding:9px 10px;background:var(--bg);color:var(--ink);border:1px solid var(--line);resize:vertical}
+.xlexrow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}.xlexrow .chk{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--ink)}
+.xlev[data-act="xlev"]{cursor:grab}
+.xl.xl3{grid-template-areas:"left mid right"}.xlleft{grid-area:left}.xlmid{grid-area:mid}.xlright{grid-area:right}
+@media (max-width:1100px){.xl.xl3{grid-template-columns:minmax(0,1fr) 280px;grid-template-areas:"mid right" "left right"}.xlleft{position:static}}
+@media (max-width:760px){.xl.xl3{grid-template-columns:minmax(0,1fr);grid-template-areas:"mid" "left" "right"}}

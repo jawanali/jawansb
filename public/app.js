@@ -859,7 +859,7 @@ async function save(asDraft) {
       pvShow: draft.pv.show, pvOrder: draft.pv.order || undefined, pvC: draft.pv.c, pvR: draft.pv.r, pvImg: draft.pv.img, pvImgH: draft.pv.imgH}
     : {id, ...extra, title: t, desc: d, html, start: iso(s), end: iso(e), minutes: m || 0, rating: draft.rating, types: draft.types, people: draft.people, places: draft.places, images, imgH, order, movie: metaOf('movie'), music: metaOf('music'),
       pvShow: draft.pv.show, pvOrder: draft.pv.order || undefined, pvC: draft.pv.c, pvR: draft.pv.r, pvImg: draft.pv.img, pvImgH: draft.pv.imgH,   // the preview card's settings
-      ...(draft.old && draft.old.kind === 'act' ? {kind: 'act', what: draft.old.what, day: draft.old.day, onExp: pub, num: pub ? (draft.old.num || nextNum(ents())) : draft.old.num} : {})};   // an EXPRO activity stays one (Public = shared on EXP)
+      ...(draft.old && draft.old.kind === 'act' ? {kind: 'act', what: draft.old.what, day: draft.old.day, goal: draft.old.goal, x: draft.old.x, onExp: pub, num: pub ? (draft.old.num || nextNum(ents())) : draft.old.num} : {})};   // an EXPRO activity stays one (Public = shared on EXP)
   const ok = await put(o);
   if (!ok) return fail('Could not save. Are you still logged in?');
   const artOf = x => Object.keys(META).flatMap(g => (x && x[g] && x[g][META[g].art[0]]) || []), kept = [...images, ...artOf(o)];

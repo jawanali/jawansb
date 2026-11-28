@@ -45,7 +45,7 @@ function xpGridHtml(days, px) {
     const placed = l.map(e => { let i = lanes.findIndex(end => end <= e.start); if (i < 0) { i = lanes.length; lanes.push(0); } lanes[i] = e.start + e.len; return {e, i}; });
     const n = Math.max(1, lanes.length);
     return `<div class="xlcol" data-day="${k}" style="height:${H}px">${k === t && nowM >= lo && nowM <= hi ? `<div class="xlnow" style="top:${y(nowM)}px"></div>` : ''}
-      ${placed.map(({e, i}) => `<button class="xlev${e.ghost ? ' ghost' : e.goal ? ' goal' : ''}" data-act="${e.ghost ? 'xlsug' : 'xlev'}" data-v="${e.ghost ? esc(e.p.key) : e.id}" data-day="${k}" style="${!e.ghost && xpTagColor(e) ? `background:${xpTagColor(e)};color:${ink(xpTagColor(e))};` : ''}${!e.ghost && e.gid && xpGColor(xpGCal(e)) ? `border-left:4px solid ${esc(xpGColor(xpGCal(e)))};` : ''}top:${y(e.start)}px;height:${Math.max(16, e.len / 60 * px - 2)}px;left:${i / n * 100}%;width:${100 / n}%"><b>${esc(e.title)}</b><small>${xpMinTxt(e.start)}${e.len >= 45 ? ' - ' + xpMinTxt(e.start + e.len) : ''}</small></button>`).join('')}</div>`;
+      ${placed.map(({e, i}) => `<button class="xlev${e.ghost ? ' ghost' : e.goal ? ' goal' : ''}" data-act="${e.ghost ? 'xlsug' : 'xlev'}" data-v="${e.ghost ? esc(e.p.key) : e.id}" data-day="${k}" style="${!e.ghost && xpTagColor(e) ? `background:${xpTagColor(e)};color:${ink(xpTagColor(e))};` : ''}${!e.ghost && e.gid && xpGColor(xpGCal(e)) ? `border-left:4px solid ${esc(xpGColor(xpGCal(e)))};` : ''}top:${y(e.start)}px;height:${Math.max(16, e.len / 60 * px - 2)}px;left:${i / n * 100}%;width:${100 / n}%"><b>${esc(e.title)}</b><small>${xpMinTxt(e.start)}${e.len >= 45 ? ' - ' + xpMinTxt(e.start + e.len) : ''}</small>${(i => i && e.len * px / 60 >= 40 ? `<small class="xlinfo">${i}</small>` : '')(xpInfoTxt(e.goal ? (all.find(g => g.id === e.goal) || {}).title || e.title : e.title))}</button>`).join('')}</div>`;
   }).join('');
   return `<div class="xlgrid" style="--n:${days.length};--px:${px}" data-lo="${lo}" data-px="${px}"><div class="xlghead"><span></span>${head}</div>
     <div class="xlgbody"><div class="xlhours" style="height:${H}px">${hours.join('')}</div>${cols}</div></div>`;
@@ -148,7 +148,7 @@ document.addEventListener('click', ev => {
   }
   const b = ev.target.closest('[data-act^="xl"]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v;
-  if (a === 'xllevel') { xpDir = v === 'year' ? -1 : v === 'day' ? 1 : xpDir; xpLevel = v; xpLog = xpForm = null; renderExpro(); }
+  if (a === 'xllevel') { xpLevel = v; renderExpro(); }
   else if (a === 'xlgoday') { xpView = v; xpLevel = 'day'; xpDir = 1; renderExpro(); scrollTo(0, 0); }
   else if (a === 'xlstep') {
     if (v === '0') xpView = xpToday();

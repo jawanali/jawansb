@@ -178,3 +178,68 @@ document.addEventListener('keydown', ev => {
   if (ev.target.id === 'xlFind' && ev.key === 'Enter') { const f = document.querySelector('.xlfindl button'); if (f) f.click(); }
 }, true);
 document.addEventListener('change', ev => { if (page === 'expro' && ev.target.dataset && ev.target.dataset.xtagin && ev.target.value.trim()) xpTagAdd(ev.target.dataset.xtagin, ev.target.value); });
+
+/* --- logging like on EXP: a description, Share on EXP, and the full EXP form (photos, people, places) when you want it --- */
+const xpExtrasHtml = (p, f) => `<textarea id="${p}D" class="xldesc" rows="2" placeholder="Description (optional)">${esc(f.desc || '')}</textarea>
+  <div class="xlexrow"><label class="chk"><input type="checkbox" id="${p}X"${f.exp ? ' checked' : ''}> Share on EXP</label><button class="link" data-act="xlmore" data-v="${p}">Photos, people, places...</button></div>`;
+const xpExtras = f => ({desc: (f.desc || '').trim() || undefined, onExp: f.exp ? true : undefined, is_public: !!f.exp, num: f.exp ? nextNum(ents()) : undefined});
+function xpToExp(a) {   // the same activity, opened in EXP's own form; saving there saves it as an EXPRO activity
+  renderExpro();
+  openModal('e', {...a, id: undefined});
+  $('mh').textContent = 'Log to EXPRO';
+}
+document.addEventListener('click', ev => {
+  if (page !== 'expro') return;
+  const b = ev.target.closest('[data-act="xlmore"]'); if (!b) return;
+  if (b.dataset.v === 'xl' && xpLog) xpLogSave(true); else if (b.dataset.v === 'xf' && xpForm) xpFormSave(true);
+});
+document.addEventListener('input', ev => {
+  if (page !== 'expro') return;
+  const id = ev.target.id, f = id && id.startsWith('xl') ? xpLog : id && id.startsWith('xf') ? xpForm : null;
+  if (f && (id === 'xlD' || id === 'xfD')) f.desc = ev.target.value;
+  if (f && (id === 'xlX' || id === 'xfX')) f.exp = ev.target.checked;
+});
+
+/* --- how a thing usually goes, shown where it sits (calendar blocks, your log): average stars and its current streak --- */
+function xpInfo(title) {
+  const o = title && xpTitles().find(x => x.k === key(title.trim())); if (!o) return null;
+  const h = xpFound().find(f => f.id === 't:' + o.k), s = h && xpStreaks(h), [one, many] = s ? XP_PER[s.per] : [];
+  return {avg: o.r.length ? xpAvg(o.r) : null, n: o.n, run: s && s.runOn ? `${s.runOn} ${s.runOn > 1 ? many : one} in a row` : s && s.runNot > 1 ? `${s.runNot} ${many} without` : ''};
+}
+const xpInfoTxt = title => { const i = xpInfo(title); return i ? [i.avg != null ? `avg ${i.avg.toFixed(1)}` : '', i.run].filter(Boolean).join(', ') : ''; };
+
+/* --- moving events: drag one (with a mouse) to another time or day --- */
+let xpEvDrag = null, xpEvDragged = false;
+document.addEventListener('pointerdown', ev => {
+  if (page !== 'expro' || ev.pointerType === 'touch' || ev.button) return;
+  const b = ev.target.closest('.xlev[data-act="xlev"]'); if (!b) return;
+  const e = all.find(x => x.id === b.dataset.v); if (!e || e.allDay) return;
+  const col = b.closest('.xlcol'), g = col.closest('.xlgrid');
+  xpEvDrag = {e, b, from: b.dataset.day, x: ev.clientX, y: ev.clientY, off: ev.clientY - b.getBoundingClientRect().top, lo: +g.dataset.lo, px: +g.dataset.px, moved: false};
+});
+document.addEventListener('pointermove', ev => {
+  const d = xpEvDrag; if (!d) return;
+  if (!d.moved && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 6) return;
+  d.moved = true; ev.preventDefault();
+  d.b.style.opacity = '.35';
+  let gh = $('xlGhost'); if (!gh) { gh = document.createElement('div'); gh.id = 'xlGhost'; gh.className = 'xlghost'; document.body.appendChild(gh); }
+  const under = document.elementFromPoint(ev.clientX, ev.clientY), col = under && under.closest('.xlcol');
+  document.querySelectorAll('.xlcol.drop').forEach(c => c.classList.remove('drop'));
+  if (col) {
+    col.classList.add('drop');
+    const m = Math.max(0, Math.min(1440 - 15, Math.round((d.lo + (ev.clientY - d.off - col.getBoundingClientRect().top) / d.px * 60) / 15) * 15));
+    d.to = {day: col.dataset.day, m}; gh.textContent = `${d.e.title}: ${xpFmt(col.dataset.day, {weekday: 'short'})} ${xpMinTxt(m)}`;
+  } else { d.to = null; gh.textContent = d.e.title; }
+  gh.style.left = ev.clientX + 12 + 'px'; gh.style.top = ev.clientY + 12 + 'px';
+});
+document.addEventListener('pointerup', () => {
+  const d = xpEvDrag; if (!d) return; xpEvDrag = null;
+  const gh = $('xlGhost'); if (gh) gh.remove();
+  document.querySelectorAll('.xlcol.drop').forEach(c => c.classList.remove('drop'));
+  if (!d.moved) return;
+  xpEvDragged = true; setTimeout(() => { xpEvDragged = false; });
+  if (!d.to) return renderExpro();
+  const shift = xpGap(d.from, d.to.day);   // a weekly one moves as a whole: same shift for every week
+  xpSave([{...d.e, day: xpShift(d.e.day, shift), start: d.to.m}], `"${d.e.title}" moved to ${xpFmt(d.to.day, {weekday: 'short'})} ${xpMinTxt(d.to.m)}`);
+});
+document.addEventListener('click', ev => { if (xpEvDragged) { ev.stopPropagation(); ev.preventDefault(); } }, true);   // a drag isn't a click

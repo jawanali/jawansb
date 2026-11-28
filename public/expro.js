@@ -112,27 +112,29 @@ function renderExpro() {
   const w = xpWindows(), low = w.filter(x => x.q != null && x.q < 2.5 && x.n !== 'Today'), alerts = xpAlerts();
   const acts = xpActs().filter(a => a.day === xpView).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
   const dq = xpDayQol(xpView), vr = xpMorning(xpView);
-  el.innerHTML = `<div class="xl">
-    ${xpFindHtml()}
-    ${low.length ? `<div class="xlwarn"><b>Quality of life is under 2.5</b> ${low.map(x => `${x.n.toLowerCase()}: ${x.q.toFixed(2)}`).join(', ')}</div>` : ''}
-    ${alerts.map(x => `<div class="xlwarn"><b>${esc(x)}</b></div>`).join('')}
-    <div class="xlqol">${w.map(x => `<div class="${x.q != null && x.q < 2.5 ? 'bad' : ''}"><small>${x.n.toUpperCase()}</small><b>${x.q != null ? x.q.toFixed(2) : '-'}</b></div>`).join('')}</div>
-    ${!rec && xpLive() ? `<button class="go xlmorning" data-act="xlwiz">GOOD MORNING: LOG YOUR WAKE-UP</button>` : ''}
-    ${xpLevel === 'day' && xpView === t ? xpTodoHtml() : ''}
-    ${xpStripHtml()}
-    ${xpLevel !== 'day' ? (xpLevel === 'week' ? xpPlotHtml() + xpWeekHtml() : xpLevel === 'month' ? xpMonthHtml() : xpYearHtml()) : `
-    ${xpView === t ? xpComingHtml() : ''}
-    <div class="xlday">
-      <div class="xlnav"><button class="ib" data-act="xlday" data-v="-1" aria-label="Day before">&larr;</button><b>${esc(xpDayName(xpView))}</b><button class="ib" data-act="xlday" data-v="1" aria-label="Day after">&rarr;</button>${xpView !== t ? '<button class="link" data-act="xlday" data-v="0">Today</button>' : ''}<span class="xldq">${dq != null ? dq.toFixed(2) : ''}</span></div>
-      ${vr && !vr.skipped ? `<p class="mute xlmeta">${[vr.sleepMin != null ? 'Slept ' + dur(vr.sleepMin) : '', vr.wake ? 'up ' + xpClock(vr.wake) : '', vr.fell ? 'fell back asleep' : ''].filter(Boolean).join(', ')} <button class="link" data-act="xlwiz" data-v="${xpView}">Redo morning</button></p>` : xpView !== t ? `<p class="mute xlmeta">No morning logged. <button class="link" data-act="xlwiz" data-v="${xpView}">Log it</button></p>` : ''}
-      ${xpView > t ? '' : `<ul class="xllist">${acts.map(xpRow).join('') || '<li class="mute xlnone">Nothing logged yet.</li>'}</ul>
-      ${xpLog ? xpLogForm() : `${xpQuickHtml()}${xpForm ? '' : `<div class="xlbtns"><button class="go" data-act="xllog">+ LOG SOMETHING ELSE</button>`}${xpView === t && (new Date().getHours() >= 17 || new Date().getHours() < 4) ? '<button class="go2" data-act="xlbed">GOING TO BED</button>' : ''}${xpForm ? '' : '</div>'}`}`}
+  const qolHtml = `<div class="xlqol"><h4 class="xlqh">QUALITY OF LIFE</h4>${w.map(x => `<div class="${x.q != null && x.q < 2.5 ? 'bad' : ''}"><small>${x.n.toUpperCase()}</small><b>${x.q != null ? x.q.toFixed(2) : '-'}</b></div>`).join('')}</div>`;
+  const dayCard = `<div class="xlday">
+      <div class="xlnav"><button class="ib" data-act="xlday" data-v="-1" aria-label="Day before">&larr;</button><b>${esc(xpDayName(xpView))}</b><button class="ib" data-act="xlday" data-v="1" aria-label="Day after">&rarr;</button>${xpView !== t ? '<button class="link" data-act="xlday" data-v="0">Today</button>' : ''}<span class="xldq" title="This day's quality of life">${dq != null ? dq.toFixed(2) : ''}</span></div>
+      ${vr && !vr.skipped ? `<p class="mute xlmeta">${[vr.sleepMin != null ? 'Slept ' + dur(vr.sleepMin) : '', vr.wake ? 'up ' + xpClock(vr.wake) : '', vr.fell ? 'fell back asleep' : ''].filter(Boolean).join(', ')} <button class="link" data-act="xlwiz" data-v="${xpView}">Redo morning</button></p>` : xpView !== t && xpView < t ? `<p class="mute xlmeta">No morning logged. <button class="link" data-act="xlwiz" data-v="${xpView}">Log it</button></p>` : ''}
+      ${xpView > t ? '<p class="mute">Nothing to log yet: this day hasn\'t happened.</p>' : `<ul class="xllist">${acts.map(xpRow).join('') || '<li class="mute xlnone">Nothing logged yet.</li>'}</ul>
+      ${xpLog ? xpLogForm() : `${xpQuickHtml()}${xpForm ? '' : `<div class="xlbtns"><button class="go" data-act="xllog">+ LOG SOMETHING ELSE</button>${xpView === t && (new Date().getHours() >= 17 || new Date().getHours() < 4) ? '<button class="go2" data-act="xlbed">GOING TO BED</button>' : ''}</div>`}`}`}
+    </div>`;
+  const overview = `<div class="xlover"><div class="xltabs">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']].map(([l, n]) => `<button class="tag${xpLevel === l ? ' on' : ''}" data-act="xllevel" data-v="${l}">${n}</button>`).join('')}</div>
+    ${xpLevel === 'day' ? xpSchedHtml(xpView) : xpLevel === 'week' ? xpPlotHtml() + xpWeekHtml() : xpLevel === 'month' ? xpMonthHtml() : xpYearHtml()}</div>`;
+  // three columns on a wide screen: coming up | to do, today, the calendar | quality of life, streaks, numbers.
+  // On a phone they stack: the middle first, then coming up, then the right side
+  el.innerHTML = `<div class="xl xl3">
+    <aside class="xlleft">${xpComingHtml() || '<div class="xlcoming"><h4 class="xlqh">COMING UP</h4><p class="mute">Nothing in the next week.</p></div>'}</aside>
+    <div class="xlmid">
+      ${xpFindHtml()}
+      ${low.length ? `<div class="xlwarn"><b>Quality of life is under 2.5</b> ${low.map(x => `${x.n.toLowerCase()}: ${x.q.toFixed(2)}`).join(', ')}</div>` : ''}
+      ${alerts.map(x => `<div class="xlwarn"><b>${esc(x)}</b></div>`).join('')}
+      ${!rec && xpLive() ? `<button class="go xlmorning" data-act="xlwiz">GOOD MORNING: LOG YOUR WAKE-UP</button>` : ''}
+      ${xpView === t ? xpTodoHtml() : ''}
+      ${dayCard}
+      ${overview}
     </div>
-    ${xpSchedHtml(xpView)}
-    ${xpStreaksHtml()}
-    ${xpAmStats()}
-    ${xpTagStats()}
-    ${xpProcStats()}`}
+    <aside class="xlright">${qolHtml}${xpStreaksHtml()}${xpAmStats()}${xpTagStats()}${xpProcStats()}</aside>
   </div>
   ${xpEv ? xpEvHtml() : ''}
   ${xpGoal ? xpGoalHtml() : ''}
@@ -150,7 +152,7 @@ function xpRow(a) {
   return `<li class="xlrow" data-act="xledit" data-v="${a.id}">
     <span class="xltm">${tm}</span>
     <span class="xlti"><b>${esc(a.title)}</b>${a.minutes > 1 ? `<small>${dur(a.minutes)}</small>` : ''}${xpChips(tagsOf(a, 'types').filter(t => !XP_AUTO_TAGS.includes(key(t))))}</span>
-    <span class="rt xlst">${stars(a.rating || 0)}</span>
+    <span class="rt xlst">${stars(a.rating || 0)}${(i => i ? `<small class="xlinfo">${i}</small>` : '')(xpInfoTxt(a.title))}</span>
     <label class="xlexp" data-act="xlnop"><input type="checkbox" data-xexp="${a.id}"${a.onExp ? ' checked' : ''}>EXP</label></li>`;
 }
 function xpHabit(h) {
@@ -209,13 +211,14 @@ function xpLogForm() {
     <div class="xlrow2"><label>Ended<input id="xlE" type="time" value="${f.end}"></label>
       <label>Took<span class="xlhm"><input id="xlH" type="number" min="0" max="23" inputmode="numeric" value="${f.h}"><small>hours</small><input id="xlM" type="number" min="0" max="59" inputmode="numeric" value="${f.m}"><small>minutes</small></span></label></div>
     <label>How was it?</label>${xpStarPick('log', f.rating)}
+    ${xpExtrasHtml('xl', f)}
     <div class="xlbtns"><button class="go" data-act="xllogsave">SAVE</button><button class="link" data-act="xllogx">Cancel</button></div></div>`;
 }
 const xpStarPick = (k, r) => `<div class="pk xlpk" data-xstar="${k}">${stars(r || 0)}<b>${r ? r + ' / 5' : ''}</b></div>`;
-function xpLogSave() {
+function xpLogSave(more) {
   const title = $('xlT').value.trim(); if (!title) { $('xlT').focus(); return; }
   const m = (+$('xlH').value || 0) * 60 + (+$('xlM').value || 0); if (!(m > 0)) { flash('How long did it take?'); $('xlM').focus(); return; }
-  if (!xpLog.rating) { flash('Pick a star rating'); return; }
+  if (!xpLog.rating && !more) { flash('Pick a star rating'); return; }
   let end = new Date(`${xpView === xpToday() ? xpKey(new Date()) : xpView}T${$('xlE').value || '12:00'}`);
   if (end - Date.now() > 3 * 36e5) end = new Date(+end - 864e5);   // after midnight, "11:30pm" means last night
   const start = new Date(end - m * 6e4);
@@ -223,9 +226,10 @@ function xpLogSave() {
   const part = xpLog.goal && $('xlP') ? $('xlP').value.trim() : '';   // a part of a goal: "Clean my room: rearranging the desk"
   const prev = [...xpActs()].reverse().find(a => key(a.title) === key(title));   // the same thing again: same tags
   const a = {id: xpId('a'), kind: 'act', is_public: false, title: part ? `${title}: ${part}` : title, x: part ? {part} : undefined, day: xpView, start: start.toISOString(), end: end.toISOString(), minutes: m, rating: xpLog.rating,
-    types: xpLog.types || (prev ? prev.types : []), people: prev ? prev.people : [], places: prev ? prev.places : [], goal: xpLog.goal, created: new Date().toISOString()};
+    types: xpLog.types || (prev ? prev.types : []), people: prev ? prev.people : [], places: prev ? prev.places : [], goal: xpLog.goal, created: new Date().toISOString(), ...xpExtras(xpLog)};
   xpLog = null;
-  xpSave([a], `Logged "${title}"`);
+  if (more) return xpToExp(a);
+  xpSave([a], `Logged "${title}"${a.onExp ? ' and shared on EXP' : ''}`);
 }
 
 /* --- the morning check-in --- */
