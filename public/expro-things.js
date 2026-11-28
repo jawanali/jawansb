@@ -188,9 +188,10 @@ document.addEventListener('keydown', ev => {
 document.addEventListener('change', ev => { if (page === 'expro' && ev.target.dataset && ev.target.dataset.xtagin && ev.target.value.trim()) xpTagAdd(ev.target.dataset.xtagin, ev.target.value); });
 
 /* --- logging like on EXP: a description, Share on EXP, and the full EXP form (photos, people, places) when you want it --- */
-const xpExtrasHtml = (p, f) => `<textarea id="${p}D" class="xldesc" rows="2" placeholder="Description (optional)">${esc(f.desc || '')}</textarea>
+const xpExtrasHtml = (p, f) => `<textarea id="${p}D" class="xldesc" rows="2" placeholder="Description (optional, private)">${esc(f.desc || '')}</textarea>
+  ${xpGOn() ? `<details class="xlgdesc"${f.gdesc ? ' open' : ''}><summary>Description for Google Calendar</summary><textarea id="${p}G" class="xldesc" rows="2" placeholder="Shows in Google Calendar (and to anyone who can see it)">${esc(f.gdesc || '')}</textarea></details>` : ''}
   <div class="xlexrow"><label class="chk"><input type="checkbox" id="${p}X"${f.exp ? ' checked' : ''}> Share on EXP</label><button class="link" data-act="xlmore" data-v="${p}">Photos, people, places...</button></div>`;
-const xpExtras = f => ({desc: (f.desc || '').trim() || undefined, onExp: f.exp ? true : undefined, is_public: !!f.exp, num: f.exp ? nextNum(ents()) : undefined});
+const xpExtras = f => ({desc: (f.desc || '').trim() || undefined, gdesc: (f.gdesc || '').trim() || undefined, onExp: f.exp ? true : undefined, is_public: !!f.exp, num: f.exp ? nextNum(ents()) : undefined});
 function xpToExp(a) {   // the same activity, opened in EXP's own form; saving there saves it as an EXPRO activity
   renderExpro();
   openModal('e', {...a, id: undefined});
@@ -205,6 +206,7 @@ document.addEventListener('input', ev => {
   if (page !== 'expro') return;
   const id = ev.target.id, f = id && id.startsWith('xl') ? xpLog : id && id.startsWith('xf') ? xpForm : null;
   if (f && (id === 'xlD' || id === 'xfD')) f.desc = ev.target.value;
+  if (f && (id === 'xlG' || id === 'xfG')) f.gdesc = ev.target.value;
   if (f && (id === 'xlX' || id === 'xfX')) f.exp = ev.target.checked;
 });
 
