@@ -1145,7 +1145,7 @@ textarea{
 .xlqadd{border-style:dashed}
 .xltagst p{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.xltagst em{font-style:normal}.xltagst .good{color:#2a9d5c}.xltagst .bad{color:#d92d20}
 /* EXPRO layout: coming up | to do, today, calendar | quality of life, streaks, numbers. Phones: the middle first, then the sides */
-.xl.xl3{max-width:1500px;display:grid;grid-template-columns:240px minmax(0,1fr) 300px;gap:20px;align-items:start}
+.xl.xl3{max-width:1760px;display:grid;grid-template-columns:330px minmax(0,1fr) 370px;gap:24px;align-items:start}
 .xlleft,.xlmid,.xlright{display:grid;gap:16px;min-width:0;align-content:start}
 .xlleft{position:sticky;top:12px}
 .xlright .xlqol{display:grid;grid-template-columns:1fr;gap:0;background:var(--card);border:1px solid var(--line);padding:10px 14px}
@@ -1167,7 +1167,7 @@ textarea{
 .xlexrow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}.xlexrow .chk{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--ink)}
 .xlev[data-act="xlev"]{cursor:grab}
 .xl.xl3{grid-template-areas:"left mid right"}.xlleft{grid-area:left}.xlmid{grid-area:mid}.xlright{grid-area:right}
-@media (max-width:1100px){.xl.xl3{grid-template-columns:minmax(0,1fr) 280px;grid-template-areas:"mid right" "left right"}.xlleft{position:static}}
+@media (max-width:1100px){.xl.xl3{grid-template-columns:minmax(0,1fr) 320px;grid-template-areas:"mid right" "left right"}.xlleft{position:static}}
 @media (max-width:760px){.xl.xl3{grid-template-columns:minmax(0,1fr);grid-template-areas:"mid" "left" "right"}}
 /* EXPRO: your tags to tap, in their colors */
 .xltagpick{display:flex;flex-wrap:wrap;gap:6px;max-height:120px;overflow-y:auto}
@@ -1193,3 +1193,8 @@ textarea{
 .xlti small{margin-right:8px}
 .xltagrow{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.xltagrow .xlchip{margin:0}
 .xlgdesc summary{cursor:pointer;font-size:13px;color:var(--mute)}.xlgdesc textarea{margin-top:6px}
+/* EXPRO: the side columns breathe; the STREAKS heading carries its Show/Hide */
+.xlhrow{display:flex;justify-content:space-between;align-items:baseline}.xlhrow .link{font-size:12px}
+.xlcome{padding:10px 12px}.xlcome span{flex:0 0 100px}
+.xlright .xlhab{padding:12px 14px}
+@media (max-width:1300px) and (min-width:1101px){.xl.xl3{grid-template-columns:280px minmax(0,1fr) 330px}}

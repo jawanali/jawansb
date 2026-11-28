@@ -47,7 +47,7 @@ function xpGridHtml(days, px) {
   const H = (hi - lo) / 60 * px, y = m => (m - lo) / 60 * px, t = xpToday(), now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
   const habits = xpAllHabits().filter(h => xpImp(h) && (h.per || 'd') === 'd'), recs = new Map(xpDays().map(r => [r.day, r]));
   const head = days.map(k => {
-    const sq = k <= t ? habits.map(h => { const v = h.f(recs.get(k) || {}, k), tn = xpTone(h).tone; const c = v == null ? '' : tn > 0 ? (v ? 'good' : 'bad') : tn < 0 ? (v ? 'bad' : 'good') : v ? 'on' : 'off';
+    const sq = k <= t && k >= xpStart() ? habits.map(h => { const v = h.f(recs.get(k) || {}, k), tn = xpTone(h).tone; const c = v == null ? '' : tn > 0 ? (v ? 'good' : 'bad') : tn < 0 ? (v ? 'bad' : 'good') : v ? 'on' : 'off';
       return `<i class="${c}" title="${esc(h.n)}: ${v == null ? 'no answer' : v ? 'yes' : 'no'}"></i>`; }).join('') : '';
     return `<button class="xlgh${k === t ? ' now' : ''}" data-act="xlgoday" data-v="${k}"><small>${xpFmt(k, {weekday: 'short'}).toUpperCase()}</small><b>${+k.slice(8)}</b>${sq ? `<span class="xlsq">${sq}</span>` : ''}${xpEventsOn(k).filter(e => e.allDay).map(e => `<em class="xlallday"${e.gid && xpGColor(xpGCal(e)) ? ` style="background:${esc(xpGColor(xpGCal(e)))};color:${ink(xpGColor(xpGCal(e)))}"` : ''}>${esc(e.title)}</em>`).join('')}</button>`;
   }).join('');

@@ -170,8 +170,10 @@ function xpHabit(h) {
     <button class="link xlpin" data-act="xlimp" data-v="${esc(h.id)}" data-on="0">Move to background</button></div>`;
 }
 function xpStreaksHtml() {
-  const hs = xpAllHabits(), imp = hs.filter(xpImp), bg = hs.filter(h => !xpImp(h)), ask = xpAsk(hs);
-  return `<h3 class="xlh">STREAKS</h3>
+  const hs = xpAllHabits(), imp = hs.filter(xpImp), bg = hs.filter(h => !xpImp(h)), ask = xpAsk(hs), hid = xpCfg().hideStreaks;
+  const head = `<div class="xlhrow"><h3 class="xlh">STREAKS</h3><button class="link" data-act="xlstreaktog">${hid ? 'Show' : 'Hide'}</button></div>`;
+  if (hid) return head;   // folded away (remembered on every device)
+  return `${head}
     ${ask ? `<div class="xlask"><p>You've done <b>${esc(ask.h.n)}</b> on ${ask.n} of the last 14 days. Keep it as an important streak?</p>
       <div class="xlbtns"><button class="go" data-act="xlimp" data-v="${esc(ask.h.id)}" data-on="1">YES</button><button class="go2" data-act="xlimp" data-v="${esc(ask.h.id)}" data-on="0">NO, TRACK IT QUIETLY</button></div></div>` : ''}
     <div class="xlstreaks">${imp.map(xpHabit).join('') || '<p class="mute">None picked.</p>'}</div>
@@ -380,6 +382,7 @@ document.addEventListener('click', ev => {
     xpSave([{...(r || {id: 'xd-' + k, kind: 'xpday', is_public: false, day: k}), bed: new Date().toISOString(), skipped: undefined}], `Bedtime ${xpClock(new Date().toISOString())} logged. Good night`);
   }
   else if (a === 'xlimp') { const c = xpCfg(); xpSave([{...c, imp: {...c.imp, [v]: b.dataset.on === '1'}}]); }
+  else if (a === 'xlstreaktog') { const c = xpCfg(); xpSave([{...c, hideStreaks: c.hideStreaks ? undefined : true}]); }
   else if (a === 'xlbg') { xpShowBg = !xpShowBg; renderExpro(); }
   else if (a === 'xlwiz') { xpWizOpen(v || xpToday()); renderExpro(); }
   else if (a === 'xlyn') { xpWizKeep(); xpWiz[b.dataset.k] = v === '1'; renderExpro(); }
