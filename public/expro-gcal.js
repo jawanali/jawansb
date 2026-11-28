@@ -46,6 +46,7 @@ async function xpGSync(quiet = true) {
   xpGBusy = true; xpGErr = '';
   const t = xpToday(), from = xpShift(t, -30), to = xpShift(t, 120), c0 = xpCfg();
   try {
+    if (c0.gcal.cals && (!c0.gcal.calsAt || Date.now() - new Date(c0.gcal.calsAt) > 6 * 36e5)) await xpGLoadCals(false).catch(() => {});   // calendars you've made since show up
     if (!c0.gcal.cals) await xpGLoadCals(true).then(() => { xpGNeedCals = false; }, () => { xpGNeedCals = true; });   // first time: learn which calendars you have (a connection made before this needs connecting again)
     const cals = xpGCals(), target = xpGTarget();
     // 0. once: events whose private notes went to Google before this was fixed get sent again, without them
@@ -54,14 +55,18 @@ async function xpGSync(quiet = true) {
     const ops = [], dels = (c0.gcalDel || []).map(d => typeof d === 'string' ? {gid: d, cal: 'primary'} : d);
     dels.forEach(d => ops.push({op: 'delete', gid: d.gid, cal: d.cal, ref: 'del:' + xpGKey(d.cal, d.gid)}));
     // logged things go to Google too (for the phone widget): name and time only, once each, and again whenever they change
-    const logTo = xpGLogTarget(), logIds = new Set();
+    const logTo = xpGLogTarget(), logIds = new Set(), noneIds = [];
     xpActs().forEach(a => {
-      const ok = xpGLogOk(a, from, to);
-      if (ok && (!a.gid || a.gsig !== xpGSig(a))) { ops.push(a.gid ? {op: 'patch', gid: a.gid, cal: a.gcal || logTo, ref: a.id, ev: xpActToG(a)} : {op: 'insert', cal: logTo, ref: a.id, ev: xpActToG(a)}); logIds.add(a.id); }
-      else if (!ok && a.gid) { ops.push({op: 'delete', gid: a.gid, cal: a.gcal || logTo, ref: 'unlog:' + a.id}); logIds.add(a.id); }
+      const want = xpActCal(a), ok = want !== 'none' && xpGLogOk(a, from, to), was = a.gcal || logTo;
+      if (ok && a.gid && was !== want) { ops.push({op: 'delete', gid: a.gid, cal: was, ref: 'unlog:' + a.id}, {op: 'insert', cal: want, ref: a.id, ev: xpActToG(a)}); logIds.add(a.id); }   // its calendar changed: moved
+      else if (ok && (!a.gid || a.gsig !== xpGSig(a))) { ops.push(a.gid ? {op: 'patch', gid: a.gid, cal: was, ref: a.id, ev: xpActToG(a)} : {op: 'insert', cal: want, ref: a.id, ev: xpActToG(a)}); logIds.add(a.id); }
+      else if (!ok && a.gid) { ops.push({op: 'delete', gid: a.gid, cal: was, ref: 'unlog:' + a.id}); logIds.add(a.id); }
     });
     xpEvents().filter(e => e.dirty).forEach(e => {
-      ops.push(e.gid ? {op: 'patch', gid: e.gid, cal: xpGCal(e), ref: e.id, ev: xpToG(e)} : {op: 'insert', cal: target, ref: e.id, ev: xpToG(e)});
+      const want = e.src === 'g' ? xpGCal(e) : e.gto || (e.gid ? xpGCal(e) : target);
+      if (want === 'none') { if (e.gid) ops.push({op: 'delete', gid: e.gid, cal: xpGCal(e), ref: 'unev:' + e.id}); else noneIds.push(e.id); return; }   // kept off Google
+      if (e.gid && want !== xpGCal(e)) { ops.push({op: 'delete', gid: e.gid, cal: xpGCal(e), ref: 'unev:' + e.id}, {op: 'insert', cal: want, ref: e.id, ev: xpToG(e)}); return; }   // moved to another calendar
+      ops.push(e.gid ? {op: 'patch', gid: e.gid, cal: xpGCal(e), ref: e.id, ev: xpToG(e)} : {op: 'insert', cal: want, ref: e.id, ev: xpToG(e)});
       if (e.gid && e.rep === 'w') (e.skip || []).filter(k => !(e.gskip || []).includes(k)).forEach(k => ops.push({op: 'deleteOne', gid: e.gid, cal: xpGCal(e), ref: e.id, day: k, from: new Date(k + 'T00:00').toISOString(), to: new Date(xpShift(k, 1) + 'T00:00').toISOString()}));
     });
     // 2. send it, and get the picked calendars' events back
@@ -70,6 +75,7 @@ async function xpGSync(quiet = true) {
     const saves = new Map(), gone = [], put1 = o => saves.set(o.id, o), cur = id => saves.get(id) || all.find(x => x.id === id);
     const failed = new Set(r.results.filter(x => x.error).map(x => x.ref));
     for (const x of r.results) {
+      if (x.ref.startsWith('unev:')) { const e = cur(x.ref.slice(5)); if (e) put1({...e, gid: undefined, gupd: undefined, dirty: e.gto === 'none' ? undefined : e.dirty}); continue; }
       if (x.ref.startsWith('unlog:')) { const a = cur(x.ref.slice(6)); if (a) put1({...a, gid: undefined, gcal: undefined, gsig: undefined}); continue; }
       if (x.ref.startsWith('del:')) continue;
       if (logIds.has(x.ref)) { const a = cur(x.ref); if (a) put1({...a, gid: x.gid || a.gid, gcal: x.cal || a.gcal, gsig: xpGSig(a)}); continue; }   // a logged thing's Google copy (a Google complaint isn't retried either)
@@ -77,6 +83,7 @@ async function xpGSync(quiet = true) {
       if (x.error) { put1({...e, dirty: undefined, gskip: e.rep === 'w' ? [...(e.skip || [])] : e.gskip}); continue; }   // Google complained: don't keep retrying (it usually went through anyway; the next sync picks it up)
       put1({...e, gid: x.gid || e.gid, gcal: x.cal || xpGCal(e), gupd: x.updated || e.gupd, dirty: undefined, gskip: e.rep === 'w' ? [...(e.skip || [])] : undefined});
     }
+    noneIds.forEach(id => { const e = cur(id); if (e) put1({...e, dirty: undefined}); });   // kept off Google: nothing to send
     // 3. what changed in Google
     const byGid = new Map(), byId = new Map(); xpEvents().forEach(e => { const n = cur(e.id); if (n.gid) byGid.set(xpGKey(xpGCal(n), n.gid), n); byId.set(n.id, n); });
     const seen = new Set(), repSeen = new Set(), actIds = new Set(xpActs().map(a => a.id));
@@ -122,9 +129,19 @@ const xpGRaw = v => { xpGRawOn = v; };
 const xpSave0 = xpSave, xpDelete0 = xpDelete;
 // which logged things go to Google: from your start day on, 5+ minutes, not sleep or procrastinating, and not ones that
 // replaced a plan that's already on Google (that event shows instead)
-const XP_GSKIP = ['procrast', 'sleep', 'fellback', 'bm'];   // bathroom trips stay off Google too
+// where a logged thing goes: the calendar you picked for it (or 'none'); else sleep, bathroom and procrastination go to your
+// personal calendar (the one you picked for each, or one named "highly ... personal" / "personal" / "private"; if there's none,
+// they stay off Google rather than risk a shared calendar); everything else goes to the calendar for logged things
+const XP_PRIV = {sleep: 'sleep', fellback: 'sleep', bm: 'bathroom', procrast: 'procrastination'};
+const xpGWritable = () => (((xpCfg().gcal || {}).cals) || []).filter(c => c.write);
+const xpGPersonal = () => { const l = xpGWritable(); return (l.find(c => /highly/i.test(c.name)) || l.find(c => /personal|private/i.test(c.name)) || {}).id; };
+const xpRouteCal = k => { const r = ((xpCfg().gcal || {}).routes || {})[k]; return r === 'none' || xpGWritable().some(c => c.id === r) ? r : xpGPersonal() || 'none'; };
+function xpActCal(a) {
+  if (a.gto && (a.gto === 'none' || xpGWritable().some(c => c.id === a.gto))) return a.gto;
+  return XP_PRIV[a.what] ? xpRouteCal(XP_PRIV[a.what]) : xpGLogTarget();
+}
 function xpGLogOk(a, from, to) {
-  if (!a.start || !a.end || (a.minutes || 0) < 5 || XP_GSKIP.includes(a.what) || a.day < xpStart() || a.day < from || a.day > to) return false;
+  if (!a.start || !a.end || a.day < xpStart() || a.day < from || a.day > to) return false;
   const ev = a.ev && all.find(x => x.id === a.ev); if (ev && ev.gid) return false;
   const s = new Date(a.start), k = xpKey(s), sm = s.getHours() * 60 + s.getMinutes();
   return !xpEventsOn(k).some(e => e.gid && !e.allDay && (key(a.title).startsWith(key(e.title)) || (e.goal && a.goal === e.goal)) && sm < e.start + e.len && e.start < sm + a.minutes);
@@ -156,7 +173,7 @@ async function xpGLoadCals(first) {
   const c = xpCfg(), r = await xpGApi('calendars', {blob: c.gcal.blob}), old = c.gcal.cals || [];
   const cals = r.calendars.map(x => ({...x, on: old.length ? !!(old.find(o => o.id === x.id) || {}).on : first ? x.shown : x.primary}));
   const prim = cals.find(x => x.primary); if (prim && !cals.some(x => x.on)) prim.on = true;
-  await xpSave0([{...xpCfg(), gcal: {...xpCfg().gcal, cals}}]);
+  await xpSave0([{...xpCfg(), gcal: {...xpCfg().gcal, cals, calsAt: new Date().toISOString()}}]);
   return cals;
 }
 let xpGPick = null;
@@ -166,6 +183,7 @@ function xpGPickHtml() {
     <label>Show in EXPRO</label><div class="xlgcals">${l.map(c => `<label class="chk"><input type="checkbox" data-xgcal="${esc(c.id)}"${c.on ? ' checked' : ''}><i style="background:${esc(c.color || '#888')}"></i>${esc(c.name)}${c.primary ? ' <small>(main)</small>' : ''}</label>`).join('')}</div>
     ${w.length ? `<label>New events from EXPRO go to</label><select id="xgTarget">${w.map(c => `<option value="${esc(c.id)}"${c.id === xpGPick.target ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : ''}
     ${w.length ? `<label>Logged things go to</label><select id="xgLogTarget">${w.map(c => `<option value="${esc(c.id)}"${c.id === xpGPick.logTarget ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : ''}
+    ${w.length ? `<h4 class="xlqh">PRIVATE THINGS GO TO</h4>${[['sleep', 'Sleep'], ['bathroom', 'Bathroom'], ['procrastination', 'Procrastination']].map(([k, n]) => `<label>${n}</label><select data-xgroute="${k}"><option value="">Automatic (${esc((w.find(c => c.id === xpGPersonal()) || {name: 'not sent: no personal calendar'}).name)})</option>${w.map(c => `<option value="${esc(c.id)}"${(xpGPick.routes || {})[k] === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="none"${(xpGPick.routes || {})[k] === 'none' ? ' selected' : ''}>Don't send to Google</option></select>`).join('')}` : ''}
     <div class="xlbtns"><button class="go" data-act="xlgcalsave">SAVE</button><button class="go2" data-act="xlgcalx">CANCEL</button></div></div></div>`;
 }
 async function xpGConnect() {
@@ -194,7 +212,7 @@ document.addEventListener('click', ev => {
   const a = b.dataset.act;
   if (a === 'xlgconnect') xpGConnect();
   else if (a === 'xlgcals') {
-    xpGLoadCals(false).then(cals => { xpGPick = {cals: cals.map(c => ({...c})), target: xpGTarget(), logTarget: xpGLogTarget()}; renderExpro(); })
+    xpGLoadCals(false).then(cals => { xpGPick = {cals: cals.map(c => ({...c})), target: xpGTarget(), logTarget: xpGLogTarget(), routes: {...((xpCfg().gcal || {}).routes || {})}}; renderExpro(); })
       .catch(e => { if (e.code === 'reconnect') { xpGNeedCals = true; flash('Connect again so EXPRO can see your other calendars'); } else flash('Google Calendar: ' + e.message); renderExpro(); });
   }
   else if (a === 'xlgcalx') { xpGPick = null; renderExpro(); }
@@ -205,7 +223,7 @@ document.addEventListener('click', ev => {
     const target = $('xgTarget') ? $('xgTarget').value : 'primary', logTarget = $('xgLogTarget') ? $('xgLogTarget').value : target; xpGPick = null;
     const moved = xpActs().filter(a => a.gid && (a.gcal || target) !== logTarget);   // logs already on another calendar: moved over (deleted there, added here)
     const c = xpCfg();
-    xpSave0([...moved.map(a => ({...a, gid: undefined, gcal: undefined, gsig: undefined})), {...c, gcal: {...c.gcal, cals: pk.cals, target, logTarget}, gcalDel: [...(c.gcalDel || []), ...moved.map(a => ({gid: a.gid, cal: a.gcal || target}))]}], 'Calendars saved').then(() => xpGSync(false));
+    xpSave0([...moved.map(a => ({...a, gid: undefined, gcal: undefined, gsig: undefined})), {...c, gcal: {...c.gcal, cals: pk.cals, target, logTarget, routes: Object.fromEntries([...document.querySelectorAll('[data-xgroute]')].map(x => [x.dataset.xgroute, x.value || undefined]))}, gcalDel: [...(c.gcalDel || []), ...moved.map(a => ({gid: a.gid, cal: a.gcal || target}))]}], 'Calendars saved').then(() => xpGSync(false));
   }
   else if (a === 'xlgsync') xpGSync(false);
   else if (a === 'xlgoff') {
@@ -213,3 +231,11 @@ document.addEventListener('click', ev => {
     const c = xpCfg(); xpSave0([{...c, gcal: undefined, gcalDel: undefined}], 'Google Calendar disconnected');
   }
 });
+
+/* --- choosing one thing's calendar (log forms, the event form) --- */
+function xpGToHtml(id, cur, auto) {
+  if (!xpGOn()) return '';
+  const w = xpGWritable();
+  return `<label class="xlgto">Google Calendar <select id="${id}"><option value="">Automatic (${esc(auto)})</option>${w.map(c => `<option value="${esc(c.id)}"${cur === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="none"${cur === 'none' ? ' selected' : ''}>Don't send to Google</option></select></label>`;
+}
+const xpGCalName = id => id === 'none' ? "don't send" : (xpGWritable().find(c => c.id === id) || {name: 'main calendar'}).name;

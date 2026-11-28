@@ -32,7 +32,7 @@ function xpTagAdd(scope, v) {
   if (scope === 'goal') xpGoalKeep(); if (scope === 'ev') xpEvKeep();
   renderExpro(); setTimeout(() => { const i = document.querySelector(`[data-xtagin="${scope}"]`); if (i) i.focus({preventScroll: true}); });
 }
-const xpEvKeep = () => { const f = xpEv; if (!f || !$('xeT')) return; f.title = $('xeT').value; f.day = $('xeD').value || f.day; f.s = $('xeS').value || f.s; f.e = $('xeE').value || f.e; f.rep = $('xeR').checked; f.notes = $('xeN').value; if ($('xeG')) f.gdesc = $('xeG').value; if ($('xeTent')) f.tent = $('xeTent').checked; };
+const xpEvKeep = () => { const f = xpEv; if (!f || !$('xeT')) return; if ($('xeC')) f.gto = $('xeC').value; f.title = $('xeT').value; f.day = $('xeD').value || f.day; f.s = $('xeS').value || f.s; f.e = $('xeE').value || f.e; f.rep = $('xeR').checked; f.notes = $('xeN').value; if ($('xeG')) f.gdesc = $('xeG').value; if ($('xeTent')) f.tent = $('xeTent').checked; };
 
 /* --- everything you've logged, by name --- */
 let xpTitleMemo = null;
@@ -190,8 +190,9 @@ document.addEventListener('change', ev => { if (page === 'expro' && ev.target.da
 /* --- logging like on EXP: a description, Share on EXP, and the full EXP form (photos, people, places) when you want it --- */
 const xpExtrasHtml = (p, f) => `<textarea id="${p}D" class="xldesc" rows="2" placeholder="Description (optional, private)">${esc(f.desc || '')}</textarea>
   ${xpGOn() ? `<details class="xlgdesc"${f.gdesc ? ' open' : ''}><summary>Description for Google Calendar</summary><textarea id="${p}G" class="xldesc" rows="2" placeholder="Shows in Google Calendar (and to anyone who can see it)">${esc(f.gdesc || '')}</textarea></details>` : ''}
+  ${xpGToHtml(p + 'C', f.gto, xpGCalName(XP_PRIV[f.w] ? xpRouteCal(XP_PRIV[f.w]) : xpGLogTarget()))}
   <div class="xlexrow"><label class="chk"><input type="checkbox" id="${p}X"${f.exp ? ' checked' : ''}> Share on EXP</label><button class="link" data-act="xlmore" data-v="${p}">Photos, people, places...</button></div>`;
-const xpExtras = f => ({desc: (f.desc || '').trim() || undefined, gdesc: (f.gdesc || '').trim() || undefined, onExp: f.exp ? true : undefined, is_public: !!f.exp, num: f.exp ? nextNum(ents()) : undefined});
+const xpExtras = f => ({desc: (f.desc || '').trim() || undefined, gdesc: (f.gdesc || '').trim() || undefined, gto: f.gto || undefined, onExp: f.exp ? true : undefined, is_public: !!f.exp, num: f.exp ? nextNum(ents()) : undefined});
 function xpToExp(a) {   // the same activity, opened in EXP's own form; saving there saves it as an EXPRO activity
   renderExpro();
   openModal('e', {...a, id: undefined});
@@ -207,6 +208,7 @@ document.addEventListener('input', ev => {
   const id = ev.target.id, f = id && id.startsWith('xl') ? xpLog : id && id.startsWith('xf') ? xpForm : null;
   if (f && (id === 'xlD' || id === 'xfD')) f.desc = ev.target.value;
   if (f && (id === 'xlG' || id === 'xfG')) f.gdesc = ev.target.value;
+  if (f && (id === 'xlC' || id === 'xfC')) f.gto = ev.target.value;
   if (f && (id === 'xlX' || id === 'xfX')) f.exp = ev.target.checked;
 });
 

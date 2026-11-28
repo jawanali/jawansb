@@ -132,6 +132,7 @@ function xpEvHtml() {
     <label class="chk"><input id="xeTent" type="checkbox"${f.tent ? ' checked' : ''}> Not set in stone</label>
     <label class="chk"><input id="xeR" type="checkbox"${f.rep ? ' checked' : ''}> Every week</label>
     <textarea id="xeN" rows="2" placeholder="Notes (private: only you see these)">${esc(f.notes || '')}</textarea>
+    ${f.src === 'g' ? '' : xpGToHtml('xeC', f.gto, xpGCalName(f.gcal || xpGTarget()))}
     <details class="xlgdesc"${f.gdesc ? ' open' : ''}><summary>Description for Google Calendar</summary><textarea id="xeG" rows="2" placeholder="Shows in Google Calendar (and to anyone who can see it)">${esc(f.gdesc || '')}</textarea></details>
     ${xpEvGoalHtml(f)}
     ${e && !f.goal && (f.at || f.day) <= xpToday() ? '<div class="xlbtns"><button class="go2" data-act="xlevlog">LOG IT: I DID THIS</button></div>' : ''}
@@ -141,7 +142,7 @@ function xpEvHtml() {
 }
 function xpEvOpen(id, k, min) {
   const e = id && all.find(x => x.id === id), hm = m => p2(Math.floor(m / 60) % 24) + ':' + p2(m % 60);
-  xpEv = e ? {id, title: e.title, day: e.rep ? e.day : e.day, at: k || e.day, s: hm(e.start), e: hm(e.start + e.len), rep: e.rep === 'w', notes: e.notes, gdesc: e.gdesc, types: [...(e.types || [])], goal: e.goal, part: e.part, tent: !!e.tent}
+  xpEv = e ? {id, title: e.title, day: e.rep ? e.day : e.day, at: k || e.day, s: hm(e.start), e: hm(e.start + e.len), rep: e.rep === 'w', notes: e.notes, gdesc: e.gdesc, gto: e.gto, src: e.src, gcal: e.gcal, types: [...(e.types || [])], goal: e.goal, part: e.part, tent: !!e.tent}
     : {title: '', day: k, at: k, s: hm(min ?? 600), e: hm((min ?? 600) + 60), rep: false, notes: '', types: []};
 }
 function xpEvSave() {
@@ -149,7 +150,7 @@ function xpEvSave() {
   const day = $('xeD').value, s = xpHMmin($('xeS').value || '09:00'); let len = xpHMmin($('xeE').value || '10:00') - s; if (len <= 0) len += 1440;
   if (!day) return flash('Pick a day');
   const old = xpEv.id && all.find(x => x.id === xpEv.id);
-  const e = {...(old || {id: xpId('ev'), kind: 'event', is_public: false, created: new Date().toISOString()}), title, day, start: s, len: Math.min(len, 1440), rep: $('xeR').checked ? 'w' : undefined, notes: $('xeN').value.trim() || undefined, gdesc: $('xeG').value.trim() || undefined, goal: xpEv.goal || (old && old.goal) || undefined, part: xpEv.part || undefined, tent: $('xeTent').checked || undefined, types: xpEv.types && xpEv.types.length ? xpEv.types : undefined};
+  const e = {...(old || {id: xpId('ev'), kind: 'event', is_public: false, created: new Date().toISOString()}), title, day, start: s, len: Math.min(len, 1440), rep: $('xeR').checked ? 'w' : undefined, notes: $('xeN').value.trim() || undefined, gdesc: $('xeG').value.trim() || undefined, gto: $('xeC') ? $('xeC').value || undefined : old && old.gto, goal: xpEv.goal || (old && old.goal) || undefined, part: xpEv.part || undefined, tent: $('xeTent').checked || undefined, types: xpEv.types && xpEv.types.length ? xpEv.types : undefined};
   xpEv = null;
   xpSave([e], `"${title}" ${old ? 'saved' : 'is on the calendar'}`);
 }
