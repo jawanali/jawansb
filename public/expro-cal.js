@@ -75,9 +75,24 @@ function xpSchedHtml(k) {   // the day level: that day's events
   return `<div class="xlday xlsched"><h4 class="xlqh">SCHEDULE</h4>${xpGcalLine()}${l.length || xpLoggedOn(k).length || xpGhostsOn(k).length || (k === xpToday() ? xpTodo().some(i => i.g && (i.left || i.open)) : k > xpToday() && xpPlanned(k).length) ? xpGridHtml([k], 44) : '<p class="mute">Nothing on the calendar.</p>'}
     <div class="xlbtns"><button class="go2" data-act="xlevnew" data-v="${k}">+ EVENT</button></div></div>`;
 }
+// COMING UP: the next week's events, plus your goals: on each day you planned to work on one ("working on it Sun"), and its
+// due date ("due Sun 5pm"); goals due later or with no date wait at the bottom
+const xpDueTxt = g => `due ${g.due === xpToday() ? 'today' : xpFmt(g.due, g.due <= xpShift(xpToday(), 6) ? {weekday: 'short'} : {month: 'short', day: 'numeric'})}${g.dueAt ? ' ' + xpMinTxt(xpHMmin(g.dueAt)) : ''}`;
 function xpComingHtml() {
-  const l = xpComing(); if (!l.length) return '';
-  return `<div class="xlcoming"><h4 class="xlqh">COMING UP</h4>${l.slice(0, 8).map(({e, k}) => `<button class="xlcome" data-act="xlev" data-v="${e.id}" data-day="${k}"><span>${k === xpToday() ? 'Today' : xpFmt(k, {weekday: 'short'})} ${e.allDay ? 'all day' : xpMinTxt(e.start)}</span><b>${esc(e.title)}</b></button>`).join('')}</div>`;
+  const t = xpToday(), wk = xpShift(t, 6), rows = [];
+  xpComing().forEach(({e, k}) => rows.push({k, m: e.allDay ? -1 : e.start, html: `<button class="xlcome" data-act="xlev" data-v="${e.id}" data-day="${k}"><span>${k === t ? 'Today' : xpFmt(k, {weekday: 'short'})} ${e.allDay ? 'all day' : xpMinTxt(e.start)}</span><b>${esc(e.title)}</b></button>`}));
+  const gRow = (g, k, m, when) => ({k, m, html: `<div class="xlcome xlcomeg"${xpTagColor(g) ? ` style="border-left:4px solid ${xpTagColor(g)}"` : ''}><span class="xlgrab" data-goal="${g.id}" title="Drag onto the calendar">::</span>
+    <button class="xltdn" data-act="xlgoal" data-v="${g.id}"><small>${when}</small><b>${esc(g.title)}</b></button><button class="link" data-act="xlgoallog" data-v="${g.id}">Log</button></div>`});
+  const later = [];
+  xpGoals().filter(g => !g.done).forEach(g => {
+    (g.days || []).filter(k => k >= t && k <= wk && k !== g.due).forEach(k => rows.push(gRow(g, k, 1439, `working on it ${k === t ? 'today' : xpFmt(k, {weekday: 'short'})}`)));
+    if (g.due && g.due <= wk) rows.push(gRow(g, g.due < t ? t : g.due, g.dueAt ? xpHMmin(g.dueAt) : 1440, g.due < t ? 'overdue' : (g.days || []).includes(g.due) ? 'working on it, ' + xpDueTxt(g) : xpDueTxt(g)));
+    else if (g.mode !== 'rep' && !(g.days || []).some(k => k >= t && k <= wk)) later.push(gRow(g, g.due || '9999', 0, g.due ? xpDueTxt(g) : 'no date yet'));
+  });
+  rows.sort((a, b) => a.k.localeCompare(b.k) || a.m - b.m);
+  later.sort((a, b) => a.k.localeCompare(b.k));
+  const all1 = [...rows, ...later];
+  return `<div class="xlcoming"><h4 class="xlqh">COMING UP</h4>${all1.map(r => r.html).join('') || '<p class="mute">Nothing in the next week.</p>'}</div>`;
 }
 function xpWeekHtml() {
   const d = xpWeekDays(xpView), label = `${xpFmt(d[0], {month: 'short', day: 'numeric'})} - ${xpFmt(d[6], {month: 'short', day: 'numeric'})}`;

@@ -68,14 +68,14 @@ function xpTodo() {
 function xpTodoHtml() {
   const l = xpTodo(), gs = xpGoals().filter(g => !g.done);
   if (!xpLive()) return `<div class="xltodo"><div class="xltodoh"><h4 class="xlqh">TO DO</h4><button class="link" data-act="xlgoalnew">+ Goal</button></div>
-    <p class="xlnone">Your EXPRO life starts ${xpFmt(xpStart(), {weekday: 'long', month: 'short', day: 'numeric'})}. Nothing to do today.</p></div>${xpHorizonHtml()}`;
+    <p class="xlnone">Your EXPRO life starts ${xpFmt(xpStart(), {weekday: 'long', month: 'short', day: 'numeric'})}. Nothing to do today.</p></div>`;
   return `<div class="xltodo"><div class="xltodoh"><h4 class="xlqh">TO DO</h4><button class="link" data-act="xlgoalnew">+ Goal</button></div>
     ${l.map(i => `<div class="xltd${i.hound || i.pushes >= 2 ? ' hound' : ''}${i.warn ? ' warn' : ''}${i.wait ? ' wait' : ''}"${i.g && xpTagColor(i.g) && !(i.hound || i.pushes >= 2) ? ` style="border-left:4px solid ${xpTagColor(i.g)};padding-left:8px"` : ''}>
       ${i.g && (i.left || i.open) ? `<span class="xlgrab" data-goal="${i.g.id}" title="Drag onto the calendar">::</span>` : '<span class="xlgrab off"></span>'}
       <button class="xltdn" data-act="${i.g ? 'xlgoal' : 'xlform'}" data-v="${i.g ? i.g.id : i.am === 'shower' ? 'fresh' : 'exercise'}"><b>${esc(i.n)}</b><small>${[i.left ? dur(i.left) : '', i.note].filter(Boolean).join(', ')}</small></button>
       ${i.g ? (i.left || i.open ? `<button class="go2" data-act="xlgoallog" data-v="${i.g.id}">LOG</button>` : '') : `<button class="go2" data-act="xlform" data-v="${i.am === 'shower' ? 'fresh' : 'exercise'}">LOG</button>`}
       ${i.warn ? '' : `<button class="link" data-act="xllater" data-v="${esc(i.key)}">Later</button>`}
-    </div>`).join('') || `<p class="mute xlnone">${gs.length ? 'Nothing left for today.' : 'No goals yet.'}</p>`}</div>${xpHorizonHtml()}`;
+    </div>`).join('') || `<p class="mute xlnone">${gs.length ? 'Nothing left for today.' : 'No goals yet.'}</p>`}</div>`;
 }
 // open goals that aren't planned for today: waiting, with the time put in so far
 function xpHorizonHtml() {
@@ -171,7 +171,7 @@ function xpPlotHtml() {
 /* --- a goal's sheet: new, or see and change one --- */
 function xpGoalOpen(id) {
   const g = id && all.find(x => x.id === id), t = xpToday();
-  xpGoal = g ? {id, title: g.title, mode: g.mode, h: Math.floor((g.mode === 'due' ? g.total : g.each) / 60), m: (g.mode === 'due' ? g.total : g.each) % 60, due: g.due || xpShift(t, 6), days: [...(g.days || [])], per: g.per || 'd', times: g.times || 3, types: [...(g.types || [])], pieces: (g.pieces || []).map(p => ({...p}))}
+  xpGoal = g ? {id, title: g.title, mode: g.mode, h: Math.floor((g.mode === 'due' ? g.total : g.each) / 60), m: (g.mode === 'due' ? g.total : g.each) % 60, due: g.due || xpShift(t, 6), days: [...(g.days || [])], dueAt: g.dueAt || '', per: g.per || 'd', times: g.times || 3, types: [...(g.types || [])], pieces: (g.pieces || []).map(p => ({...p}))}
     : {title: '', mode: 'open', h: 2, m: 0, due: xpShift(xpLive() ? t : xpStart(), 6), days: [], per: 'd', times: 3, types: [], pieces: []};
   if (g) xpGoal.noDue = g.mode === 'open' && !g.due;
 }
@@ -185,12 +185,12 @@ function xpGoalHtml() {
     <input id="xgT" placeholder="What is it?" maxlength="80" value="${esc(f.title)}" autocomplete="off">
     ${xpTagsHtml('goal', f.types)}
     ${g ? '' : xpTogs('gmode', [['open', 'Not sure yet'], ['due', 'I know how long'], ['rep', 'Regularly']], f.mode)}
-    ${f.mode === 'open' ? `<div class="xlrow2"><label>Due${f.noDue ? '' : `<input type="date" data-xg="due" value="${f.due}">`}</label></div>
+    ${f.mode === 'open' ? `<div class="xlrow2"><label>Due${f.noDue ? '' : `<input type="date" data-xg="due" value="${f.due}">`}</label>${f.noDue ? '' : `<label>By (optional)<input type="time" data-xg="dueAt" value="${f.dueAt || ''}"></label>`}</div>
       <label class="chk"><input type="checkbox" id="xgNoDue"${f.noDue ? ' checked' : ''}> No due date</label>
       <label>Days you plan to work on it (optional)</label>
       <div class="xlgdays">${xpGoalRange(f.noDue ? xpShift(xpLive() ? t : xpStart(), 13) : f.due).map(k => `<button class="tag${f.days.includes(k) ? ' on' : ''}" data-act="xlgday" data-v="${k}"><small>${xpFmt(k, {weekday: 'short'})}</small>${+k.slice(8)}</button>`).join('')}</div>`
     : f.mode === 'due' ? `<label>How long will it take, all together?</label><span class="xlhm"><input type="number" min="0" inputmode="numeric" data-xg="h" value="${f.h}"><small>hours</small><input type="number" min="0" max="59" inputmode="numeric" data-xg="m" value="${f.m}"><small>minutes</small></span>
-      <div class="xlrow2"><label>Due<input type="date" data-xg="due" value="${f.due}"></label></div>
+      <div class="xlrow2"><label>Due<input type="date" data-xg="due" value="${f.due}"></label><label>By (optional)<input type="time" data-xg="dueAt" value="${f.dueAt || ''}"></label></div>
       <label>Which days will you work on it?</label>
       <div class="xlgdays">${range.map(k => `<button class="tag${f.days.includes(k) ? ' on' : ''}" data-act="xlgday" data-v="${k}"><small>${xpFmt(k, {weekday: 'short'})}</small>${+k.slice(8)}</button>`).join('')}</div>
       <p class="mute">${picked.length ? `${dur(each)} on each of ${picked.length} day${picked.length > 1 ? 's' : ''}` : 'Pick at least one day'}</p>`
@@ -215,7 +215,7 @@ function xpGoalSave() {
   if (!title) return $('xgT').focus();
   if (f.mode !== 'open' && !(min > 0)) return flash('How long?');
   if (f.mode === 'due' && !f.days.some(d => d >= xpToday())) return flash('Pick at least one day');
-  const g = {...(old || {id: xpId('g'), kind: 'goal', is_public: false, created: new Date().toISOString()}), title, mode: f.mode, types: f.types && f.types.length ? f.types : undefined, pieces: f.pieces && f.pieces.length ? f.pieces : undefined,
+  const g = {...(old || {id: xpId('g'), kind: 'goal', is_public: false, created: new Date().toISOString()}), title, mode: f.mode, dueAt: f.mode !== 'rep' && !f.noDue && f.dueAt ? f.dueAt : undefined, types: f.types && f.types.length ? f.types : undefined, pieces: f.pieces && f.pieces.length ? f.pieces : undefined,
     ...(f.mode === 'open' ? {due: f.noDue ? undefined : f.due, days: [...new Set(f.days)].filter(d => f.noDue || d <= f.due).sort()} : f.mode === 'due' ? {total: min, due: f.due, days: [...new Set(f.days)].sort()} : {each: min, per: f.per, times: f.per === 'w' ? Math.max(1, Math.min(7, +f.times || 1)) : undefined})};
   xpGoal = null;
   xpSave([g], old ? `"${title}" saved` : `"${title}" added`);
@@ -361,5 +361,5 @@ function xpPlannedHtml(k) {
       ${i.g ? `<span class="xlgrab" data-goal="${i.g.id}" title="Drag onto the calendar">::</span>` : '<span class="xlgrab off"></span>'}
       <button class="xltdn" ${i.g ? `data-act="xlgoal" data-v="${i.g.id}"` : ''}><b>${esc(i.g ? i.g.title : i.n)}</b><small>${[i.left ? dur(i.left) : '', e ? 'planned ' + xpMinTxt(e.start) : '', i.note].filter(Boolean).join(', ')}</small></button></div>
       ${i.g ? (i.g.pieces || []).filter(p => !p.done).map(p => `<div class="xltd xlsubpiece"><span class="xlgrab" data-goal="${i.g.id}" data-part="${esc(p.n)}" title="Drag onto the calendar">::</span><button class="xltdn" data-act="xlgoal" data-v="${i.g.id}"><b>${esc(p.n)}</b><small>piece</small></button></div>`).join('') : ''}`; }).join('')
-      || '<p class="mute xlnone">Nothing planned for this day yet.</p>'}</div>${xpHorizonHtml()}`;
+      || '<p class="mute xlnone">Nothing planned for this day yet.</p>'}</div>`;
 }

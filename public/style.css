@@ -1067,7 +1067,8 @@ textarea{
 .xlhr{position:absolute;left:0;right:0;pointer-events:none}
 .xlhr span{position:absolute;top:-7px;left:0;font-size:10px;color:var(--mute);background:var(--card);padding-right:4px}
 .xlcol{position:relative;background-color:color-mix(in srgb,var(--ink) 3%,transparent);background-image:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px calc(var(--px) * 1px));cursor:copy}
-.xlnow{position:absolute;left:0;right:0;border-top:2px solid #d92d20;z-index:1}
+.xlnow{position:absolute;left:0;right:0;height:0;border-top:2px solid #d92d20;z-index:4;pointer-events:none}
+.xlnow::before{content:'NOW';position:absolute;left:0;top:-9px;background:#d92d20;color:#fff;font-size:9px;font-weight:700;letter-spacing:1px;padding:1px 4px;line-height:14px}
 .xlev{position:absolute;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;text-align:left;overflow:hidden;background:var(--ink);color:var(--bg);border:1px solid var(--card);padding:2px 4px;font:inherit;font-size:11px;line-height:1.2;cursor:pointer;z-index:1}
 .xlev b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xlev small{display:block;font-size:10px;opacity:.8;white-space:nowrap}
 /* month */
@@ -1200,3 +1201,5 @@ textarea{
 @media (max-width:1300px) and (min-width:1101px){.xl.xl3{grid-template-columns:280px minmax(0,1fr) 330px}}
 /* EXPRO: a picked answer (Yes / No, Pee / Poop, Run / Lift ...) is filled in so it's obvious */
 .xl .xltogs .tag.on,.xlwiz .xlyn .tag.on,.xlwiz .xltogs .tag.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+/* the two documents, linked under the intro */
+.introlinks{display:flex;flex-direction:column;gap:6px;margin-top:14px}.introlinks a{font-weight:600}

@@ -58,7 +58,9 @@ async function xpGSync(quiet = true) {
     dels.forEach(d => ops.push({op: 'delete', gid: d.gid, cal: d.cal, ref: 'del:' + xpGKey(d.cal, d.gid)}));
     // logged things go to Google too (for the phone widget): name and time only, once each, and again whenever they change
     const logTo = xpGLogTarget(), logIds = new Set(), noneIds = [];
-    xpActs().forEach(a => {
+    const gm = {...(c0.gmap || {})}, gmPatch = {}, G = a => a.kind === 'act' ? a : {...a, ...(gm[a.id] || {})};
+    Object.keys(gm).filter(id => !all.some(x => x.id === id)).forEach(id => { ops.push({op: 'delete', gid: gm[id].gid, cal: gm[id].gcal || 'primary', ref: 'gone:' + id}); gmPatch[id] = null; });   // an EXP post you deleted: its Google copy goes too
+    xpActs().map(G).forEach(a => {
       const want = xpActCal(a), ok = want !== 'none' && xpGLogOk(a, from, to), was = a.gcal || logTo;
       if (ok && a.gid && was !== want) { ops.push({op: 'delete', gid: a.gid, cal: was, ref: 'unlog:' + a.id}, {op: 'insert', cal: want, ref: a.id, ev: xpActToG(a)}); logIds.add(a.id); }   // its calendar changed: moved
       else if (ok && (!a.gid || a.gsig !== xpGSig(a))) { ops.push(a.gid ? {op: 'patch', gid: a.gid, cal: was, ref: a.id, ev: xpActToG(a)} : {op: 'insert', cal: want, ref: a.id, ev: xpActToG(a)}); logIds.add(a.id); }
@@ -78,9 +80,10 @@ async function xpGSync(quiet = true) {
     const failed = new Set(r.results.filter(x => x.error).map(x => x.ref));
     for (const x of r.results) {
       if (x.ref.startsWith('unev:')) { const e = cur(x.ref.slice(5)); if (e) put1({...e, gid: undefined, gupd: undefined, dirty: e.gto === 'none' ? undefined : e.dirty}); continue; }
-      if (x.ref.startsWith('unlog:')) { const a = cur(x.ref.slice(6)); if (a) put1({...a, gid: undefined, gcal: undefined, gsig: undefined}); continue; }
+      if (x.ref.startsWith('gone:')) continue;
+      if (x.ref.startsWith('unlog:')) { const a = cur(x.ref.slice(6)); if (a && a.kind !== 'act') { gmPatch[a.id] = null; continue; } if (a) put1({...a, gid: undefined, gcal: undefined, gsig: undefined}); continue; }
       if (x.ref.startsWith('del:')) continue;
-      if (logIds.has(x.ref)) { const a = cur(x.ref); if (a) put1({...a, gid: x.gid || a.gid, gcal: x.cal || a.gcal, gsig: xpGSig(a)}); continue; }   // a logged thing's Google copy (a Google complaint isn't retried either)
+      if (logIds.has(x.ref)) { const a = cur(x.ref); if (a && a.kind !== 'act') { const o = G(a); gmPatch[a.id] = {gid: x.gid || o.gid, gcal: x.cal || o.gcal, gsig: xpGSig(a)}; continue; } if (a) put1({...a, gid: x.gid || a.gid, gcal: x.cal || a.gcal, gsig: xpGSig(a)}); continue; }   // a logged thing's Google copy (a Google complaint isn't retried either)
       const e = cur(x.ref); if (!e) continue;
       if (x.error) { put1({...e, dirty: undefined, gskip: e.rep === 'w' ? [...(e.skip || [])] : e.gskip}); continue; }   // Google complained: don't keep retrying (it usually went through anyway; the next sync picks it up)
       put1({...e, gid: x.gid || e.gid, gcal: x.cal || xpGCal(e), gupd: x.updated || e.gupd, dirty: undefined, gskip: e.rep === 'w' ? [...(e.skip || [])] : undefined});
@@ -108,7 +111,8 @@ async function xpGSync(quiet = true) {
       if (e.rep === 'w' ? !repSeen.has(k) && !seen.has(k) && e.day >= from && e.day <= t : !seen.has(k) && e.day >= from && e.day < to) gone.push(e.id);
     });
     const c = xpCfg(), left = [];   // deletions are sent once, whatever Google says
-    const cfg = {...c, gcal: {...c.gcal, name: r.calendar || c.gcal.name, last: new Date().toISOString()}, gcalDel: left.length ? left : undefined};
+    const gmap = {...(c.gmap || {})}; Object.entries(gmPatch).forEach(([id, v]) => { if (v) gmap[id] = v; else delete gmap[id]; });
+    const cfg = {...c, gmap, gcal: {...c.gcal, name: r.calendar || c.gcal.name, last: new Date().toISOString()}, gcalDel: left.length ? left : undefined};
     const l = [...saves.values()].filter(o => !gone.includes(o.id));
     xpGRaw(true);
     if (l.length || true) await xpSave([...l, cfg]);

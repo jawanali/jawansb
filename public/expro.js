@@ -38,11 +38,15 @@ const xpStartOf = (f, endKey = 'end') => f.start || xpHMadd(f[endKey] || '12:00'
 const xpSpanMin = (s, e) => (xpHMmin(e) - xpHMmin(s) + 1440) % 1440;   // past midnight counts as the same stretch
 const exproTheme = () => new Date().getHours() < 17 ? 'xplight' : 'exp';   // app.js: the page colors
 
-const xpActs = () => all.filter(x => x.kind === 'act');
+// what you did: EXPRO activities, plus EXP experiences from Nov 27 on (posting on EXP counts as doing it).
+// An experience gets its EXPRO day (4am to 4am) worked out here; it isn't saved onto the public post.
+const xpEntryDay = x => x.day || (x.day = xpKey(new Date(+new Date(x.start) - 4 * 36e5)));
+const XP_EXP_FROM = '2026-11-27';   // the day EXP posts started counting in EXPRO
+const xpActs = () => all.filter(x => x.kind === 'act' || (!x.kind && !x.draft && x.start && x.end && xpEntryDay(x) >= (xpStart() < XP_EXP_FROM ? xpStart() : XP_EXP_FROM)));
 const xpDays = () => all.filter(x => x.kind === 'xpday');
 const xpDayRec = k => all.find(x => x.id === 'xd-' + k);
 const xpMorning = k => { const r = xpDayRec(k); return r && (r.wake || r.skipped) ? r : null; };   // the morning's answers (a bedtime alone doesn't count)
-const exproExp = () => xpActs().filter(a => !a.onExp).reduce((s, a) => s + (a.minutes || 0), 0);   // app.js adds this to TOTAL EXP
+const exproExp = () => all.filter(a => a.kind === 'act' && !a.onExp).reduce((s, a) => s + (a.minutes || 0), 0);   // app.js adds this to TOTAL EXP
 
 let xpView = null, xpWiz = null, xpLog = null, xpCleaned = false, xpThemeT = 0;
 
@@ -128,7 +132,7 @@ function renderExpro() {
   // three columns on a wide screen: coming up | to do, today, the calendar | quality of life, streaks, numbers.
   // On a phone they stack: the middle first, then coming up, then the right side
   el.innerHTML = `<div class="xl xl3">
-    <aside class="xlleft">${xpComingHtml() || '<div class="xlcoming"><h4 class="xlqh">COMING UP</h4><p class="mute">Nothing in the next week.</p></div>'}</aside>
+    <aside class="xlleft">${xpComingHtml()}</aside>
     <div class="xlmid">
       ${xpFindHtml()}
       ${low.length ? `<div class="xlwarn"><b>Quality of life is under 2.5</b> ${low.map(x => `${x.n.toLowerCase()}: ${x.q.toFixed(2)}`).join(', ')}</div>` : ''}
@@ -156,7 +160,7 @@ function xpRow(a) {
     <span class="xltm">${tm}</span>
     <span class="xlti"><b>${esc(a.title)}</b>${a.minutes > 1 ? `<small>${dur(a.minutes)}</small>` : ''}${(l => l.length ? `<span class="xltagrow">${xpChips(l)}</span>` : '')(tagsOf(a, 'types').filter(t => !XP_AUTO_TAGS.includes(key(t))))}</span>
     <span class="rt xlst">${stars(a.rating || 0)}${(i => i ? `<small class="xlinfo">${i}</small>` : '')(xpInfoTxt(a.title))}</span>
-    <label class="xlexp" data-act="xlnop"><input type="checkbox" data-xexp="${a.id}"${a.onExp ? ' checked' : ''}>EXP</label></li>`;
+    <label class="xlexp" data-act="xlnop"><input type="checkbox" data-xexp="${a.id}"${a.onExp || !a.kind ? ' checked' : ''}${!a.kind ? ' disabled title="Posted on EXP"' : ''}>EXP</label></li>`;
 }
 function xpHabit(h) {
   const s = xpStreaks(h), [one, many] = XP_PER[s.per], pl = n => `${n} ${n > 1 ? many : one}`, tn = xpTone(h);
