@@ -55,8 +55,7 @@ function qFormDraw() {
       <button class="ib qgear" data-act="qgquest" title="Quest settings" aria-label="Quest settings">${Q_GEAR}</button></div>`
     : tvals ? `<div class="qqline"><span class="mute qsmall">New quest, in</span>
       ${qF.types.map(id => { const t = qGet(id); return t ? `<span class="chip" style="${qChipStyle(t)}">${esc(t.name)}<button class="x" data-act="qgtx" data-v="${id}" aria-label="Remove">x</button></span>` : ''; }).join('')}
-      <select id="qgType"><option value="">${qF.types.length ? 'Another type...' : 'Pick a type...'}</option>${qTypeOptions(qF.types)}<option value="new">+ New type</option></select>
-      <select id="qgParent"><option value="">or a sidequest of...</option>${qQuests().filter(x => !x.archived).sort((a, b) => a.title.localeCompare(b.title)).map(x => `<option value="${x.id}"${qF.parent === x.id ? ' selected' : ''}>${esc(x.title)}</option>`).join('')}</select></div>` : '')
+      <select id="qgParent" class="qgpar"><option value="">or a sidequest of...</option>${qQuests().filter(x => !x.archived).sort((a, b) => a.title.localeCompare(b.title)).map(x => `<option value="${x.id}"${qF.parent === x.id ? ' selected' : ''}>${esc(x.title)}</option>`).join('')}</select></div>${qTypePickHtml('qg', qF.types)}` : '')
     + qSubsHtml(q);
   // when
   const st = w.state, x = st === 'done' ? (qDrain(q) ? -1 : 1) * Math.max(1, w.minutes || 0) : 0;
@@ -208,8 +207,7 @@ $('pub').addEventListener('change', () => { if (qF) qF.pubSet = true; });
 $('secs').addEventListener('change', ev => {
   if (!qF || draft.kind !== 'e') return;
   const id = ev.target.id;
-  if (id === 'qgType') { qFormRead(); const v = ev.target.value; if (v === 'new') return qTypeOpen(null, t => { qF.types.push(t.id); qFormDraw(); }); if (v) qF.types.push(v); qFormDraw(); }
-  else if (id === 'qgParent') { qFormRead(); qF.parent = ev.target.value; qFormDraw(); }
+  if (id === 'qgParent') { qFormRead(); qF.parent = ev.target.value; qFormDraw(); }
   else if (['qgDay', 'qgS', 'qgE', 'qgLH', 'qgLM'].includes(id)) { qFormRead(); qFormDraw(); }
 });
 $('secs').addEventListener('keydown', ev => {
@@ -226,3 +224,9 @@ $('secs').addEventListener('pointerdown', ev => {
   set(ev); const mv = e2 => set(e2), up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); qFormRead(); qFormDraw(); };
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
 });
+
+// the type picker in the form (a new quest's types)
+QTP.qg = (v, isNew) => { if (!qF) return; qFormRead();
+  if (isNew) return qTypeOpen(null, t => { qF.types.push(t.id); qFormDraw(); qTypePickFocus('qg'); }, {name: v});
+  if (!qF.types.includes(v)) qF.types.push(v); qFormDraw(); qTypePickFocus('qg'); };
+QTP.qgChosen = () => qF ? qF.types : [];

@@ -94,6 +94,59 @@ async function qTypeSave(s) {
   qSheetClose(t);
 }
 
+/* --- THE TYPE PICKER: type to find a type. Empty, it shows your most used types; as you type, the types that match
+       (with where they sit). Arrow keys and Enter pick one; Enter on a name that isn't a type yet makes it, and opens its
+       settings so you can set it up. Used in a quest's settings and in the Log form. --- */
+const QTP = {};   // what each picker does with a type: QTP[name](type id), or (name, true) for a brand-new one
+const qTypeUse = () => { const n = new Map(); qTypes().forEach(t => n.set(t.id, 0));
+  qQuests().forEach(q => (q.types || []).forEach(id => n.set(id, (n.get(id) || 0) + 1 + qLogsOf(q.id).length))); return n; };
+function qTypePickHtml(name, chosen) {
+  return `<div class="qtp" data-qtp="${name}"><input data-qtpin="${name}" placeholder="${chosen.length ? 'Add another type' : 'Type a type'}" autocomplete="off" spellcheck="false">
+    <div class="qtpl">${qTypePickList(name, chosen, '', -1)}</div></div>`;
+}
+function qTypePickList(name, chosen, q, hi) {
+  q = q.trim(); const k = key(q), use = qTypeUse();
+  let l = qTypes().filter(t => !chosen.includes(t.id));
+  if (k) l = l.filter(t => key(t.name).includes(k) || key(qPath(t)).includes(k)).sort((a, b) => (key(b.name).startsWith(k) - key(a.name).startsWith(k)) || (use.get(b.id) - use.get(a.id)) || a.name.localeCompare(b.name)).slice(0, 8);
+  else l = l.sort((a, b) => (use.get(b.id) - use.get(a.id)) || a.name.localeCompare(b.name)).slice(0, 10);
+  const fresh = k && !qTypes().some(t => key(t.name) === k);
+  const items = [...l.map(t => `<button type="button" data-qtpick="${name}" data-v="${t.id}"><span class="chip" style="${qChipStyle(t)}">${esc(t.name)}</span>${t.parent ? `<small>${esc(qPath(qGet(t.parent)))}</small>` : ''}</button>`),
+    ...(fresh ? [`<button type="button" data-qtpick="${name}" data-new="${esc(q)}"><b>+ New type "${esc(q)}"</b><small>Enter</small></button>`] : [])];
+  const n = items.length; hi = hi < 0 || !n ? -1 : hi % n;   // -1: nothing picked with the arrow keys
+  return (k ? '' : l.length ? '<small class="qtph">Most used</small>' : '<small class="qtph">No types yet: type a name and press Enter</small>') + `<div class="qtpo">${items.map((h, i) => i === hi ? h.replace('<button', '<button class="hi"') : h).join('')}</div>`;
+}
+function qTypePickRedraw(inp) {
+  const box = inp.closest('.qtp'), name = box.dataset.qtp, chosen = QTP[name + 'Chosen'] ? QTP[name + 'Chosen']() : [];
+  box.querySelector('.qtpl').innerHTML = qTypePickList(name, chosen, inp.value, +(inp.dataset.hi ?? -1));
+}
+const qTypePickFocus = name => setTimeout(() => { const i = document.querySelector(`[data-qtpin="${name}"]`); if (i) i.focus(); });
+document.addEventListener('input', ev => { if (ev.target.dataset && ev.target.dataset.qtpin) { ev.target.dataset.hi = -1; qTypePickRedraw(ev.target); } });
+document.addEventListener('keydown', ev => {
+  const inp = ev.target; if (!inp.dataset || !inp.dataset.qtpin) return;
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); inp.dataset.hi = Math.max(-1, +(inp.dataset.hi ?? -1) + (ev.key === 'ArrowDown' ? 1 : -1)); qTypePickRedraw(inp); }
+  else if (ev.key === 'Enter') {
+    // Enter: the one picked with the arrow keys; else the type with exactly that name; else a new type by that name
+    ev.preventDefault(); ev.stopPropagation();
+    const name = inp.dataset.qtpin, b = inp.closest('.qtp').querySelector('.qtpo button.hi'), v = inp.value.trim();
+    if (b) return b.click();
+    if (!v) return;
+    const exact = qTypes().find(t => key(t.name) === key(v));
+    if (exact) return QTP[name](exact.id);
+    QTP[name](v, true);
+  }
+}, true);
+document.addEventListener('mousedown', ev => { if (ev.target.closest('[data-qtpick]')) ev.preventDefault(); });   // keep typing in the box
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-qtpick]'); if (!b) return;
+  ev.stopPropagation(); const f = QTP[b.dataset.qtpick]; if (!f) return;
+  if (b.dataset.new) f(b.dataset.new, true); else f(b.dataset.v);
+}, true);
+// in a quest's settings
+QTP.qq = (v, isNew) => { const s = qTop(); if (!s || s.t !== 'quest') return; qQuestRead(s);
+  if (isNew) return qTypeOpen(null, t => { s.types.push(t.id); qSheetDraw(); qTypePickFocus('qq'); }, {name: v});
+  if (!s.types.includes(v)) s.types.push(v); qSheetDraw(); qTypePickFocus('qq'); };
+QTP.qqChosen = () => { const s = qTop(); return s && s.t === 'quest' ? s.types : []; };
+
 /* --- a quest --- */
 function qQuestOpen(id, back, preset = {}) {
   const q = qGet(id);
@@ -111,7 +164,7 @@ function qQuestHtml(s) {
     <label>Types (the folders it sits in)</label>
     <div class="qchips">${s.types.map(id => { const t = qGet(id); return t ? `<span class="chip" style="${qChipStyle(t)}" title="${esc(qPath(t))}">${esc(t.name)}<button class="x" data-act="qqtx" data-v="${id}" aria-label="Remove">x</button></span>` : ''; }).join('')}
       ${fromParents.length ? `<span class="mute qsmall">Same as its quest: ${fromParents.map(t => esc(t.name)).join(', ')}</span>` : ''}</div>
-    <div class="qrowin"><select id="qqType"><option value="">Add a type...</option>${qTypeOptions(s.types)}<option value="new">+ New type</option></select></div>
+    ${qTypePickHtml('qq', s.types)}
     <label>Sidequest of</label>
     <div class="qchips">${s.parents.map(id => { const p = qGet(id); return p ? `<span class="chip qq">${esc(p.title)}<button class="x" data-act="qqpx" data-v="${id}" aria-label="Remove">x</button></span>` : ''; }).join('') || '<span class="mute qsmall">Nothing: it\'s a quest of its own.</span>'}</div>
     <div class="qrowin"><select id="qqParent"><option value="">Add to quest...</option>${qQuests().filter(x => !mine.has(x.id) && !s.parents.includes(x.id) && !x.archived).sort((a, b) => a.title.localeCompare(b.title)).map(x => `<option value="${x.id}">${esc(x.title)}</option>`).join('')}</select></div>
@@ -189,11 +242,7 @@ document.addEventListener('change', ev => {
   else if (ev.target.id === 'qtParent') { qTypeRead(s); qSheetDraw(); }
   else if (ev.target.id === 'qqRep') { qQuestRead(s); qSheetDraw(); }
   else if (ev.target.id === 'qqParent' && ev.target.value) { qQuestRead(s); s.parents.push(ev.target.value); qSheetDraw(); }
-  else if (ev.target.id === 'qqType') {
-    qQuestRead(s); const v = ev.target.value;
-    if (v === 'new') qTypeOpen(null, t => { s.types.push(t.id); qSheetDraw(); });
-    else if (v) { s.types.push(v); qSheetDraw(); }
-  }
+
 });
 // the color picker: the sample chip follows while you drag
 document.addEventListener('input', ev => {
