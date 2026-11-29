@@ -5,8 +5,9 @@
    3. the old EXP posts, EXPRO entries, goals, events, tags, quests, moods and mornings go, with their photos.
    Kept: blog posts, newsletter issues and design, the intro, and everything made since the rewrite. --- */
 
-const QX_KINDS = ['act', 'xpday', 'event', 'goal', 'xpcfg', 'tag', 'run', 'plan', 'mood'];
-const qxOld = () => all.filter(x => QX_KINDS.includes(x.kind) || (x.kind === 'quest' && !x.id.startsWith('qu-')) || (!x.kind && !x.quest));
+const QX_KINDS = ['act', 'xpday', 'event', 'goal', 'xpcfg', 'tag', 'run', 'plan'];
+// (new quests' ids start qu-, new mood logs' md-: those stay)
+const qxOld = () => all.filter(x => QX_KINDS.includes(x.kind) || (x.kind === 'quest' && !x.id.startsWith('qu-')) || (x.kind === 'mood' && !x.id.startsWith('md-')) || (!x.kind && !x.quest));
 let qxBacked = false, qxArm = false, qxBusy = '';
 
 function qFreshHtml() {

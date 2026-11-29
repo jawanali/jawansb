@@ -99,6 +99,7 @@ async function load() {
   if (typeof qColorsInto === 'function') qColorsInto(TC);   // EXPRO (you only): your types' own colors
   render(); if (!$('modal').hidden) drawDrafts();
   if (owner) backfill();
+  if (owner && typeof qAfterLoad === 'function') qAfterLoad();   // EXPRO: e.g. send changes to Google Calendar
 }
 /* --- EXPRO's code isn't part of the public site: once you're logged in, it's fetched from the server, which only hands it
        to your login (/api/expro in src/worker.js). Visitors never receive it. --- */

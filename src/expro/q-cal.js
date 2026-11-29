@@ -9,7 +9,7 @@ let qView = 'week', qCur = null, qOpenId = null, qMove = null, qScrolled = false
 const Q_HOUR = 44;   // pixels for an hour in the week
 const qAcross = () => innerWidth < 700 ? 3 : 7;
 const qLogsOn = k => qLogs().filter(l => l.day === k && qStateOf(l) !== 'archived' && !l.draft && !l.parentLog);
-const qColorOfLog = l => { const q = qGet(l.quest), t = q ? qTypesOf(q)[0] : null; return t ? qColor(t) : (l.tc && Object.values(l.tc)[0]) || '#888888'; };
+const qColorOfLog = l => { if (l.g) return qGColor(l.cal); const q = qGet(l.quest), t = q ? qTypesOf(q)[0] : null; return t ? qColor(t) : (l.tc && Object.values(l.tc)[0]) || '#888888'; };
 const qDayExp = k => qLogs().filter(l => l.day === k).reduce((s, l) => s + expOf(l), 0);
 const qDayQol = k => { const a = agg(qLogs().filter(l => l.day === k)); return a.n && a.qol ? a.qol : null; };
 const qLate = l => qStateOf(l) === 'due' && !l.dateOnly && +new Date(l.start) <= Date.now();   // its start time came and went: started?
@@ -40,26 +40,26 @@ function qMonthHtml() {
   const first = qCur.slice(0, 8) + '01', start = qMon(first), t = qToday(), cells = [];
   for (let i = 0; i < 42; i++) { const k = qShift(start, i); if (i % 7 === 0 && i >= 28 && k.slice(0, 7) > first.slice(0, 7)) break; cells.push(k); }
   return `<div class="qmonth">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<small>${x}</small>`).join('')}
-    ${cells.map(k => { const l = qLogsOn(k).sort(qOrder), x = qDayExp(k);
+    ${cells.map(k => { const l = [...qLogsOn(k), ...qGOnDay(k)].sort(qOrder), x = qDayExp(k);
       return `<div class="qmd${k.slice(0, 7) !== first.slice(0, 7) ? ' out' : ''}${k === t ? ' now' : ''}" data-qdrop="${k}"><button class="qmdn" data-act="qcgo" data-v="${k}" data-z="day"><b>${+k.slice(8)}</b>${x ? `<em>${x > 0 ? '+' : ''}${x}</em>` : ''}</button>
         ${l.slice(0, 4).map(qChipHtml).join('')}${l.length > 4 ? `<button class="link qmore" data-act="qcgo" data-v="${k}" data-z="day">+${l.length - 4} more</button>` : ''}</div>`; }).join('')}</div>`;
 }
 const qOrder = (a, b) => (b.dateOnly ? 1 : 0) - (a.dateOnly ? 1 : 0) || (a.start || '').localeCompare(b.start || '');
-const qChipHtml = l => `<button class="qchip ${qStateOf(l)}" style="--c:${qColorOfLog(l)}" data-act="qcopen" data-v="${l.id}" draggable="true" data-qlog="${l.id}">${l.dateOnly ? '' : `<small>${qClock(qLogMin(l))}</small> `}${esc(l.title)}</button>`;
+const qChipHtml = l => `<button class="qchip ${l.g ? 'gev' : qStateOf(l)}" style="--c:${qColorOfLog(l)}" data-act="qcopen" data-v="${esc(l.id)}"${l.g ? '' : ` draggable="true" data-qlog="${l.id}"`}>${l.dateOnly ? '' : `<small>${qClock(qLogMin(l))}</small> `}${esc(l.title)}</button>`;
 
 /* --- the week: a top row (no time) and the hours --- */
 function qWeekHtml() {
   const days = [...Array(qAcross())].map((_, i) => qShift(qWeekStart(), i)), t = qToday(), nowM = qMin(new Date().toISOString());
   const head = days.map(k => `<button class="qwh${k === t ? ' now' : ''}" data-act="qcgo" data-v="${k}" data-z="day"><small>${qFmt(k, {weekday: 'short'}).toUpperCase()}</small><b>${+k.slice(8)}</b>${(x => x ? `<em>${x > 0 ? '+' : ''}${x}</em>` : '')(qDayExp(k))}</button>`).join('');
-  const top = days.map(k => `<div class="qwt" data-qdrop="${k}">${qLogsOn(k).filter(l => l.dateOnly).map(l => `<div class="qtopi">${qChipHtml(l)}${qOpenId === l.id ? qCardHtml(l) : ''}</div>`).join('')}</div>`).join('');
+  const top = days.map(k => `<div class="qwt" data-qdrop="${k}">${[...qGOnDay(k), ...qLogsOn(k)].filter(l => l.dateOnly).map(l => `<div class="qtopi">${qChipHtml(l)}${qOpenId === l.id ? qCardHtml(l) : ''}</div>`).join('')}</div>`).join('');
   const cols = days.map(k => {
-    const l = qLogsOn(k).filter(l => !l.dateOnly).sort(qOrder), lanes = [];
+    const l = [...qLogsOn(k), ...qGOnDay(k)].filter(l => !l.dateOnly).sort(qOrder), lanes = [];
     const placed = l.map(x => { const s = qLogMin(x), e = s + qLogLen(x); let i = lanes.findIndex(end => end <= s); if (i < 0) { i = lanes.length; lanes.push(0); } lanes[i] = e; return {x, s, e, i}; });
     const n = Math.max(1, lanes.length);
     return `<div class="qwc${k === t ? ' now' : ''}" data-qdrop="${k}" data-qhours="1">${k === t ? `<i class="qnow" style="top:${nowM / 60 * Q_HOUR}px"></i>` : ''}
       ${placed.map(({x, s, e, i}) => { const st = qStateOf(x), h = Math.max(20, (e - s) / 60 * Q_HOUR - 2);
-        return `<div class="qblk ${st}${qLate(x) ? ' late' : ''}${qOpenId === x.id ? ' open' : ''}" style="top:${s / 60 * Q_HOUR}px;height:${h}px;left:${i / n * 100}%;width:${100 / n}%;--c:${qColorOfLog(x)}" draggable="true" data-qlog="${x.id}">
-          <button class="qbb" data-act="qcopen" data-v="${x.id}"><b>${esc(x.title)}</b><small>${qClock(s)}${st === 'running' ? ', running' : qLate(x) ? ', started?' : ''}</small></button>${st !== 'running' ? `<i class="qrz" data-qrz="${x.id}"></i>` : ''}
+        return `<div class="qblk ${x.g ? 'gev' : st}${qLate(x) ? ' late' : ''}${qOpenId === x.id ? ' open' : ''}" style="top:${s / 60 * Q_HOUR}px;height:${h}px;left:${i / n * 100}%;width:${100 / n}%;--c:${qColorOfLog(x)}"${x.g ? '' : ` draggable="true" data-qlog="${x.id}"`}>
+          <button class="qbb" data-act="qcopen" data-v="${esc(x.id)}"><b>${esc(x.title)}</b><small>${qClock(s)}${st === 'running' ? ', running' : qLate(x) ? ', started?' : ''}</small></button>${st !== 'running' && !x.g ? `<i class="qrz" data-qrz="${x.id}"></i>` : ''}
           ${qOpenId === x.id ? qCardHtml(x) : ''}</div>`; }).join('')}</div>`;
   }).join('');
   const hours = [...Array(24)].map((_, h) => `<span style="top:${h * Q_HOUR}px">${h ? qClock(h * 60) : ''}</span>`).join('');
@@ -69,20 +69,23 @@ function qWeekHtml() {
 
 /* --- the day: a list --- */
 function qDayHtml() {
-  const k = qCur, l = qLogsOn(k).sort(qOrder), subs = qLogs().filter(x => x.day === k && x.parentLog && qStateOf(x) !== 'archived');
+  const k = qCur, l = [...qLogsOn(k), ...qGOnDay(k), ...qMoodsOn(k)].sort(qOrder), subs = qLogs().filter(x => x.day === k && x.parentLog && qStateOf(x) !== 'archived');
   const q = qDayQol(k), x = qDayExp(k);
   return `<div class="qday" data-qdrop="${k}"><p class="mute qsmall">${[x ? `${x > 0 ? '+' : ''}${x} EXP` : '', q != null ? `quality of life ${q.toFixed(2)}` : ''].filter(Boolean).join(', ') || 'Nothing logged yet.'}</p>
-    ${l.map(it => { const st = qStateOf(it), mine = subs.filter(s => s.parentLog === it.id);
-      return `<div class="qrow ${st}${qLate(it) ? ' late' : ''}" style="--c:${qColorOfLog(it)}" draggable="true" data-qlog="${it.id}"><button class="qrh" data-act="qcopen" data-v="${it.id}">
+    ${l.map(it => { if (it.mood) return qMoodRow(it); const st = it.g ? 'gev' : qStateOf(it), mine = subs.filter(s => s.parentLog === it.id);
+      return `<div class="qrow ${st}${qLate(it) ? ' late' : ''}" style="--c:${qColorOfLog(it)}"${it.g ? '' : ` draggable="true" data-qlog="${it.id}"`}><button class="qrh" data-act="qcopen" data-v="${esc(it.id)}">
         <span class="qrt">${it.dateOnly ? 'No time' : qClock(qLogMin(it))}${!it.dateOnly && it.end ? '<br>' + qClock(qMin(it.end)) : ''}</span>
-        <span class="qrb"><b>${esc(it.title)}</b><small>${[st === 'done' ? '' : st === 'due' && qLate(it) ? 'started?' : st, it.parentTitle ? 'in ' + it.parentTitle : '', mine.length ? mine.map(s => s.title + (qStateOf(s) === 'done' ? '' : ' (due)')).join(', ') : ''].filter(Boolean).join(' · ')}</small></span>
-        <span class="qrs">${it.rating ? stars(it.rating) : ''}${(e => e ? `<em>${e > 0 ? '+' : ''}${e}</em>` : '')(expOf(it))}</span></button>
+        <span class="qrb"><b>${esc(it.title)}</b><small>${[it.g ? 'Google: ' + qGName(it.cal) : st === 'done' ? '' : st === 'due' && qLate(it) ? 'started?' : st, it.parentTitle ? 'in ' + it.parentTitle : '', mine.length ? mine.map(s => s.title + (qStateOf(s) === 'done' ? '' : ' (due)')).join(', ') : ''].filter(Boolean).join(' · ')}</small></span>
+        <span class="qrs">${it.rating ? stars(it.rating) : ''}${(e => e ? `<em>${e > 0 ? '+' : ''}${e}</em>` : '')(it.g ? 0 : expOf(it))}</span></button>
         ${qOpenId === it.id ? qCardHtml(it) : ''}</div>`; }).join('') || ''}
     <button class="qdayadd" data-act="qcnew" data-v="${k}">+ Log something on ${qFmt(k, {weekday: 'long'})}</button></div>`;
 }
 
 /* --- a log opened in place --- */
 function qCardHtml(l) {
+  if (l.g) return `<div class="qcard2"><button class="qx" data-act="qcclose" aria-label="Close">x</button><h4>${esc(l.title)}</h4>
+    <p class="qsmall">${qFmt(l.day, {weekday: 'short', month: 'short', day: 'numeric'})}${l.dateOnly ? (l.span > 1 ? `, ${l.span} days` : ', all day') : `, ${qClock(qLogMin(l))} - ${qClock(qMin(l.end))}`}</p>
+    <p class="mute qsmall">From your Google calendar ${esc(qGName(l.cal))}. EXPRO only shows it: change it in Google.</p></div>`;
   const st = qStateOf(l), q = qGet(l.quest), subs = q ? qSubs(q.id) : [], kids = qLogs().filter(x => x.parentLog === l.id);
   const fds = q ? qFields(q) : [], vals = fds.filter(f => l.f && l.f[f.id] != null).map(f => { const v = l.f[f.id];
     return `<p><small>${esc(f.name)}</small> ${f.kind === 'sets' ? v.map(s => `${s.w}${s.w !== '' ? 'x' : ''}${s.r}`).join(', ') : esc([].concat(v).join(', '))}${f.unit ? ' ' + esc(f.unit) : ''}</p>`; }).join('');
@@ -112,7 +115,11 @@ function qCalClick(a, v, b) {
   else if (a === 'qcstep') { const n = v; qCur = n.endsWith('y') ? `${+qCur.slice(0, 4) + (n.startsWith('-') ? -1 : 1)}${qCur.slice(4)}` : n.endsWith('m') ? qMonthShift(qCur, n.startsWith('-') ? -1 : 1) : qShift(qCur, +n); qOpenId = null; }
   else if (a === 'qctoday') { qCur = qToday(); qScrolled = false; }
   else if (a === 'qcgo') { qCur = v; qView = b.dataset.z || 'day'; qOpenId = null; }
-  else if (a === 'qcopen') { qOpenId = qOpenId === v ? null : v; qMove = null; }
+  else if (a === 'qcopen') {
+    qOpenId = qOpenId === v ? null : v; qMove = null;
+    const it = l || qGEvents.find(x => x.id === v);
+    if (qView === 'month' && it) { qView = 'day'; qCur = it.day; qOpenId = v; }   // the month is too small to open things in: go to its day
+  }
   else if (a === 'qcclose') { qOpenId = null; qMove = null; }
   else if (a === 'qcnew') return openModal('e', null, {day: v});
   else if (a === 'qcedit') return openModal('e', l);

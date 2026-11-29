@@ -68,20 +68,22 @@ function renderExpro() {
   if (!loaded) return;
   clearInterval(qThemeT); qThemeT = setInterval(() => { if (page === 'expro' && document.documentElement.dataset.page !== exproTheme()) render(); }, 60e3);
   const ws = $('qWScroll'); if (ws) qWTop = ws.scrollTop;
+  qStreakMemo = null; qGOnRender();
   const first = !qTypes().length; if (first) qSetup = true;   // no types yet: set up first (it stays open until you press Done)
   const setup = qSetup;
-  const top = `<div class="qtop"><button class="go qlogbtn" data-act="qlnew">+ LOG</button><button class="go2" data-act="qpsetup">${setup ? 'DONE SETTING UP' : 'SET UP'}</button></div>`;
+  const top = `<div class="qtop"><button class="go qlogbtn" data-act="qlnew">+ LOG</button><button class="go2 qmoodbtn" data-act="qmood"${qMoodBtnStyle()}>LOG MOOD</button><button class="go2" data-act="qpsetup">${setup ? 'DONE SETTING UP' : 'SET UP'}</button></div>`;
+  const sheets = `${qMoodF ? qMoodHtml() : ''}${qGPick ? qGPickHtml() : ''}`;
   if (setup) {
     el.innerHTML = `<div class="qpage qsetup">${top}${qFreshHtml()}<h2>Set up</h2>
       <p class="mute">Make the types you do things in, nested as deep as you like, and the quests you know you'll do. Each type's gear sets its color, its fields and whether its logs are public.</p>
-      <div class="qlibbig">${qLibHtml(true)}</div><div class="xlbtns"><button class="go" data-act="qlnewt" data-v="">+ NEW TYPE</button>${first ? '' : '<button class="go2" data-act="qpsetup">DONE</button>'}</div></div>`;
+      <div class="qlibbig">${qLibHtml(true)}</div><div class="xlbtns"><button class="go" data-act="qlnewt" data-v="">+ NEW TYPE</button>${first ? '' : '<button class="go2" data-act="qpsetup">DONE</button>'}</div></div>${sheets}`;
     return;
   }
   el.innerHTML = `<div class="qpage">${top}${qFreshHtml()}<div class="qcols">
     <aside class="qlib"><h4 class="qh">LIBRARY</h4><input id="qLibQ" placeholder="Find a quest or type" value="${esc(qLibQ)}" autocomplete="off"><div class="qtree">${qLibHtml()}</div>
       <div class="qladd"><button class="link" data-act="qlnewt" data-v="">+ Type</button><button class="link" data-act="qlnewq" data-v="">+ Quest</button></div></aside>
-    <div class="qmid">${qOpenHtml()}${qCalHtml()}</div>
-    <aside class="qright">${qNumsHtml()}</aside></div></div>`;
+    <div class="qmid">${qOpenHtml()}${qCalHtml()}${qGLineHtml()}</div>
+    <aside class="qright">${qNumsHtml()}${qMoodBoxHtml()}${qStreaksHtml()}</aside></div></div>${sheets}`;
   const s = $('qWScroll'); if (s) { if (qWTop != null && qScrolled) s.scrollTop = qWTop; else qCalAfter(); s.addEventListener('scroll', () => { qWTop = s.scrollTop; }); }
 }
 

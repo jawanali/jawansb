@@ -41,7 +41,7 @@ const qOptRead = v => [...new Set(v.split(',').map(x => x.trim()).filter(Boolean
 function qTypeOpen(id, back, preset = {}) {
   const t = qGet(id);
   qStack.push({t: 'type', id: t ? t.id : null, name: t ? t.name : preset.name || '', parent: t ? t.parent || '' : preset.parent || '', color: t ? t.color || null : null,
-    fields: t ? (t.fields || []).map(f => ({...f, options: [...(f.options || [])]})) : [], pub: t ? (t.pub == null ? '' : t.pub ? 'y' : 'n') : '', drain: t ? !!t.drain : false, back});
+    fields: t ? (t.fields || []).map(f => ({...f, options: [...(f.options || [])]})) : [], pub: t ? (t.pub == null ? '' : t.pub ? 'y' : 'n') : '', gcal: t ? t.gcal || '' : '', drain: t ? !!t.drain : false, back});
   qSheetDraw(); setTimeout(() => { const i = $('qtName'); if (i && !i.value) i.focus(); });
 }
 function qTypeColorNow(s) {   // the color it will have: your pick, or what it gets automatically
@@ -72,12 +72,13 @@ function qTypeHtml(s) {
     <button class="link" data-act="qfadd">+ Add a field</button>
     <label>Its logs on EXP</label>${(p => `<select id="qtPub">${p ? `<option value="">Like ${esc(p.name)} (${qTypePub(p) ? 'public' : 'private'})</option>` : ''}<option value="y"${s.pub === 'y' ? ' selected' : ''}>Public unless I say otherwise</option><option value="n"${s.pub === 'n' || (!p && s.pub === '') ? ' selected' : ''}>Private unless I say otherwise</option></select>`)(qGet(s.parent))}
     <label class="chk"><input type="checkbox" id="qtDrain"${s.drain ? ' checked' : ''}> Draining: its logs take EXP away</label>
+    ${typeof qGOn === 'function' && qGOn() ? (p => `<label>Google Calendar</label><select id="qtGcal"><option value="">${p ? `Like ${esc(p.name)}` : `Your logs' calendar (${esc(qGName(qGTarget()))})`}</option>${((qCfg().gcal || {}).cals || []).filter(c => c.write).map(c => `<option value="${esc(c.id)}"${s.gcal === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="none"${s.gcal === 'none' ? ' selected' : ''}>Don't send its logs to Google</option></select>`)(qGet(s.parent)) : ''}
     <div class="xlbtns"><button class="go" data-act="qtsave">SAVE</button><button class="go2" data-act="qsx">CANCEL</button></div>
     ${t ? `<button class="link qdel" data-act="qtdel">${s.del ? 'Tap again to delete this type' : 'Delete this type'}</button>` : ''}`;
 }
 function qTypeRead(s) {   // what's typed in the sheet right now
   if (!$('qtName')) return;
-  s.name = $('qtName').value; s.parent = $('qtParent').value; s.pub = $('qtPub').value; s.drain = $('qtDrain').checked;
+  s.name = $('qtName').value; s.parent = $('qtParent').value; s.pub = $('qtPub').value; if ($('qtGcal')) s.gcal = $('qtGcal').value; s.drain = $('qtDrain').checked;
   document.querySelectorAll('[data-qf]').forEach(x => { const f = s.fields[+x.dataset.qf], k = x.dataset.k; if (!f) return; f[k] = k === 'options' ? qOptRead(x.value) : x.value; });
 }
 async function qTypeSave(s) {
@@ -86,7 +87,7 @@ async function qTypeSave(s) {
   const clash = qTypes().find(t => t.id !== s.id && key(t.name) === key(name) && (t.parent || '') === (s.parent || ''));
   if (clash) return flash(`There's already a ${name} there`);
   const old = qGet(s.id), fields = s.fields.filter(f => f.name.trim()).map(f => ({id: f.id || qId('f'), name: f.name.trim(), kind: f.kind || 'text', options: ['choice', 'multi'].includes(f.kind) ? f.options || [] : undefined, unit: f.kind === 'number' ? (f.unit || '').trim() || undefined : undefined}));
-  const t = {...(old || {id: qId('ty'), kind: 'type', is_public: false, created: new Date().toISOString()}), name, parent: s.parent || undefined, color: s.color || undefined, fields, pub: s.pub === '' ? undefined : s.pub === 'y', drain: s.drain || undefined};
+  const t = {...(old || {id: qId('ty'), kind: 'type', is_public: false, created: new Date().toISOString()}), name, parent: s.parent || undefined, color: s.color || undefined, fields, pub: s.pub === '' ? undefined : s.pub === 'y', gcal: s.gcal || undefined, drain: s.drain || undefined};
   const saves = [t];
   if (old && old.name !== name) qLogs().filter(l => (l.types || []).includes(old.name)).forEach(l => saves.push({...l, types: l.types.map(n => n === old.name ? name : n)}));   // logs show the new name
   if (!await qPut(saves, old ? `Saved ${name}` : `Made the type ${name}`)) return;

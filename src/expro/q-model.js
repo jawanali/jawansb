@@ -76,6 +76,10 @@ const qLogsOf = id => qLogs().filter(l => l.quest === id);
 const qUsual = q => { const l = qLogsOf(q.id).filter(x => x.state === 'done' && !x.dateOnly && x.minutes).slice(-5); return l.length ? Math.round(l.reduce((s, x) => s + x.minutes, 0) / l.length) : 60; };
 const qStateOf = l => l.state || 'done';
 
+/* --- EXPRO's private settings: one record (Google Calendar, which streaks are important, what's folded away) --- */
+const qCfg = () => all.find(x => x.id === 'qcfg') || {id: 'qcfg', kind: 'qcfg', is_public: false};
+const qCfgSave = (patch, msg) => qPut([{...qCfg(), ...patch}], msg);
+
 /* --- saving: several items at once. Nothing here ever talks to Google. --- */
 async function qPut(list, msg) {
   list = list.filter(Boolean); if (!list.length) return true;
