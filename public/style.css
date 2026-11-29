@@ -457,7 +457,7 @@ h3{
   align-items:flex-start;
   overflow:auto;
   padding:calc(16px + env(safe-area-inset-top,0px)) 12px 24px;
-  z-index:5
+  z-index:15   /* above anything opened on the EXPRO calendar (7), below type settings opened from the form (20) */
 }
 
 .modal{
