@@ -1337,3 +1337,50 @@ textarea{
 .xnneed .tag{font-size:12px;padding:4px 8px;margin:0}
 .xlcard.xnq .xgadd{display:flex;gap:6px;margin-top:8px}.xlcard.xnq .xgadd input{flex:1;min-width:0;width:auto;margin:0}.xlcard.xnq .xgadd .go2{width:auto;flex:none;margin:0;padding:6px 14px;font-size:13px}
 .xtb{gap:10px}
+
+/* --- calendar views --- */
+.xvbar{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.xvbar .xltabs{flex-wrap:wrap;min-width:0}
+.xvbar .xltabs .tag{padding:8px 11px;font-size:13px}
+@media (min-width:1101px){.xl.xl3.wide{grid-template-areas:"mid mid mid" "left . right";grid-template-columns:330px minmax(0,1fr) 370px}}
+@media (min-width:761px) and (max-width:1100px){.xl.xl3.wide{grid-template-areas:"mid mid" "left right"}}
+@media (max-width:760px){.xvbar>.link{display:none}}
+.xvhour{height:70vh;overflow-y:auto;margin-top:10px}
+.xvhour .xlcol{background-image:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px calc(var(--px) * 1px)),repeating-linear-gradient(to bottom,color-mix(in srgb,var(--line) 40%,transparent) 0 1px,transparent 1px calc(var(--px) * .25px))}
+.xvweek{overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scroll-padding-left:var(--gut,40px);margin-top:10px}
+.xvweek .xlgrid{--gut:40px;width:calc(var(--gut) + (100% - var(--gut)) / var(--across) * var(--days))}
+.xvweek .xlghead,.xvweek .xlgbody{grid-template-columns:var(--gut) repeat(var(--n),minmax(0,1fr))}
+.xvweek .xlhours,.xvweek .xlghead>span{position:sticky;left:0;z-index:5;background:var(--card)}
+.xvweek .xlcol,.xvweek .xlgh{scroll-snap-align:start}
+.xvmonth{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-top:10px}
+.xvmonth>small{text-align:center;font-size:10px;color:var(--mute)}
+.xvd{display:flex;flex-direction:column;gap:2px;min-height:108px;padding:4px;border:1px solid var(--line);cursor:pointer;min-width:0}
+.xvd.out{opacity:.4}.xvd.now{outline:2px solid var(--ink);outline-offset:-2px}
+.xvd>b{display:flex;justify-content:space-between;font-size:13px}
+.xvd em{font-style:normal;font-size:11px}.xvd em.qg{color:#2a9d5c}.xvd em.qm{color:#e69500}.xvd em.qb{color:#d92d20}
+.xvd small{font-size:10px;color:var(--mute)}
+.xvm{display:block;font-size:11px;line-height:1.3;padding:1px 4px;border-left:3px solid var(--ink);background:color-mix(in srgb,var(--ink) 10%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xvm.due{font-style:italic;background:none;border:1px dotted var(--ink);border-left:3px solid var(--ink)}
+@media (max-width:600px){.xvd{min-height:76px;padding:2px}.xvm{font-size:9px;padding:0 2px;border-left-width:2px}.xvd em{display:none}}
+.xvboard{display:grid;grid-template-columns:repeat(4,minmax(170px,1fr));gap:8px;overflow-x:auto;align-items:start}
+.xvcol{display:grid;gap:6px;align-content:start;min-height:200px;padding:6px;border:1px solid var(--line)}
+.xvcol .xlqh{margin:0}
+.xvcard{display:grid;gap:4px;padding:8px;background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--line)}
+.xvcard[data-xvc]{cursor:grab;user-select:none}
+.xvcard>span{display:flex;gap:12px;font-size:13px}
+.xvover{outline:2px solid var(--ink);outline-offset:-2px}
+.xvtime{overflow-x:auto;margin-top:10px}
+.xvtr{display:grid;grid-template-columns:130px repeat(21,minmax(24px,1fr));align-items:stretch;min-width:max-content}
+.xvth button{background:none;border:0;color:var(--ink);font:inherit;font-size:11px;padding:2px 0;cursor:pointer;display:grid;justify-items:center}
+.xvth button.now{outline:2px solid var(--ink);outline-offset:-2px}.xvth small{font-size:9px;color:var(--mute)}
+.xvtr>span:first-child,.xvname{position:sticky;left:0;z-index:2;background:var(--card)}
+.xvname{border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:12px;text-align:left;padding:6px 6px 6px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;min-width:0}
+.xvc{display:flex;align-items:center;justify-content:center;min-height:30px;border-bottom:1px solid var(--line);border-left:1px solid color-mix(in srgb,var(--line) 50%,transparent);cursor:copy}
+.xvc.now{background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.xvc.span{background-image:linear-gradient(to bottom,transparent 46%,var(--mute) 46% 54%,transparent 54%)}
+.xvc button{--c:var(--ink);width:18px;height:18px;padding:0;border:2px solid var(--c);background:var(--c);color:var(--bg);font-size:10px;line-height:1;cursor:pointer}
+.xvc button.plan{background:var(--card);color:var(--ink);border-style:dotted}
+.xvc button.due{transform:rotate(45deg);width:13px;height:13px;font-size:0}
+.xlover{grid-template-columns:minmax(0,1fr)}.xlover>*,.xlover>.xlday>*{min-width:0}   /* wide views scroll inside, never the page */
+.xvweek .xlghead>span{align-self:stretch;margin-right:-2px}
+.xlmid{grid-template-columns:minmax(0,1fr)}.xlmid>*{min-width:0}

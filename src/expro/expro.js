@@ -133,8 +133,7 @@ function renderExpro() {
       ${xpView > t ? '<p class="mute">Nothing to log yet: this day hasn\'t happened.</p>' : `<ul class="xllist">${[...acts.map(a => [a.start || '', xpRow(a)]), ...xpMoods().filter(m => m.day === xpView).map(m => [m.at, xpMoodRow(m)])].sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]).join('') || '<li class="mute xlnone">Nothing logged yet.</li>'}</ul>
       ${xpLog ? xpLogForm() : `${xpQuickHtml()}${xpForm ? '' : `<div class="xlbtns"><button class="go" data-act="xllog">+ LOG</button><button class="go2 xlmoodbtn" data-act="xlmood"${xpMoodBtnStyle()}>LOG MOOD</button>${xpView === t && (new Date().getHours() >= 17 || new Date().getHours() < 4) ? '<button class="go2 xlbedbtn" data-act="xlbed">GOING TO BED</button>' : ''}</div>`}`}`}
     </div>`;
-  const overview = `<div class="xlover"><div class="xltabs">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']].map(([l, n]) => `<button class="tag${xpLevel === l ? ' on' : ''}" data-act="xllevel" data-v="${l}">${n}</button>`).join('')}</div>
-    ${xpLevel === 'day' ? xpSchedHtml(xpView) : xpLevel === 'week' ? xpPlotHtml() + xpWeekHtml() : xpLevel === 'month' ? xpMonthHtml() : xpYearHtml()}</div>`;
+  const overview = xvHtml();   // the calendar, in whichever view you're on (expro-views.js)
   // three columns on a wide screen: coming up | to do, today, the calendar | quality of life, streaks, numbers.
   // On a phone they stack: the middle first, then coming up, then the right side
   el.innerHTML = `<div class="xl xl3">
@@ -163,6 +162,7 @@ function renderExpro() {
   ${xtSheetsHtml()}
   ${xnQ ? xnEditHtml() : ''}
   ${xpWiz ? xpWizHtml() : xpBed ? xpBedHtml() : ''}`;
+  xvAfter();
   if (xpLog) setTimeout(() => $('xlT') && !$('xlT').value && $('xlT').focus({preventScroll: true}));
 }
 const xpWizSeen = {};
