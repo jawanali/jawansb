@@ -548,7 +548,7 @@ function renderSet() {
     <label>Title</label><input id="sIntroT" value="${esc(st.introTitle || INTRO_TITLE)}">
     <label>Text</label><textarea id="sIntro" rows="9">${esc(st.intro || INTRO_TEXT)}</textarea>
     <div class="srow"><button class="go2" data-act="saveintro">SAVE INTRO</button><button class="link" data-act="resetintro">Back to the original text</button></div>
-    <h2>Edit tags</h2><p class="mute">Pick a color for each tag. The text color is chosen automatically so it stays readable.</p>` +
+    <h2>Edit tags</h2><p class="mute">Pick a color for each tag. The text color is chosen automatically so it stays readable.</p><p><button class="link" data-act="go" data-v="expro" data-xtopen="1">Tag Editor: names, nesting, fields</button></p>` +
     KINDS.map(([k, l]) => { const names = uniq(k, E.flatMap(e => tagsOf(e, k))).sort((a, b) => key(a).localeCompare(key(b)));
       return `<h3>${l.toUpperCase()}</h3>` + (names.map(n => `<div class="srow"><span class="chip" style="${ts(k, n)}">${esc(n)}</span><input type="color" value="${tcol(k, n)}" data-k="${k}" data-v="${esc(n)}"><button class="link" data-act="resetc" data-k="${k}" data-v="${esc(n)}">Reset</button></div>`).join('') || '<p class="mute">No tags yet.</p>'); }).join('');
 }

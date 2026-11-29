@@ -144,6 +144,7 @@ function renderExpro() {
       ${low.length ? `<div class="xlwarn"><b>Quality of life is under 2.5</b> ${low.map(x => `${x.n.toLowerCase()}: ${x.q.toFixed(2)}`).join(', ')}</div>` : ''}
       ${alerts.map(x => `<div class="xlwarn"><b>${esc(x)}</b></div>`).join('')}
       ${!rec && xpLive() ? `<button class="go xlmorning" data-act="xlwiz">GOOD MORNING: LOG YOUR WAKE-UP</button>` : ''}
+      ${xtBarHtml()}
       ${xpView === t ? xpTodoHtml() : xpView > t ? xpPlannedHtml(xpView) : ''}
       ${dayCard}
       ${overview}
@@ -158,6 +159,7 @@ function renderExpro() {
   ${xpThing ? xpThingHtml() : ''}
   ${xpMoodF ? xpMoodHtml() : ''}
   ${xqShow ? xqPreviewHtml() : ''}
+  ${xtSheetsHtml()}
   ${xpWiz ? xpWizHtml() : xpBed ? xpBedHtml() : ''}`;
   if (xpLog) setTimeout(() => $('xlT') && !$('xlT').value && $('xlT').focus({preventScroll: true}));
 }
@@ -246,6 +248,7 @@ function xpLogSave(more) {
   const prev = [...xpActs()].reverse().find(a => key(a.title) === key(title));   // the same thing again: same tags
   const a = {id: xpId('a'), kind: 'act', is_public: false, title: part ? `${title}: ${part}` : title, x: part ? {part} : undefined, day: xpView, start: start.toISOString(), end: end.toISOString(), minutes: m, rating: xpLog.rating,
     types: xpLog.types || (prev ? prev.types : []), people: prev ? prev.people : [], places: prev ? prev.places : [], goal: xpLog.goal, ev: xpLog.ev, created: new Date().toISOString(), ...xpExtras(xpLog)};
+  if (xpLog.quests && key(xpLog.qt) === key(title)) Object.assign(a, xpLog.as, {quests: xpLog.quests});   // logged from a tag: filed where you tapped
   const saves = [a], g = part && xpLog.goal && all.find(x => x.id === xpLog.goal), done = $('xlPD') && $('xlPD').checked;
   if (g) {   // the piece: added if it's new, checked off if you said it's done
     const l = g.pieces || [], has = l.some(p => key(p.n) === key(part));

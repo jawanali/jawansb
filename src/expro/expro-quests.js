@@ -124,6 +124,11 @@ function xqPlan(items) {
   const parents = new Map(); quests.forEach(q => (q.subs || []).forEach(s => parents.set(s.q, [...(parents.get(s.q) || []), q.id])));
   quests.forEach(q => (q.tags || []).forEach(t => { if (tags.has(t)) tags.get(t).used += (logs.get(q.id) || new Set()).size; }));
   const untagged = [...quests.values()].filter(q => !parents.has(q.id) && !q.tags.length).map(q => q.id);
+  // a tag you've renamed or made yourself is the same tag: no second one by that name
+  const stored = items.filter(x => x.kind === 'tag'), mine = new Map(stored.flatMap(t => [t.name, ...(t.aka || [])].map(n => [norm(n), t.id])));
+  const same = new Map([...tags.values()].filter(t => !stored.some(x => x.id === t.id) && mine.has(norm(t.name))).map(t => [t.id, mine.get(norm(t.name))]));
+  same.forEach((to, from) => tags.delete(from));
+  [...tags.values(), ...quests.values()].forEach(o => { if (o.parent) o.parent = same.get(o.parent) || o.parent; if (o.tags) o.tags = [...new Set(o.tags.map(t => same.get(t) || t))]; });
   return {tags: [...tags.values()], quests: [...quests.values()], links, logs, parents, untagged, imported};
 }
 

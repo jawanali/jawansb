@@ -15,7 +15,8 @@ const OWNER = 'jawanali@gmail.com';
 import xp1 from './expro/expro.js'; import xp2 from './expro/expro-food.js'; import xp3 from './expro/expro-am.js'; import xp4 from './expro/expro-cal.js';
 import xp5 from './expro/expro-goals.js'; import xp6 from './expro/expro-patterns.js'; import xp7 from './expro/expro-gcal.js'; import xp8 from './expro/expro-things.js';
 import xp9 from './expro/expro-mood.js'; import xp10 from './expro/expro-quests.js';
-const EXPRO_CODE = [xp1, xp2, xp3, xp4, xp5, xp6, xp7, xp8, xp9, xp10].join('\n;\n');
+import xp11 from './expro/expro-tags.js';
+const EXPRO_CODE = [xp1, xp2, xp3, xp4, xp5, xp6, xp7, xp8, xp9, xp10, xp11].join('\n;\n');
 const FROM_ADDR = 'newsletter@jawansb.com';
 const LIST = 'Newsletter';   // the name of the subscriber list (a "segment") in Resend; made automatically if missing
 const SB_URL = 'https://kbrizeqpoiqgimewxixw.supabase.co', SB_KEY = 'sb_publishable_sGD5U1QpwoL4Aa4zO28c4w_0IjhUAJm';
