@@ -79,7 +79,7 @@ function xpThingHtml() {
       ${o.r.length ? `<p>${xpAvg(o.r).toFixed(1)} stars on average</p>` : ''}${hrs.length >= 3 ? `<p>Usually around ${xpMinTxt(hrs[hrs.length >> 1] * 60)}, for ${dur(xpUsualMin(o))}</p>` : ''}
       ${tn && tn.learned ? `<p class="${tn.tone > 0 ? 'good' : tn.tone < 0 ? 'bad' : ''}">${tn.tone > 0 ? 'Good for you' : tn.tone < 0 ? 'Bad for you' : 'No clear effect'}: ${tn.a.toFixed(2)} on days with it, ${tn.b.toFixed(2)} without</p>` : ''}
       ${recent.map(a => `<p class="mute">${xpFmt(a.day, {month: 'short', day: 'numeric'})}: ${a.minutes > 1 ? dur(a.minutes) + ', ' : ''}${a.rating || '-'} stars</p>`).join('')}</div></div>
-    <div class="xlbtns"><button class="go" data-act="xlthinglog">LOG IT</button>${o.what && XP_QUICK.some(x => x[0] === o.what) ? '' : `<button class="go2" data-act="xlquickset" data-v="${esc(o.k)}">${q ? 'TAKE OFF QUICK LOG' : 'ADD TO QUICK LOG'}</button>`}</div>
+    <div class="xlbtns"><button class="go" data-act="xlthinglog">LOG IT</button></div>
     <label>Rename it everywhere (a name you already use merges the two)</label>
     <div class="xlrowin"><input id="xlRename" value="${esc(o.t)}" maxlength="80" autocomplete="off" list="xlAllTitles"><button class="go2" data-act="xlrename">RENAME</button></div>
     <datalist id="xlAllTitles">${xpTitles().filter(x => x.k !== o.k).map(x => `<option value="${esc(x.t)}">`).join('')}</datalist>
@@ -116,10 +116,7 @@ function xpQuickGrid() {
     <div class="xlqfoot">${hidden ? `<button class="link" data-act="xlquickall">Show all (${hidden} more)</button>` : xpQuickAll ? '<button class="link" data-act="xlquickall">Show fewer</button>' : ''}<button class="link" data-act="xlquickedit">${xpQuickEdit ? 'Done' : 'Edit'}</button></div>`;
 }
 function xpLogLike(o) {   // the log form, filled in from something you've done before
-  const n = new Date(), m = xpUsualMin(o);
-  xpForm = null; xpLevel = 'day';
-  xpLog = {title: o.t, types: o.types, goal: o.goal, end: p2(n.getHours()) + ':' + p2(n.getMinutes()), h: Math.floor(m / 60), m: m % 60, rating: 0, touched: true};
-  renderExpro(); setTimeout(() => { const f = document.querySelector('.xlform'); if (f) f.scrollIntoView({block: 'center', behavior: 'smooth'}); });
+  xlgLike({title: o.t, types: o.types, goal: o.goal, mins: xpUsualMin(o)});
 }
 
 /* --- numbers by tag --- */

@@ -111,9 +111,14 @@ function xlgDraw() {
     else if (f.type === 'calories') { const words = Object.values(g.f).filter(x => typeof x === 'string' && isNaN(+x)).join(', '), est = words ? Math.round(xpFood(words).kcal) : 0;
       body = `<input type="number" inputmode="numeric" ${a} value="${v ?? ''}" placeholder="${est ? 'About ' + est : ''}">`; }
     else body = `<input ${a} type="${f.type === 'number' || f.type === 'year' ? 'number' : f.type === 'date' ? 'date' : 'text'}"${f.type === 'number' ? ' step="any" inputmode="decimal"' : ''} value="${esc(v == null ? '' : Array.isArray(v) ? v.join(', ') : String(v))}" placeholder="${f.type === 'names' ? 'Names, with commas' : esc(f.unit || '')}">`;
+    if (k === 'Pieces') { const on = String(Array.isArray(v) ? v.join(', ') : v || '').split(',').map(xlgNorm), more = xpPieces().filter(p => !on.includes(xlgNorm(p.n))).slice(0, 24);   // what you've worn before, to tap
+      if (more.length) body += `<div class="xltogs">${more.map(p => `<button type="button" class="tag" data-act="xgpiece" data-v="${esc(p.n)}">${esc(p.n)}</button>`).join('')}</div>`; }
+    if (k === 'Sets' && !v && xlgLastSets()) body += ' <button type="button" class="link" data-act="xglast">Same as last time</button>';
     return `<label>${esc(k)}${f.unit ? ` (${esc(f.unit)})` : ''}</label>${body}`;
   }).join('');
 }
+
+const xlgLastSets = () => { const a = [...xpActs()].reverse().find(a => a.what === 'exercise' && a.x && a.x.sets && a.x.sets.length); return a && a.x.sets.map(s => [s.lift, String(s.w || ''), String(s.reps || '')]); };
 
 /* --- saving. app.js calls this before it saves: false stops it, otherwise fields to add and work to do once saved --- */
 function xlgQuests(m) {   // the quest and sidequests named in the form: the ones there already, new ones made
@@ -176,7 +181,9 @@ async function xlgSave(asDraft) {
     } else await xpSave([...Q2.save(), {id: xpId('pl'), kind: 'plan', is_public: false, created: new Date().toISOString(), title: name, quests, types: draft.types, due: p.due || undefined, days: p.days.length ? p.days : undefined, desc}], `"${name}" is planned`);
     $('modal').hidden = true; return false;
   }
-  const as = xtAs(last.id);
+  const built = xtAs(last.id), derived = xlgDerived(m, chain.map(c => c.id), f), as = derived.what && (!built.what || built.what === derived.what) ? derived : built;
+  // a quest that came from a goal keeps counting toward it
+  const goal = chain[0].goal && all.find(x => x.id === chain[0].goal && x.kind === 'goal' && !x.done);
   if (g.mode === 'start') {
     await xpSave([...Q2.save(), {id: xpId('rn'), kind: 'run', is_public: false, title: name, quests, types: draft.types, people: draft.people, places: draft.places, desc: edGet().text || undefined, html: edGet().html || undefined, f: extra, start: new Date().toISOString(), act: g.act, pub}], `"${name}" started`);
     $('modal').hidden = true; return false;
@@ -186,7 +193,8 @@ async function xlgSave(asDraft) {
   const end = new Date($('e').value), day = xpKey(new Date(+start - 4 * 36e5)), today = xpToday();
   const repeats = chain.some(q => q.repeat);
   const fields = {f: extra, quests,
-    ...(g.act || (repeats && !pub) ? {kind: 'act', day, onExp: pub, num: pub ? (draft.old && draft.old.num) || nextNum(ents()) : undefined, ...as, created: new Date().toISOString()} : {})};
+    ...(goal ? {goal: goal.id} : {}), ...(g.ev ? {ev: g.ev} : {}),
+    ...(g.act || ((repeats || as.what) && !pub) ? {kind: 'act', day, onExp: pub, num: pub ? (draft.old && draft.old.num) || nextNum(ents()) : undefined, ...as, ...(goal && chain.length > 1 ? {x: {...as.x, part: last.title}} : {}), created: new Date().toISOString()} : {})};
   const run = draft.old && draft.old.run;
   if (run && run.ev) fields.ev = run.ev;
   const leafDone = chain.length > 1 && !xlgOpenSubs(Q2.get, Q2.get(last.id)).length;
@@ -198,6 +206,8 @@ async function xlgSave(asDraft) {
       if (whole) Q2.keep({...Q2.get(chain[0].id), done: today});
     }
     saves.push(...Q2.save());
+    if (goal && (whole || (chain.length > 1 && leafDone))) saves.push({...goal, done: whole ? today : goal.done,
+      pieces: goal.pieces && goal.pieces.map(p => chain.length > 1 && leafDone && xlgNorm(p.n) === xlgNorm(last.title) ? {...p, done: today} : p)});
     // a plan goes once what it named is done; a quest with sidequests waits until it's complete
     if (run && run.plan && !repeats && (whole || leafDone || (chain.length === 1 && !(chain[0].subs || []).length))) gone.push(run.plan);
     if (saves.length) await xpSave(saves);
@@ -250,6 +260,35 @@ function xlgFor(id, mode) {
   draft.lg.mode = mode; draft.types = [...types]; $('s').value = loc(new Date(Date.now() - mins * 6e4)); updExp();
   drawDraft();
 }
+// the form filled in from something else: a past log, a goal, a planned event, a suggestion
+function xlgLike(o) {
+  openModal('e');
+  if (!draft.lg) return;
+  const m = xlgQ(), past = [...xpActs()].reverse().find(a => xlgNorm(a.title) === xlgNorm(o.title) && m.links(a).length);
+  const id = (o.quests || [])[0] || (o.goal && ([...m.quests.values()].find(q => q.goal === o.goal) || {}).id) || (xlgFind(m, o.title) || {}).id || (past && m.links(past)[0]);
+  const chain = id ? xlgChain(m, id) : [];
+  $('t').value = chain.length ? m.quests.get(chain[0]).title : o.title;
+  draft.lg.path = chain.slice(1).map(i => ({id: i, name: m.quests.get(i).title}));
+  if (o.part && !draft.lg.path.length) { const s = id && xlgSubsOf(m, id).find(q => xlgNorm(q.title) === xlgNorm(o.part)); draft.lg.path = [s ? {id: s.id, name: s.title} : {id: null, name: o.part}]; }
+  draft.types = [...(o.types && o.types.length ? o.types : id ? xtQuestTypes(m, id) : [])];
+  draft.lg.ev = o.ev;
+  const mins = o.mins || 30, s = o.start != null ? new Date(+new Date((o.day || xpToday()) + 'T00:00') + o.start * 6e4) : new Date(Date.now() - mins * 6e4);
+  $('s').value = loc(s); $('e').value = loc(new Date(+s + mins * 6e4)); updExp();
+  drawDraft();
+}
+// what the older numbers (bathroom, closet, exercise, calories) read: worked out from the tag's fields
+function xlgDerived(m, ids, f = {}) {
+  const tags = new Set(xlgTagChain(m));
+  if (tags.has('tg-bathroom') && f['Pee or poop']) { const l = [].concat(f['Pee or poop']); return {what: 'bm', x: {t: l.length > 1 ? 'both' : String(l[0]).toLowerCase()}}; }
+  if (tags.has('tg-outfit') && f.Pieces) return {what: 'outfit', x: {pieces: f.Pieces}};
+  if (tags.has('tg-workout')) {
+    const kind = String(f.Kind || ['run', 'swim', 'bike', 'lift'].find(k => ids.includes('q-' + k)) || '').toLowerCase();
+    if (kind === 'lift') return {what: 'exercise', x: {kind, sets: (f.Sets || []).filter(r => r[0]).map(r => ({lift: r[0], w: +r[1] || 0, reps: +r[2] || 0}))}};
+    if (kind) return {what: 'exercise', x: {kind, dist: +f.Distance || null, unit: 'mi'}};
+  }
+  if (tags.has('tg-food') && f['What you ate']) { const e = xpFood(f['What you ate']); return {what: 'breakfast', x: {text: f['What you ate'], kcal: Math.round(+f.Calories || e.kcal), items: e.items.map(i => ({n: i.part, kcal: i.kcal != null ? Math.round(i.kcal) : null}))}}; }
+  return {};
+}
 function xlgAdd(v) {
   const g = draft.lg, name = String(v || '').trim(); if (!name) return;
   g.path.push({id: null, name}); g.typed = '';
@@ -281,6 +320,8 @@ document.addEventListener('click', ev => {
   else if (a === 'xgopt') { if (b.dataset.multi) { const l = g.f[k] || []; g.f[k] = l.includes(v) ? l.filter(x => x !== v) : [...l, v]; } else g.f[k] = g.f[k] === v ? undefined : v; }
   else if (a === 'xgrow') { const d = xlgFields(xlgQ()).find(x => x.name === v), blank = (d.cols && d.cols.length ? d.cols : ['Item']).map(() => ''); g.f[v] = [...(g.f[v] && g.f[v].length ? g.f[v] : [blank]), [...blank]]; }
   else if (a === 'xgimgx') delete g.f[v];
+  else if (a === 'xgpiece') g.f.Pieces = [g.f.Pieces && String(g.f.Pieces), v].filter(Boolean).join(', ');
+  else if (a === 'xglast') g.f.Sets = xlgLastSets();
   else return;
   xlgDraw();
 });

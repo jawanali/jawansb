@@ -29,7 +29,7 @@ function xvWeekHtml() {
   if (!xvFrom || xpGap(xvFrom, xvLeft) < 4 || xpGap(xvFrom, xvLeft) > 24) xvFrom = xpShift(xvLeft, -14);
   const days = [...Array(35)].map((_, i) => xpShift(xvFrom, i)), n = xvAcross();
   return `<div class="xlday">${xvNav(`${xvShort(xvLeft)} - ${xvShort(xpShift(xvLeft, n - 1))}`, 7, `<button class="link" data-act="xvacross">${n === 7 ? '3 days' : '7 days'}</button>`)}
-    <div class="xvweek" style="--across:${n};--days:35" data-from="${xvFrom}">${xpGridHtml(days, 36)}</div><div class="xlbtns"><button class="go2" data-act="xlevnew" data-v="${xpView}">+ PLAN</button></div></div>${xpPlotHtml()}`;
+    <div class="xvweek" style="--across:${n};--days:35" data-from="${xvFrom}">${xpGridHtml(days, 36)}</div><div class="xlbtns"><button class="go2" data-act="xlevnew" data-v="${xpView}">+ PLAN</button></div></div>`;
 }
 /* --- a big month: what's on each day; drag an event or a plan to another day --- */
 const xvChip = (cls, title, color, attrs) => `<span class="xvm ${cls}"${color ? ` style="border-left-color:${color}"` : ''} ${attrs}>${esc(title)}</span>`;

@@ -5,6 +5,7 @@
    - THE QUEST EDITOR: rearrange a quest's sidequests, say which are needed, optional or fail it, how it repeats. */
 
 /* --- the strip --- */
+const XN_DUE = {exercise: 'q-workout', shower: 'q-shower', minox: 'q-minox', prayer: 'q-prayer'};   // the daily ones: which quest LOG opens
 function xnStripHtml() {
   const t = xpToday(), n = new Date(), now = n.getHours() * 60 + n.getMinutes(), logged = xpLoggedOn(xpKey(n));
   const runs = xlgRuns(), going = new Set(runs.map(r => r.ev || r.plan));
@@ -21,9 +22,9 @@ function xnStripHtml() {
     ...plans.map(p => row(p.due && p.due < t ? ' warn' : '', `<span class="xlgrab" data-xnplan="${p.id}" title="Drag onto the calendar">::</span>`, xpTagColor(p), name(p.title, due(p)),
       `<button class="go2" data-act="xgplango" data-v="${p.id}">STARTED</button><button class="link" data-act="xntime" data-v="${p.id}">Set time</button>${x(p.id)}`)),
     ...todo.map(i => row(`${i.hound || i.pushes >= 2 ? ' hound' : ''}${i.warn ? ' warn' : ''}${i.wait ? ' wait' : ''}`, i.g && (i.left || i.open) ? `<span class="xlgrab" data-goal="${i.g.id}" title="Drag onto the calendar">::</span>` : '', i.g && !(i.hound || i.pushes >= 2) ? xpTagColor(i.g) : null,
-      name(i.n, [i.left ? dur(i.left) : '', i.note].filter(Boolean).join(', '), `data-act="${i.g ? 'xlgoal' : 'xlform'}" data-v="${i.g ? i.g.id : i.form}"`),
-      `${i.g ? (i.left || i.open ? `<button class="go2" data-act="xlgoallog" data-v="${i.g.id}">LOG</button>` : '') : `<button class="go2" data-act="xlform" data-v="${i.form}">LOG</button>`}${i.warn ? '' : `<button class="link" data-act="xllater" data-v="${esc(i.key)}">Later</button>`}`))];
-  return `<div class="xltodo xnstrip"><div class="xltodoh"><h4 class="xlqh">NOT ON THE CALENDAR YET</h4><button class="link" data-act="xlgoalnew">+ Goal</button></div>${rows.join('') || '<p class="mute xlnone">Nothing waiting.</p>'}</div>`;
+      name(i.n, [i.left ? dur(i.left) : '', i.note].filter(Boolean).join(', '), i.g ? `data-act="xlgoal" data-v="${i.g.id}"` : `data-act="xnq" data-v="${XN_DUE[i.am]}"`),
+      `${i.g ? (i.left || i.open ? `<button class="go2" data-act="xlgoallog" data-v="${i.g.id}">LOG</button>` : '') : `<button class="go2" data-act="xnq" data-v="${XN_DUE[i.am]}">LOG</button>`}${i.warn ? '' : `<button class="link" data-act="xllater" data-v="${esc(i.key)}">Later</button>`}`))];
+  return `<div class="xltodo xnstrip"><div class="xltodoh"><h4 class="xlqh">NOT ON THE CALENDAR YET</h4></div>${rows.join('') || '<p class="mute xlnone">Nothing waiting.</p>'}</div>`;
 }
 
 /* --- Morning and Night Routine --- */
@@ -108,8 +109,10 @@ function xnQSave() {
   const {built, used, ...rest} = q;
   const next = {...rest, title, repeat: f.repeat ? 'd' : undefined, any: f.subs.length && +f.any > 0 ? +f.any : undefined, done: !f.repeat && f.done ? q.done || xpToday() : undefined,
     subs: f.subs.length ? f.subs.map(({title, ...s}) => s) : undefined};
+  const goal = q.goal && all.find(x => x.id === q.goal && x.kind === 'goal');   // a goal's quest: finishing it finishes the goal
+  const also = goal && !f.repeat && !!goal.done !== !!f.done ? [{...goal, done: f.done ? xpToday() : undefined}] : [];
   xnQ = null;
-  xpSave(JSON.parse(JSON.stringify([next, ...made], (k, v) => k === 'used' || k === 'built' ? undefined : v)), `"${title}" saved`);
+  xpSave(JSON.parse(JSON.stringify([next, ...made], (k, v) => k === 'used' || k === 'built' ? undefined : v)).concat(also), `"${title}" saved`);
 }
 function xnRedraw() { const c = document.querySelector('.xnq'), y = c ? c.scrollTop : 0; renderExpro(); const n = document.querySelector('.xnq'); if (n) n.scrollTop = y; }
 
@@ -126,6 +129,7 @@ document.addEventListener('click', ev => {
     xnRate = xnRate && xnRate.q === v ? null : {q: v, r: k, rating: 0}; renderExpro();
   }
   else if (a === 'xnsave' && xnRate) xnSave();
+  else if (a === 'xnq') xlgFor(v, 'done');
   else if (a === 'xnhide') { xnHidden = xpToday() + v; xnNight = false; renderExpro(); }
   else if (a === 'xnbed') { xpBed = {at: xpNowHM()}; xnNight = false; xpBedSave(false); }
   else if (a === 'xntime') { const p = all.find(x => x.id === v); if (!p) return; xpEvOpen(null, p.due && p.due >= xpToday() ? p.due : xpToday(), Math.min(23, new Date().getHours() + 1) * 60); Object.assign(xpEv, {title: p.title, types: [...(p.types || [])], quests: p.quests, planId: p.id, notes: p.desc || ''}); renderExpro(); }

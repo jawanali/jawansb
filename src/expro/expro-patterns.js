@@ -60,10 +60,7 @@ document.addEventListener('click', ev => {
   if (a === 'xlsugx') renderExpro();
   else if (a === 'xlsugplan') xpSave([{id: xpId('ev'), kind: 'event', is_public: false, tent: true, title: s.p.title, goal: s.p.goal, day: s.day, start: s.p.start, len: s.p.len, created: new Date().toISOString()}], `"${s.p.title}" planned for ${xpMinTxt(s.p.start)}`);
   else if (a === 'xlsugdid') {   // log it, filled in from the pattern
-    const end = Math.min(1439, s.p.start + s.p.len);
-    xpLevel = 'day'; xpView = s.day; xpForm = null;
-    xpLog = {title: s.p.title, goal: s.p.goal, end: p2(Math.floor(end / 60)) + ':' + p2(end % 60), h: Math.floor(s.p.len / 60), m: s.p.len % 60, rating: 0, touched: true};
-    renderExpro(); setTimeout(() => { const f = document.querySelector('.xlform'); if (f) f.scrollIntoView({block: 'center', behavior: 'smooth'}); });
+    renderExpro(); xlgLike({title: s.p.title, goal: s.p.goal, day: s.day, start: s.p.start, mins: s.p.len});
   }
   else if (a === 'xlsugno') xpSave([{...c, sugNo: {...(c.sugNo || {}), [s.p.key + '|' + s.day]: 1}}]);
   else if (a === 'xlsugoff') xpSave([{...c, sugOff: {...(c.sugOff || {}), [s.p.key]: 1}}], `No more suggestions for "${s.p.title}"`);

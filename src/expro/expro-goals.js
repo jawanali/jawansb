@@ -269,11 +269,7 @@ document.addEventListener('click', ev => {
   else if (a === 'xllaterx') { xpLater = null; renderExpro(); }
   else if (a === 'xllatersave') xpLaterSave();
   else if (a === 'xltog' && xpLater && b.dataset.k === 'lmode') { xpLaterKeep(); xpLater.mode = v; renderExpro(); }
-  else if (a === 'xlgoallog' && g) {
-    const n = new Date(), left = g.mode === 'open' ? 60 : g.mode === 'due' ? xpShare(g).left : (xpRepDue(g) || {}).left || g.each;
-    xpForm = null; xpLevel = 'day'; xpView = xpToday();
-    xpLog = {title: g.title, goal: g.id, types: g.types, end: p2(n.getHours()) + ':' + p2(n.getMinutes()), h: Math.floor(left / 60), m: left % 60, rating: 0, touched: true}; renderExpro(); setTimeout(() => { const f = document.querySelector('.xlform'); if (f) f.scrollIntoView({block: 'center', behavior: 'smooth'}); });
-  }
+  else if (a === 'xlgoallog' && g) xlgLike({title: g.title, goal: g.id, types: g.types, mins: g.mode === 'open' ? 60 : g.mode === 'due' ? xpShare(g).left || 60 : (xpRepDue(g) || {}).left || g.each});
   else if (a === 'xlgoaldone') { const o = all.find(x => x.id === xpGoal.id); xpGoal = null; xpSave([{...o, done: o.done ? undefined : xpToday()}], o.done ? `"${o.title}" is back on` : `"${o.title}" finished`); }
   else if (a === 'xlgoaldel') { const o = all.find(x => x.id === xpGoal.id); xpGoal = null; xpDelete([o.id], `"${o.title}" deleted`); }
 });
@@ -323,9 +319,8 @@ document.addEventListener('click', ev => {
     if (day > xpToday()) return flash("That hasn't happened yet");
     const s = xpHMmin(xpEv.s), e = xpHMmin(xpEv.e), len = Math.max(5, (e - s + 1440) % 1440 || 60);
     const part = xpEv.part || '';
-    xpEv = null; xpForm = null; xpView = day;
-    xpLog = {title: g ? g.title : title, goal: g ? g.id : undefined, part: g ? part : '', types: g ? g.types : types, ev: evId, end: p2(Math.floor(e / 60) % 24) + ':' + p2(e % 60), h: Math.floor(len / 60), m: len % 60, rating: 0, touched: true};
-    renderExpro(); setTimeout(() => { const f = document.querySelector('.xlform'); if (f) f.scrollIntoView({block: 'center', behavior: 'smooth'}); });
+    xpEv = null; renderExpro();
+    xlgLike({title: g ? g.title : title, goal: g ? g.id : undefined, part, types: g ? g.types : types, ev: evId, day, start: s, mins: len});
   }
   else if (a === 'xlpartpick' && xpLog) { xpLog.part = v; if ($('xlP')) $('xlP').value = v; document.querySelectorAll('[data-act="xlpartpick"]').forEach(x => x.classList.toggle('on', x.dataset.v === v)); }
 });
@@ -356,7 +351,7 @@ function xpPlanned(k) {
 }
 function xpPlannedHtml(k) {
   const l = xpPlanned(k), evs = xpEventsOn(k);
-  return `<div class="xltodo"><div class="xltodoh"><h4 class="xlqh">PLANNED FOR ${esc(xpFmt(k, {weekday: 'long', month: 'short', day: 'numeric'}).toUpperCase())}</h4><button class="link" data-act="xlgoalnew">+ Goal</button></div>
+  return `<div class="xltodo"><div class="xltodoh"><h4 class="xlqh">PLANNED FOR ${esc(xpFmt(k, {weekday: 'long', month: 'short', day: 'numeric'}).toUpperCase())}</h4></div>
     ${l.map(i => { const e = i.g && evs.find(e => e.goal === i.g.id); return `<div class="xltd"${i.g && xpTagColor(i.g) ? ` style="border-left:4px solid ${xpTagColor(i.g)};padding-left:8px"` : ''}>
       ${i.g ? `<span class="xlgrab" data-goal="${i.g.id}" title="Drag onto the calendar">::</span>` : '<span class="xlgrab off"></span>'}
       <button class="xltdn" ${i.g ? `data-act="xlgoal" data-v="${i.g.id}"` : ''}><b>${esc(i.g ? i.g.title : i.n)}</b><small>${[i.left ? dur(i.left) : '', e ? 'planned ' + xpMinTxt(e.start) : '', i.note].filter(Boolean).join(', ')}</small></button></div>

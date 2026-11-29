@@ -131,7 +131,7 @@ function renderExpro() {
       <div class="xlnav"><button class="ib" data-act="xlday" data-v="-1" aria-label="Day before">&larr;</button><b>${esc(xpDayName(xpView))}</b><button class="ib" data-act="xlday" data-v="1" aria-label="Day after">&rarr;</button>${xpView !== t ? '<button class="link" data-act="xlday" data-v="0">Today</button>' : ''}${(m => m != null ? `<span class="xldm" title="This day's average mood">mood ${m.toFixed(1)}</span>` : '')(xpDayMood(xpView))}<span class="xldq" title="This day's quality of life">${dq != null ? dq.toFixed(2) : ''}</span></div>
       ${vr && !vr.skipped ? `<p class="mute xlmeta">${[vr.sleepMin != null ? 'Slept ' + dur(vr.sleepMin) : '', vr.wake ? 'up ' + xpClock(vr.wake) : '', vr.fell ? 'fell back asleep' : ''].filter(Boolean).join(', ')} <button class="link" data-act="xlwiz" data-v="${xpView}">Redo morning</button></p>` : xpView !== t && xpView < t ? `<p class="mute xlmeta">No morning logged. <button class="link" data-act="xlwiz" data-v="${xpView}">Log it</button></p>` : ''}
       ${xpView > t ? '<p class="mute">Nothing to log yet: this day hasn\'t happened.</p>' : `<ul class="xllist">${[...acts.map(a => [a.start || '', xpRow(a)]), ...xpMoods().filter(m => m.day === xpView).map(m => [m.at, xpMoodRow(m)])].sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]).join('') || '<li class="mute xlnone">Nothing logged yet.</li>'}</ul>
-      ${xpLog ? xpLogForm() : `${xpQuickHtml()}${xpForm ? '' : `<div class="xlbtns"><button class="go" data-act="xllog">+ LOG</button><button class="go2 xlmoodbtn" data-act="xlmood"${xpMoodBtnStyle()}>LOG MOOD</button>${xpView === t && (new Date().getHours() >= 17 || new Date().getHours() < 4) ? '<button class="go2 xlbedbtn" data-act="xlbed">GOING TO BED</button>' : ''}</div>`}`}`}
+      <div class="xlbtns"><button class="go" data-act="xllog">+ LOG</button><button class="go2 xlmoodbtn" data-act="xlmood"${xpMoodBtnStyle()}>LOG MOOD</button>${xpView === t && (new Date().getHours() >= 17 || new Date().getHours() < 4) ? '<button class="go2 xlbedbtn" data-act="xlbed">GOING TO BED</button>' : ''}</div>`}
     </div>`;
   const overview = xvHtml();   // the calendar, in whichever view you're on (expro-views.js)
   // three columns on a wide screen: coming up | to do, today, the calendar | quality of life, streaks, numbers.
@@ -392,7 +392,7 @@ document.addEventListener('click', ev => {
   if (a === 'xlnop') return;   // the EXP checkbox inside a row: don't open the row
   if (a === 'xlday') { xpView = v === '0' ? xpToday() : xpShift(xpView, +v); xpLog = xpForm = null; renderExpro(); }
   else if (a === 'xledit') { const o = all.find(x => x.id === v); if (o) openModal('e', o); }
-  else if (a === 'xllog') openModal('e');   // the one log form (expro-log.js)
+  else if (a === 'xllog') { openModal('e'); if (b.closest('.xlday') && xpView < xpToday()) { $('s').value = xpView + 'T12:00'; $('e').value = xpView + 'T13:00'; updExp(); } }   // the one log form (expro-log.js); under a past day, on that day
   else if (a === 'xllogx') { xpLog = null; renderExpro(); }
   else if (a === 'xllogsave') xpLogSave();
   else if (a === 'xlbed') xnBedtime();   // the Night Routine card (expro-now.js); the next morning's check-in starts from the bedtime
