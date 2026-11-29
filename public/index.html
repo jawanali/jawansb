@@ -55,7 +55,6 @@
  <div class="rail">
   <!-- owner only: start a new experience (EXP page) or blog post (Blog page) -->
   <button class="addbtn" id="fab" data-act="open">+ Log</button>
-  <div id="xlgNow"></div>
   <aside class="side" id="side">
     <section class="stats" id="statsBox">
       <div class="card">
@@ -74,8 +73,7 @@
     <details class="fs" id="fs"><summary>Filter &amp; sort<span id="fcount"></span></summary>
       <div class="fsb"><input id="tq" class="tq" placeholder="Search tags…" autocomplete="off"><div id="tags"></div></div>
     </details>
-    <!-- owner only: the full stat sheet -->
-    <a class="link statslink" id="statsLink" href="/exp/stats" data-act="go" data-v="exp/stats" hidden>Full stats →</a>
+    <a class="link statslink" id="statsLink" hidden></a>
   </aside>
   <!-- the Blog page's sort control (the EXP page has its own inside Filter & sort) -->
   <div class="bside" id="bside" hidden></div>
@@ -91,7 +89,6 @@
    <div id="journal"></div>
   </main>
   <main id="pgPort" hidden><p class="soon">coming soon! i.e. i've never finished a single project in my entire life</p></main>
-  <main id="pgStats" hidden></main>
   <main id="pgSet" hidden></main>
   <main id="pgNews" hidden></main>
   <main id="pgExpro" hidden></main>
@@ -104,10 +101,10 @@
     <details class="drf" id="drf" hidden><summary>Drafts <span id="drfN"></span></summary><div id="drafts"></div></details>
     <!-- Each block can be dragged by its ⠿ handle; the order you leave them in is how the post is shown -->
     <div id="secs">
-      <div class="sec" data-sec="title"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><label>Title</label><span id="xlgAll"></span><input id="t" maxlength="80" autocomplete="off"><div id="xlgSub"></div></div>
-      <div class="sec xe" data-sec="time"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><div class="two"><div><label>Start</label><div class="nowrow"><input id="s" type="datetime-local"><button type="button" class="nowb" data-act="xgnow" data-v="s" aria-label="Right now" title="Right now"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></button></div></div><div><label>End</label><div class="nowrow"><input id="e" type="datetime-local"><button type="button" class="nowb" data-act="xgnow" data-v="e" aria-label="Right now" title="Right now"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></button></div></div></div><div id="xlgWhen"></div><div id="more"></div><div id="exp" class="expv"></div></div>
-      <div class="sec xe" data-sec="type"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><div id="tfType"></div><div id="xlgTags"></div><div id="xlgFields"></div><div id="tfMeta"></div></div>
-      <div class="sec xe" data-sec="tags"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><div id="tf"></div></div>
+      <div class="sec" data-sec="title"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><label id="tl">Title</label><input id="t" maxlength="80" autocomplete="off"><div id="qQuest" class="xe"></div></div>
+      <div class="sec xe" data-sec="time"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><div id="qWhen"></div></div>
+      <div class="sec xe" data-sec="type"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><div id="qFields"></div></div>
+      <div class="sec xe" data-sec="tags"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><div id="qTags"></div></div>
       <div class="sec xe" data-sec="rating"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><label>Rating <span id="rv" style="text-transform:none;letter-spacing:0"></span></label><div id="pick" class="pk"></div></div>
       <div class="sec" data-sec="desc"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><label id="dl">Description</label><div id="ed"></div><textarea id="d" hidden></textarea></div>
       <div class="sec" data-sec="photos"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><label>Photos</label><div id="ph"></div><input id="fi" type="file" accept="image/*" multiple></div>

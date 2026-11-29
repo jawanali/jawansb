@@ -12,15 +12,8 @@
 
 const OWNER = 'jawanali@gmail.com';
 // EXPRO's code: kept out of public/ and bundled into this server as text, so only your login can get it (/api/expro)
-import xp1 from './expro/expro.js'; import xp2 from './expro/expro-food.js'; import xp3 from './expro/expro-am.js'; import xp4 from './expro/expro-cal.js';
-import xp5 from './expro/expro-goals.js'; import xp6 from './expro/expro-patterns.js'; import xp7 from './expro/expro-gcal.js'; import xp8 from './expro/expro-things.js';
-import xp9 from './expro/expro-mood.js'; import xp10 from './expro/expro-quests.js';
-import xp11 from './expro/expro-tags.js';
-import xp12 from './expro/expro-log.js';
-import xp13 from './expro/expro-now.js';
-import xp14 from './expro/expro-views.js';
-import xp15 from './expro/expro-day.js';
-const EXPRO_CODE = [xp1, xp2, xp3, xp4, xp5, xp6, xp7, xp8, xp9, xp10, xp11, xp12, xp13, xp14, xp15].join('\n;\n');
+import q1 from './expro/q-model.js'; import q2 from './expro/q-set.js'; import q3 from './expro/q-log.js'; import q4 from './expro/q-cal.js'; import q5 from './expro/q-page.js'; import q6 from './expro/q-fresh.js';
+const EXPRO_CODE = [q1, q2, q3, q4, q5, q6].join('\n;\n');
 const FROM_ADDR = 'newsletter@jawansb.com';
 const LIST = 'Newsletter';   // the name of the subscriber list (a "segment") in Resend; made automatically if missing
 const SB_URL = 'https://kbrizeqpoiqgimewxixw.supabase.co', SB_KEY = 'sb_publishable_sGD5U1QpwoL4Aa4zO28c4w_0IjhUAJm';

@@ -960,488 +960,171 @@ textarea{
 .nlrzh{position:absolute;right:3px;bottom:9px;width:14px;height:14px;border-right:2px solid #fff;border-bottom:2px solid #fff;filter:drop-shadow(0 0 1px rgba(0,0,0,.8));cursor:nwse-resize;touch-action:none;opacity:.6}
 .nlrz:hover .nlrzh,.nlrzh:active{opacity:1}
 
-/* ===== EXPRO (/expro, expro.js): your private life log. Phone first: one column, big buttons. Light before 5pm, dark after. ===== */
 :root[data-page="xplight"]{--bg:#e1e1e1;--card:#fff;--ink:#111;--mute:#6b6b6b;--line:#d4d4d4;--acc:#111;--on:#fff;--acc2:#f2f2f2;--star:#e69500;--star-off:#cfcfcf;--panel:#fff}
 :root[data-view="expro"] .rail,:root[data-view="expro"] .lead{display:none}
 :root[data-view="expro"] .stage{grid-column:1/-1}
-.xl{max-width:720px;margin:0 auto;display:grid;gap:16px}
-.xlwarn{border:1px solid #d92d20;border-left-width:4px;padding:10px 14px;font-size:14px;background:var(--card)}.xlwarn b{color:#d92d20;margin-right:6px}
-.xlqol{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
-.xlqol div{background:var(--bg);background-image:linear-gradient(var(--card),var(--card));padding:10px 8px;text-align:center}
-.xlqol small{display:block;font-size:10px;letter-spacing:1.2px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.xlqol b{font-size:20px}.xlqol .bad b{color:#d92d20}
-.xlmorning{width:100%;padding:18px;font-size:15px;letter-spacing:1px}
-.xlday{background:var(--card);border:1px solid var(--line);padding:14px}
-.xlnav{display:flex;align-items:center;gap:8px}.xlnav b{font-size:18px}.xlnav .ib[disabled]{opacity:.3}
-.xldq{margin-left:auto;font-size:20px;font-weight:700}
-.xlmeta{margin:6px 0 0;font-size:13px}.xlmeta .link{margin-left:6px}
-.xllist{list-style:none;margin:10px 0;padding:0}
-.xlrow{display:grid;grid-template-columns:62px minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
-.xltm{font-size:12px;color:var(--mute)}.xlti b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xlti small{color:var(--mute);font-size:12px}
-.xlst{font-size:16px;margin:0;white-space:nowrap}
-.xlexp{display:flex;flex-direction:column;align-items:center;font-size:9px;letter-spacing:1px;color:var(--mute);gap:2px;margin:0;cursor:pointer;padding:0 2px}.xlexp input{width:20px;height:20px;margin:0}
-.xlnone{padding:12px 0;border-top:1px solid var(--line)}
-.xlbtns{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.xlbtns .go,.xlbtns .go2{flex:1;margin:0;padding:14px}
-.xlform{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:12px}
-.xlform label{font-size:12px;color:var(--mute);display:grid;gap:4px;margin:0}
-.xlrow2{display:flex;gap:12px;flex-wrap:wrap}.xlrow2>label{flex:1 1 140px}
-.xlhm{display:flex;align-items:center;gap:6px}.xlhm input{width:60px}.xlhm small{font-size:12px}
-.xlpk{display:flex;align-items:center;gap:12px}.xlpk b{font-size:14px;font-weight:600}
-.xlh{margin:8px 0 0;font-size:12px;letter-spacing:1.5px;color:var(--mute)}
-.xlstreaks{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
-.xlhab{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line);padding:10px 12px;display:grid;gap:2px}
-.xlhab.good{border-left-color:#2a9d5c}.xlhab.bad{border-left-color:#d92d20}
-.xlhab b{font-size:13px}.xlhab em{font-style:normal;font-size:18px;font-weight:700}.xlhab span{font-size:11px;color:var(--mute)}
-.xlmood{display:grid;gap:8px}.xlmood div{background:var(--card);border:1px solid var(--line);padding:10px 12px;display:grid;gap:4px}
-.xlmood b{font-size:13px}.xlmood span{font-size:12px;color:var(--mute)}
-.xlmood i{display:block;height:4px;background:var(--line);position:relative}
-.xlmood i u{position:absolute;top:0;bottom:0;left:50%;background:#2a9d5c}.xlmood i.neg u{left:auto;right:50%;background:#d92d20}
-/* the morning check-in: a card over the page (full screen on a phone) */
-.xlwiz{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
-.xlcard{background:var(--bg);background-image:linear-gradient(var(--card),var(--card));border:1px solid var(--line);width:min(460px,100%);max-height:100%;overflow-y:auto;padding:22px;display:grid;gap:12px}
-.xlcard h2{margin:0;font-size:22px;line-height:1.25}
-.xlcard label{font-size:13px;color:var(--mute);margin:4px 0 0}
-.xlcard input[type=time]{font-size:22px;padding:10px}
-.xlsteps{display:flex;gap:4px}.xlsteps i{flex:1;height:3px;background:var(--line)}.xlsteps i.on{background:var(--ink)}
-.xlyn{display:flex;gap:8px}.xlyn .tag{flex:1;padding:14px;font-size:15px;justify-content:center;text-align:center}
-.xlsum{margin:0;padding-left:18px;display:grid;gap:4px}
-.xlskip{justify-self:center}
-@media (max-width:600px){
-  .xlqol{grid-template-columns:repeat(3,minmax(0,1fr))}.xlqol div:first-child{grid-column:span 2}
-  .xlwiz{padding:0;align-items:stretch}.xlcard{width:100%;border:0;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));align-content:start}
-  .xlrow{grid-template-columns:52px minmax(0,1fr) auto}.xlst{grid-column:2;grid-row:2;font-size:14px}.xlexp{grid-column:3;grid-row:1/3}
-}
-/* phones: narrower folder tabs, so all four (with EXPRO) fit the screen */
-@media (max-width:520px){.nv{padding:7px 11px 6px;font-size:11px;letter-spacing:.8px}.nv:hover{padding-top:9px}.nv.cur{padding-top:11px}.topnav .hr{flex-wrap:wrap;justify-content:flex-end;gap:6px 10px}}
-/* EXPRO: the rest of the morning */
-.xlqh{margin:6px 0 8px;font-size:11px;letter-spacing:1.5px;color:var(--mute);font-weight:600}
-.xlquick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}.xlquick .tag{justify-content:center;text-align:center;padding:12px 6px;font-size:14px;margin:0}
-.xltogs{display:flex;flex-wrap:wrap;gap:6px}.xltogs .tag{margin:0;padding:10px 14px;font-size:14px}.xltogs .tag small{opacity:.7;margin-left:4px}
-.xlknown .tag{padding:7px 10px;font-size:13px}
-.xldchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.xldchips .chip{display:inline-flex;align-items:center;gap:6px;background:var(--acc2);color:var(--ink);padding:5px 8px;font-size:13px}
-.xldx{background:none;border:0;color:inherit;cursor:pointer;padding:0 2px;font-size:13px}
-.xlrowin{display:flex;gap:6px}.xlrowin input{flex:1;min-width:0}.xlrowin .go2{flex:0 0 auto;margin:0;padding:8px 14px}
-.xlsets{display:grid;gap:6px}.xlsets>div{display:grid;grid-template-columns:minmax(0,1fr) 84px 64px 22px;gap:6px;align-items:center}
-.xlsetsh span{font-size:11px;color:var(--mute)}
-.xlhm select{width:auto}
-.xlform textarea{width:100%;font:inherit;font-size:15px;padding:10px;background:var(--bg);color:var(--ink);border:1px solid var(--line);resize:vertical}
-.xlfood{list-style:none;margin:0;padding:0;font-size:13px}.xlfood li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;border-bottom:1px solid var(--line)}
-.xlfood input{width:80px;padding:4px 6px}.xlfood .tot{border:0;font-size:14px}
-.xlpend{border:1px solid var(--line);padding:10px 12px;margin-bottom:12px;display:grid;gap:8px}.xlpend h4{margin:0;font-size:11px;letter-spacing:1.5px;color:var(--mute)}
-.xlpend>div{display:flex;align-items:center;gap:10px}.xlpend>div b{flex:1}.xlpend .go2{margin:0;padding:8px 14px}
-.xlpend .hound{border-left:4px solid #d92d20;padding-left:8px}.xlpend em{font-style:normal;font-size:12px;color:#d92d20}
-.xlstats{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px}
-.xlstats>div{background:var(--card);border:1px solid var(--line);padding:10px 12px}.xlstats h4{margin:0 0 6px;font-size:11px;letter-spacing:1.5px;color:var(--mute)}.xlstats p{margin:2px 0;font-size:13px}
-/* EXPRO: habits you picked, the ones counted quietly, and the question when something new shows up */
-.xlhab .xlwhy{color:var(--ink);opacity:.75}
-.xlhab .xlpin{justify-self:start;font-size:11px;margin-top:4px;color:var(--mute)}
-.xlask{border:1px solid var(--ink);padding:12px 14px;background:var(--card)}.xlask p{margin:0 0 10px;font-size:15px}
-.xlbgt{justify-self:start;font-size:13px}
-.xlbg{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
-.xlbg li{display:flex;align-items:baseline;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}.xlbg li span{flex:1}
-.xlbg small{color:var(--mute)}.xlbg small.good{color:#2a9d5c}.xlbg small.bad{color:#d92d20}
-/* EXPRO: the calendar. Day / week / month / year, and the timeline preview that steps between them */
-.xlstrip{display:grid;gap:6px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);padding:10px 12px;cursor:pointer;color:var(--ink);font:inherit}
-.xlstrip>small{font-size:10px;letter-spacing:1.5px;color:var(--mute);font-weight:600}
-.xlstripb{display:grid;gap:3px}
-.to-week .xlstripb{grid-template-columns:repeat(7,1fr)}.to-week .xlstripb span{display:grid;justify-items:center;padding:4px 0;border:1px solid var(--line);min-height:44px;align-content:start;gap:2px}
-.to-week .xlstripb small{font-size:9px;color:var(--mute)}.to-week .xlstripb b{font-size:13px}.to-week .xlstripb i{display:block;width:60%;height:3px;background:var(--ink);opacity:.6}
-.to-month .xlstripb{grid-template-columns:repeat(7,1fr)}.to-month .xlstripb span{height:14px;border:1px solid var(--line);position:relative}.to-month .xlstripb span.out{opacity:.35}
-.to-month .xlstripb i{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:var(--ink)}
-.to-year .xlstripb{grid-template-columns:repeat(12,1fr)}.to-year .xlstripb span{display:grid;place-items:center;height:28px;border:1px solid var(--line);font-size:10px}
-.to-day .xlstripb span{display:flex;justify-content:space-between;align-items:baseline}.to-day .xlstripb small{color:var(--mute);font-size:12px}
-.xlstripb .now{outline:2px solid var(--ink);outline-offset:-2px}
-.xl .qg{background:color-mix(in srgb,#2a9d5c 22%,transparent)}.xl .qm{background:color-mix(in srgb,#e69500 16%,transparent)}.xl .qb{background:color-mix(in srgb,#d92d20 22%,transparent)}
-.xlcoming{display:grid;gap:4px}.xlcoming .xlqh{margin-bottom:2px}
-.xlcome{display:flex;gap:10px;align-items:baseline;text-align:left;background:var(--card);border:1px solid var(--line);padding:8px 10px;color:var(--ink);font:inherit;cursor:pointer}
-.xlcome span{flex:0 0 92px;font-size:12px;color:var(--mute)}.xlcome b{font-weight:600}
-.xlsched .xlbtns{margin-top:10px}
-/* the time grid */
-.xlgrid{--gut:40px;font-size:12px}
-.xlghead{display:grid;grid-template-columns:var(--gut) repeat(var(--n),minmax(0,1fr));gap:2px;position:sticky;top:0;z-index:2;background:var(--card);padding-bottom:4px}
-.xlgh{display:grid;justify-items:center;gap:2px;background:none;border:1px solid transparent;color:var(--ink);font:inherit;padding:4px 0;cursor:pointer;min-width:0}
-.xlgh small{font-size:9px;letter-spacing:1px;color:var(--mute)}.xlgh b{font-size:15px}.xlgh.now{border-color:var(--ink)}
-.xlsq{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;max-width:100%;padding:0 2px}
-.xlsq i{width:6px;height:6px;border:1px solid var(--mute)}.xlsq i.good{background:#2a9d5c;border-color:#2a9d5c}.xlsq i.bad{background:#d92d20;border-color:#d92d20}.xlsq i.on{background:var(--ink);border-color:var(--ink)}
-.xlgbody{margin-top:10px;display:grid;grid-template-columns:var(--gut) repeat(var(--n),minmax(0,1fr));gap:2px;position:relative}
-.xlhours{position:relative}
-.xlhr{position:absolute;left:0;right:0;pointer-events:none}
-.xlhr span{position:absolute;top:-7px;left:0;font-size:10px;color:var(--mute);background:var(--card);padding-right:4px}
-.xlcol{position:relative;background-color:color-mix(in srgb,var(--ink) 3%,transparent);background-image:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px calc(var(--px) * 1px));cursor:copy}
-.xlnow{--now:rgba(110,175,235,.6);position:absolute;left:0;right:0;height:2px;background:repeating-linear-gradient(to right,var(--now) 0 10px,transparent 10px 18px);z-index:4;pointer-events:none}   /* light blue dashes by day */
-:root[data-page="exp"] .xlnow{--now:rgba(45,90,170,.75)}   /* darker blue at night (after 5pm EXPRO goes dark) */
-.xlnow::before{content:'NOW';position:absolute;left:0;top:-8px;background:var(--now);color:#fff;font-size:9px;font-weight:700;letter-spacing:1px;padding:1px 4px;line-height:14px}
-.xlev{position:absolute;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;text-align:left;overflow:hidden;background:var(--ink);color:var(--bg);border:1px solid var(--card);padding:2px 4px;font:inherit;font-size:11px;line-height:1.2;cursor:pointer;z-index:1}
-.xlev b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xlev small{display:block;font-size:10px;opacity:.8;white-space:nowrap}
-/* month */
-.xlmonth{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-top:10px}
-.xlmonth>small{text-align:center;font-size:10px;color:var(--mute);padding-bottom:2px}
-.xlmd{display:grid;align-content:start;gap:1px;min-height:74px;padding:4px;text-align:left;border:1px solid var(--line);color:var(--ink);font:inherit;cursor:pointer;min-width:0;background:none}
-.xlmd.out{opacity:.4}.xlmd.now{outline:2px solid var(--ink);outline-offset:-2px}
-.xlmd b{font-size:13px}.xlmd em{font-style:normal;font-size:11px;font-weight:600}
-.xlmd span{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:2px solid var(--ink);padding-left:3px}
-/* year in review */
-.xlyq{display:grid;gap:2px;padding:14px;margin:10px 0;border:1px solid var(--line)}.xlyq small{font-size:10px;letter-spacing:1.5px;color:var(--mute)}.xlyq b{font-size:34px}.xlyq span{font-size:13px;color:var(--mute)}
-.xlybars{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;height:110px;margin-bottom:12px}
-.xl .xlybars div{display:grid;grid-template-rows:1fr auto;background:none}.xlybars i{align-self:end;display:block;background:var(--ink);opacity:.8}
-.xlybars .qg i{background:#2a9d5c;opacity:1}.xlybars .qm i{background:#e69500;opacity:1}.xlybars .qb i{background:#d92d20;opacity:1}
-.xlybars small{text-align:center;font-size:10px;color:var(--mute);padding-top:2px}
-.xlstats p.good{color:#2a9d5c}.xlstats p.bad{color:#d92d20}
-/* the event sheet */
-.xlsheet{align-items:flex-end}.xlsheet .xlcard{border-bottom:0}
-.xlcard .chk{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink)}
-.xlcard textarea{width:100%;font:inherit;padding:10px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
-.xlcard .xlrow2 label{font-size:12px;color:var(--mute);display:grid;gap:4px}
-@media (max-width:600px){.xlgrid{--gut:32px}.xlev{font-size:10px;padding:1px 2px}.xlev small{display:none}.xlmd{min-height:58px;padding:2px}.xlmd span{display:none}.xlmd em{font-size:10px}}
-/* EXPRO: goals. TO DO at the top; drag the :: handle onto the calendar */
-.xltodo{background:var(--card);border:1px solid var(--line);padding:10px 12px;display:grid;gap:6px}
-.xltodoh{display:flex;justify-content:space-between;align-items:baseline}.xltodoh .xlqh{margin:0}
-.xltd{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
-.xltd.hound{border-left:4px solid #d92d20;padding-left:8px}.xltd.hound small{color:#d92d20}.xltd.warn small{color:#d92d20}
-.xltdn{flex:1;min-width:0;display:grid;text-align:left;background:none;border:0;color:var(--ink);font:inherit;cursor:pointer;padding:0}
-.xltdn b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xltdn small{font-size:12px;color:var(--mute)}
-.xltd .go2{margin:0;padding:8px 14px;flex:0 0 auto}.xltd .link{flex:0 0 auto;font-size:13px}
-.xlgrab{flex:0 0 22px;height:36px;display:grid;place-items:center;cursor:grab;touch-action:none;user-select:none;color:var(--mute);font-weight:700;letter-spacing:-1px;border:1px dashed var(--line)}
-.xlgrab.off{border:0;cursor:default}
-.xlghost{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 10px;font-size:13px;font-weight:600}
-.xlcol.drop{outline:2px solid var(--ink);outline-offset:-2px}
-.xlev.goal{background:var(--card);color:var(--ink);border:2px solid var(--ink)}
-.xlgdays{display:flex;flex-wrap:wrap;gap:4px}.xlgdays .tag{margin:0;display:grid;justify-items:center;padding:4px 8px;min-width:44px;font-size:14px}.xlgdays small{font-size:9px;opacity:.7}
-.xlgprog{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:10px}.xlgprog small{font-size:12px;color:var(--mute)}
-.xlgprog i{display:block;height:6px;background:var(--line)}.xlgprog u{display:block;height:100%;background:#2a9d5c}
-/* EXPRO: faded suggestions from your patterns */
-.xlev.ghost{background:transparent;color:var(--ink);border:1px dashed var(--mute);opacity:.55}
-.xlev.ghost:hover{opacity:.9}
-/* EXPRO: Later, and how cross it gets */
-.xltd.wait{opacity:.55}
-.xlcard.mad{border-top:4px solid #d92d20}.xlmad{margin:0;color:#d92d20;font-weight:600}
-.xlproc b{font-size:18px}
-/* EXPRO: Google Calendar */
-.xlgline{font-size:12px;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.xlgline .bad{color:#d92d20}
-.xlallday{display:block;max-width:100%;font-style:normal;font-size:9px;background:var(--ink);color:var(--bg);padding:1px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.xlgcals{display:grid;gap:8px}.xlgcals .chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);margin:0}.xlgcals i{width:14px;height:14px;flex:0 0 14px}.xlgcals small{color:var(--mute)}
-/* streak cards: Days On / Days Off in small boxes */
-.xlonoff{display:grid;gap:4px;margin:4px 0 2px;justify-items:start}
-.xlonoff>span{display:inline-flex;gap:8px;align-items:baseline;border:1px solid var(--line);padding:3px 8px;font-size:12px;color:var(--mute)}
-.xlonoff b{color:var(--ink);font-size:13px}
-/* EXPRO: a goal's time by day and by part */
-.xlbreak{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:10px}.xlbreak .xlqh{margin:6px 0 0}
-.xlbar{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:8px;align-items:center;font-size:12px}
-.xlbar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xlbar i{display:block;height:6px;background:var(--line)}.xlbar u{display:block;height:100%;background:var(--ink)}.xlbar b{font-weight:600;white-space:nowrap}
-/* EXPRO: borders drawn from the text color, so they show in dark mode too (the site's line color nearly matches the boxes there) */
-.xl,.xlwiz{--line:color-mix(in srgb,var(--ink) 24%,transparent)}
-/* EXPRO: find, tags, autofill, quick log footer */
-.xlfind{position:relative}
-.xlfind input{width:100%;font-size:15px;padding:11px 12px}
-.xlfindl,.xlsugg{position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--bg);background-image:linear-gradient(var(--card),var(--card));border:1px solid var(--line);max-height:360px;overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,.25)}
-.xlfindl p{margin:0;padding:10px 12px}
-.xlfindl button,.xlsugg button{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;padding:9px 12px;cursor:pointer}
-.xlfindl button:hover,.xlsugg button:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
-.xlfindl small,.xlsugg small{color:var(--mute);font-size:12px}
-.xlTwrap{position:relative}.xlTwrap input{width:100%}
-.xlchip{font-size:10px;padding:1px 6px;margin-left:4px;display:inline-block}
-.xlti .xlchip{margin:2px 4px 0 0}
-.xltags{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.xltags .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;font-size:13px}
-.xltags .xltagin{flex:1 1 140px;min-width:0;padding:7px 9px;font-size:14px}
-.xldym{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid #e69500;padding:8px 10px;font-size:14px}.xldym .go2{margin:0;padding:6px 12px}
-.xlqfoot{display:flex;justify-content:flex-end;gap:14px;margin:-4px 0 10px;font-size:12px}
-.xlqadd{border-style:dashed}
-.xltagst p{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.xltagst em{font-style:normal}.xltagst .good{color:#2a9d5c}.xltagst .bad{color:#d92d20}
-/* EXPRO layout: coming up | to do, today, calendar | quality of life, streaks, numbers. Phones: the middle first, then the sides */
-.xl.xl3{max-width:1760px;display:grid;grid-template-columns:330px minmax(0,1fr) 370px;gap:24px;align-items:start}
-.xlleft,.xlmid,.xlright{display:grid;gap:16px;min-width:0;align-content:start}
-.xlleft{position:sticky;top:12px}
-.xlright .xlqol{display:grid;grid-template-columns:1fr;gap:0;background:var(--card);border:1px solid var(--line);padding:10px 14px}
-.xlright .xlqol .xlqh{margin:0 0 4px}
-.xlright .xlqol>div:not(.xlmlinks):not(.xlmoodbox),.xlmoodbox .xlmrow{display:flex;justify-content:space-between;align-items:baseline;padding:5px 0;background:none;border-top:1px solid var(--line);text-align:left}
-.xlright .xlqol>div:first-of-type{border-top:0}
-.xlright .xlqol small{font-size:11px}.xlright .xlqol b{font-size:18px}
-.xlright .xlstreaks{grid-template-columns:1fr}
-.xlright .xlstats{grid-template-columns:1fr}
-.xlright .xlh{margin:0}
-.xlover{background:var(--card);border:1px solid var(--line);padding:12px 14px;display:grid;gap:10px}
-.xlover>.xlday{border:0;padding:0;background:none}
-.xltabs{display:flex;gap:0;border:1px solid var(--line);align-self:start;justify-self:start}
-.xltabs .tag{margin:0;border:0;border-right:1px solid var(--line);padding:9px 18px;font-size:14px;font-weight:600;letter-spacing:.5px;background:none}
-.xltabs .tag:last-child{border-right:0}.xltabs .tag.on{background:var(--ink);color:var(--bg)}
-.xlinfo{display:block;font-size:10px;opacity:.75;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.xlst .xlinfo{font-size:11px;margin-top:2px;color:var(--mute);opacity:1}
-.xldesc{width:100%;font:inherit;font-size:14px;padding:9px 10px;background:var(--bg);color:var(--ink);border:1px solid var(--line);resize:vertical}
-.xlexrow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}.xlexrow .chk{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--ink)}
-.xlev[data-act="xlev"]{cursor:grab}
-.xl.xl3{grid-template-areas:"left mid right"}.xlleft{grid-area:left}.xlmid{grid-area:mid}.xlright{grid-area:right}
-@media (max-width:1100px){.xl.xl3{grid-template-columns:minmax(0,1fr) 320px;grid-template-areas:"mid right" "left right"}.xlleft{position:static}}
-@media (max-width:760px){.xl.xl3{grid-template-columns:minmax(0,1fr);grid-template-areas:"mid" "left" "right"}}
-/* EXPRO: your tags to tap, in their colors */
-.xltagpick{display:flex;flex-wrap:wrap;gap:6px;max-height:120px;overflow-y:auto}
-.xltagpick .chip{border:0;font:inherit;font-size:13px;padding:5px 10px;cursor:pointer;opacity:.85}
-.xltagpick .chip:hover{opacity:1;outline:2px solid var(--ink);outline-offset:1px}
-/* EXPRO: a goal's pieces */
-.xlpieces{display:grid;gap:2px}
-.xlpiece{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
-.xlpiece .chk{flex:1;display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--ink)}
-.xlpiece.done .chk{color:var(--mute);text-decoration:line-through}
-.xlpiece small{color:var(--mute);font-size:12px}
-.xlsubpiece{padding-left:22px}.xlsubpiece .xltdn b{font-weight:500;font-size:14px}
-.xlevgoal{display:grid;gap:8px;border:1px solid var(--line);padding:10px 12px}.xlevgoal>small{font-size:10px;letter-spacing:1.5px;color:var(--mute)}.xlevgoal>.link{justify-self:start;font-size:15px}.xlevgoal .go2{margin:0;justify-self:start;padding:9px 16px}
-.xlpdone{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--ink)}
-/* EXPRO: events that aren't set in stone: faded, dashed edge */
-.xlev.tent{opacity:.62;border:2px dashed var(--ink)!important;background-image:none}
-.xlev.tent:hover{opacity:.9}
-.xldur{margin-top:-4px}
-/* EXPRO: logged things on the calendar (solid, with stars), and a little room between a row's length and its tags */
-.xlev.done{border:1px solid color-mix(in srgb,var(--ink) 45%,transparent);background-color:color-mix(in srgb,var(--ink) 22%,var(--card))}
-.xlev.done.sleep{opacity:.5;background-color:color-mix(in srgb,var(--ink) 10%,var(--card))}
-.xlevst{font-size:11px;margin:1px 0 0;line-height:1}
-.xlti small{margin-right:8px}
-.xltagrow{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.xltagrow .xlchip{margin:0}
-.xlgdesc summary{cursor:pointer;font-size:13px;color:var(--mute)}.xlgdesc textarea{margin-top:6px}
-/* EXPRO: the side columns breathe; the STREAKS heading carries its Show/Hide */
-.xlhrow{display:flex;justify-content:space-between;align-items:baseline}.xlhrow .link{font-size:12px}
-.xlcome{padding:10px 12px}.xlcome span{flex:0 0 100px}
-.xlright .xlhab{padding:12px 14px}
-@media (max-width:1300px) and (min-width:1101px){.xl.xl3{grid-template-columns:280px minmax(0,1fr) 330px}}
-/* EXPRO: a picked answer (Yes / No, Pee / Poop, Run / Lift ...) is filled in so it's obvious */
-.xl .xltogs .tag.on,.xlwiz .xlyn .tag.on,.xlwiz .xltogs .tag.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 /* the two documents, linked under the intro */
 .introlinks{display:flex;flex-direction:column;gap:6px;margin-top:14px}.introlinks a{font-weight:600}
 /* Undo, on the card and in the activity log */
 .toast .actundo{display:inline-block;margin-top:6px;font-weight:700;color:var(--ink)}
 .actlog li .actundo{flex:0 0 auto;font-size:12px;font-weight:700;margin-left:auto}
-/* Coming up: boxes in their tag's (or Google calendar's) color; goal rows with a small drag handle */
-.xlcome.tinted,.xlcome.tinted b,.xlcome.tinted .xltdn,.xlcome.tinted .link{color:inherit}
-.xlcome.tinted span,.xlcome.tinted small{color:inherit;opacity:.75}
-.xlcomeg{display:flex;align-items:center;gap:10px}
-.xlcomeg .xlgrab{flex:0 0 18px;height:30px;border-color:currentColor;opacity:.6}
-.xlcomeg .xltdn{flex:1;min-width:0;color:inherit}.xlcomeg .xltdn small{display:block;font-size:12px}
-.xlcomeg .link{flex:0 0 auto;font-size:12px}
-/* EXPRO: mood. The grid of feelings: energy up, pleasantness right, four colors, stronger toward the corners */
-.xlmoodcard{width:min(560px,100%);max-width:100%}
-.xlmgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;position:relative;padding:0 0 18px 16px}
-.xlmw{border:0;padding:12px 2px;font:inherit;font-size:12px;font-weight:600;line-height:1.15;cursor:pointer;color:#111;background:color-mix(in srgb,var(--mc) calc(var(--ma) * 100%),#fff);min-width:0;overflow-wrap:anywhere}
-.xlmw.on{outline:3px solid var(--ink);outline-offset:-3px;color:#000}
-.xlmw:hover{filter:brightness(1.08)}
-.xlmax{position:absolute;font-size:9px;letter-spacing:1.5px;color:var(--mute);text-transform:uppercase}
-.xlmy{left:0;top:50%;transform:rotate(-90deg) translateX(-50%);transform-origin:left top;white-space:nowrap}
-.xlmx{right:0;bottom:0}
-.xldm{margin-left:auto;font-size:13px;color:var(--mute);margin-right:10px}.xldm+.xldq{margin-left:0}
-.xlmoodbox .xlmtop{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 0}.xlmoodbox .xlmtop .chip{font-size:11px;padding:2px 7px}
-.xlmlinks{display:grid;gap:2px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px}.xlmlinks small{font-size:10px;letter-spacing:1.5px;color:var(--mute);margin-top:4px}
-.xlmlinks p{margin:0;font-size:13px;display:flex;justify-content:space-between}.xlmlinks p.good em{color:#2a9d5c;font-style:normal}.xlmlinks p.bad em{color:#d92d20;font-style:normal}
-.xlmoodrow .xltagrow .chip{font-size:10px}
-.xlmoodrow .xldx{align-self:center;color:var(--mute)}
-@media (max-width:600px){.xlmgrid{gap:2px;padding-left:13px}.xlmw{font-size:9px;letter-spacing:-.2px;padding:11px 0;overflow-wrap:normal;hyphens:auto}}
-/* EXPRO Today buttons: all three in the same type; Going to bed is night-colored */
-.xlday .xlbtns .go,.xlday .xlbtns .go2{font-family:inherit;font-weight:700;font-size:13px;letter-spacing:1px;line-height:1.2}
-.xlday .xlbtns .xlbedbtn{background:linear-gradient(135deg,#141a33,#2a2560);color:#c9c2ff;border-color:#3d3880}
-.xlday .xlbtns .xlbedbtn:hover{background:linear-gradient(135deg,#1a2142,#352f78)}
-.xlday .xlbtns .go,.xlday .xlbtns .go2{flex:1 1 0;min-height:46px}
-@media (max-width:760px){.xlday .xlbtns{flex-wrap:wrap}.xlday .xlbtns .go{flex:1 1 100%}}
-.xlmoodtog{justify-self:start;font-size:12px;margin-top:6px}
-.xlmoodbox{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}.xlmoodbox .xlmrow:first-of-type{border-top:0}
-/* EXPRO going to bed: the bedtime questions card has a night stripe; a bonus prayer says 2x */
-.xlnight .xlcard{border-top:4px solid #3d3880}
-.xlnight .xlskip+.xlskip{margin-top:-4px}
-.xl2x{font-style:normal;font-size:10px;font-weight:700;letter-spacing:.06em;margin-left:6px;padding:1px 4px;background:var(--ink);color:var(--bg);vertical-align:middle}
-/* EXP form: an experience done in sessions */
-.sess{display:flex;gap:8px;align-items:end;margin-top:8px;min-width:0}.sess>.two{flex:1;min-width:0}.sess input{min-width:0;width:100%}
-.sess .sx{background:none;border:1px solid var(--line,#888);color:inherit;width:32px;height:38px;cursor:pointer;flex:none}
-.addsess{margin-top:8px}
-/* EXPRO: preview of the move to Quests */
-.xqlink{margin-top:18px}
-.xqcard{max-height:100%;overflow:auto;width:min(640px,100%);align-content:start}
-.xqcard ul{margin:4px 0 4px;padding-left:18px}.xqcard li{margin:3px 0;overflow-wrap:anywhere}
-.xqcard em{font-style:normal;opacity:.65;font-size:.86em;margin-left:4px}.xqcard small{opacity:.65;margin-left:4px}
-.xqtag{margin:8px 0}.xqtag .xqtag{margin-left:14px}.xqtag h4{margin:6px 0 2px}.xqtag p{margin:2px 0}
 
-/* --- EXPRO tags: the bar, a tag's view, the Tag Editor --- */
-.xtbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
-.xtchip{border:0;font:inherit;font-size:12px;cursor:pointer;margin:0;padding:5px 10px}
-.xtsm{font-size:12px;padding:3px 8px}
-.xtbar small{color:var(--mute)}
-.xtcard{text-align:left}
-.xtql,.xttree{list-style:none;padding:0;margin:4px 0}
-.xtql ul{list-style:none;padding:0 0 0 16px;margin:0}
-.xtql li{border-bottom:1px solid var(--line)}
-.xtql ul li{border-bottom:0}
-.xtql summary{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none}
-.xtql summary::-webkit-details-marker{display:none}
-.xtql summary::before{content:'+';width:10px;flex:none;color:var(--mute)}
-.xtql details[open]>summary::before{content:'-'}
-.xtq{display:flex;flex:1;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;min-width:0}
-.xtq em{font-style:normal;font-size:12px;color:var(--mute);margin-left:8px}
-.xtq em.good{color:#4ea872}.xtq em.bad{color:#d9483b}
-.xtq small{color:var(--mute);margin-left:8px}
-.xtq select{width:auto;margin:0}
-.xtb{display:flex;gap:12px;flex:none}
-.xttree li{display:flex;align-items:center;gap:10px;padding-top:4px;padding-bottom:4px}
-.xttree small{color:var(--mute)}
-.xtnm{display:flex;gap:8px}.xtnm input:first-child{flex:1;min-width:0}.xtnm input[type=color]{width:52px;flex:none;padding:2px}
-.xtf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:6px;margin:6px 0;align-items:center}
-.xtf input,.xtf select{margin:0;min-width:0;width:100%}
-.xtfx{grid-column:1/3}
-.xtfrom{margin:2px 0}
-.xtdel{display:block;margin-top:14px}
+/* ===== EXPRO (the rewrite): library | open + calendar | numbers. Light from 5am to 5pm, dark after. ===== */
+.xlbtns{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.xlbtns .go,.xlbtns .go2{flex:1;margin:0;padding:12px;width:auto}
+.qsmall{font-size:12px}.qh{margin:0 0 8px;font-size:11px;letter-spacing:1.5px;color:var(--mute)}
+.qpage{max-width:1500px;margin:0 auto}
+.qtop{display:flex;gap:8px;margin-bottom:14px}.qtop .go,.qtop .go2{width:auto;margin:0;padding:10px 18px;font-size:14px;letter-spacing:1px;flex:none}
+.qcols{display:grid;grid-template-columns:260px minmax(0,1fr) 190px;gap:18px;align-items:start}
+.qmid{min-width:0;display:grid;gap:14px}
+@media (max-width:1100px){.qcols{grid-template-columns:230px minmax(0,1fr)}.qright{grid-column:1/-1}}
+@media (max-width:760px){.qcols{grid-template-columns:minmax(0,1fr)}.qlib{order:2}.qright{order:3}}
 
-/* --- the one log form, and what's running or planned --- */
-.xgwhen{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 10px}
-.xgwhen .tag{padding:9px 4px;text-align:center;justify-content:center}
-.xgsubs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
-.xgsubs:empty{display:none}
-.xgsubs small{color:var(--mute)}
-.xgsubs .tag{font-size:13px;padding:5px 10px;margin:0}
-.xgdone{opacity:.5}
-.xgadd{display:flex;gap:6px;align-items:stretch}
-.modal .xgadd input{flex:1;min-width:0;margin:0}
-.modal .xgadd .go2{width:auto;flex:none;margin:0;padding:6px 14px;font-size:13px}
-.xgrow{display:grid;gap:6px;margin-bottom:6px}
-.modal .xgrow input{min-width:0;width:100%;margin:0}
-.go.xglog{width:auto;margin:0;padding:6px 14px;font-size:13px}
-.xgnow{margin:10px 0}
-.xgnow ul{list-style:none;margin:0;padding:0}
-.xgnow li{display:grid;grid-template-columns:minmax(0,1fr) auto 18px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
-.xgnow li small{display:block;color:var(--mute)}
-.xgnow .go2{width:auto;margin:0;padding:6px 10px;font-size:12px}
-.xgnow .xldx{white-space:nowrap}
-/* the "Complete" box beside a quest's title */
-#xlgAll{float:right}
-#xlgAll:empty{display:none}
-.modal #xlgAll .chk{margin:0;font-size:13px}
+/* the library */
+.qlib{background:var(--card);border:1px solid var(--line);padding:12px;position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto}
+@media (max-width:760px){.qlib{position:static;max-height:none}}
+.qlib>input{margin:0 0 8px;padding:6px 8px;font-size:14px}
+.qltr,.qlqr{display:flex;align-items:center;gap:2px;padding-left:calc(var(--d,0) * 14px)}
+.qltn,.qlqn{flex:1;min-width:0;display:flex;align-items:center;gap:6px;background:none;border:0;color:var(--ink);font:inherit;font-size:14px;padding:5px 2px;cursor:pointer;text-align:left}
+.qltn b,.qlqn b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qltn small{color:var(--mute);font-size:11px;margin-left:auto}
+.qlqn{flex-direction:column;align-items:flex-start;gap:0}.qlqn b{font-weight:500;max-width:100%}.qlqn small{color:var(--mute);font-size:11px}
+.qcar{width:14px;flex:none;color:var(--mute);background:none;border:0;font:inherit;padding:0;cursor:pointer;text-align:center}
+.qsw{width:10px;height:10px;flex:none}
+.qlqr{cursor:grab}.qlqr:hover,.qlqr.on{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.qgear{color:var(--mute);padding:4px;flex:none;opacity:.6}.qgear:hover{opacity:1}
+.qlact{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 8px calc(var(--d,0) * 14px + 16px)}
+.qlact .go2{flex:1 1 auto;padding:7px 8px;font-size:11px}
+.qladd{display:flex;gap:12px;padding:4px 0 6px 16px}.qladd .link{padding:0}
+.qlib>.qladd{padding-left:0;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.qarch{padding-left:16px;margin:2px 0}
+/* set up: the library, big */
+.qsetup{max-width:760px}.qsetup h2{margin-top:6px}
+.qlibbig{background:var(--card);border:1px solid var(--line);padding:14px;margin-top:10px}.qlibbig .qltn,.qlibbig .qlqn{font-size:16px}
 
-/* --- the strip above the calendar, the routine cards, the quest editor --- */
-.xnstrip .xltd>.go,.xnstrip .xltd>.go2{width:auto;margin:0;flex:none;padding:6px 10px;font-size:12px}
-.xnstrip .xlgrab[data-xnplan]{cursor:grab;touch-action:none}
-.xlev.plan{opacity:.65;border:2px dotted var(--ink)!important}
-.xlev.plan:hover{opacity:.95}
-.xlev.plan.tent{border-style:dashed!important}
-.xnr{border:2px solid var(--ink);background:var(--card);padding:12px 14px;display:grid;gap:8px}
-.xnr.night{background:linear-gradient(135deg,#141a33,#2a2560);border-color:#3d3880;color:#e4e0ff}
-.xnr .xltodoh{display:flex;align-items:baseline;gap:12px}
-.xnr h3{margin:0;flex:1;font-size:18px;letter-spacing:1px;text-transform:uppercase}
-.xnb{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:52px;padding:10px 14px;background:none;border:1px solid currentColor;color:inherit;font:inherit;font-size:17px;cursor:pointer;text-align:left}
-.xni.on .xnb{opacity:.55}
-.xni.fail .xnb{border-style:dashed;font-size:14px;min-height:40px}
-.xni.bad .xnb{border-color:#d9483b}
-.xnb span{font-size:13px}
-.xnrate{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0}
-.xnrate .go{width:auto;margin:0;padding:10px 18px;font-size:14px}
-.xnbed{display:flex;gap:8px}
-.xnbed input{width:auto;margin:0}
-.xnr .xnbed .go{flex:1;margin:0;font-size:14px;background:#e4e0ff;color:#141a33;border-color:#e4e0ff}
-.xnqh{display:flex;gap:10px;align-items:center}.xnqh input:first-child{flex:1;min-width:0}.xnqh .chk{flex:none;margin:0}
-.xns{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
-.xns b{flex:1 1 100%}
-.xns select{width:auto;margin:0;flex:1}
-.xns .link:disabled{opacity:.3}
-.xnneed{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1 1 100%}
-.xnneed .tag{font-size:12px;padding:4px 8px;margin:0}
-.xlcard.xnq .xgadd{display:flex;gap:6px;margin-top:8px}.xlcard.xnq .xgadd input{flex:1;min-width:0;width:auto;margin:0}.xlcard.xnq .xgadd .go2{width:auto;flex:none;margin:0;padding:6px 14px;font-size:13px}
-.xtb{gap:10px}
+/* open: due and running */
+.qopl{display:grid;gap:6px}
+.qop{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c);padding:6px 8px 6px 10px}
+.qop.due{border-left-style:dashed}.qop.over{border-color:#d92d20;border-left-color:#d92d20}.qop.running{box-shadow:inset 0 0 0 1px var(--c)}
+.qopn{flex:1;min-width:0;background:none;border:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer;padding:2px 0}
+.qopn b{display:block;font-weight:600}.qopn small{color:var(--mute);font-size:12px}
+.qopb{display:flex;gap:6px;flex:none}.qopb .go,.qopb .go2{width:auto;margin:0;padding:7px 10px;font-size:11px;letter-spacing:1px}
 
-/* --- calendar views --- */
-.xvbar{display:flex;align-items:center;gap:10px;justify-content:space-between}
-.xvbar .xltabs{flex-wrap:wrap;min-width:0}
-.xvbar .xltabs .tag{padding:8px 11px;font-size:13px}
-@media (min-width:1101px){.xl.xl3.wide{grid-template-areas:"mid mid mid" "left . right";grid-template-columns:330px minmax(0,1fr) 370px}}
-@media (min-width:761px) and (max-width:1100px){.xl.xl3.wide{grid-template-areas:"mid mid" "left right"}}
-@media (max-width:760px){.xvbar>.link{display:none}}
-.xvhour{height:70vh;overflow-y:auto;margin-top:10px}
-.xvhour .xlcol{background-image:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px calc(var(--px) * 1px)),repeating-linear-gradient(to bottom,color-mix(in srgb,var(--line) 40%,transparent) 0 1px,transparent 1px calc(var(--px) * .25px))}
-.xvweek{overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scroll-padding-left:var(--gut,40px);margin-top:10px}
-.xvweek .xlgrid{--gut:40px;width:calc(var(--gut) + (100% - var(--gut)) / var(--across) * var(--days))}
-.xvweek .xlghead,.xvweek .xlgbody{grid-template-columns:var(--gut) repeat(var(--n),minmax(0,1fr))}
-.xvweek .xlhours,.xvweek .xlghead>span{position:sticky;left:0;z-index:5;background:var(--card)}
-.xvweek .xlcol,.xvweek .xlgh{scroll-snap-align:start}
-.xvmonth{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-top:10px}
-.xvmonth>small{text-align:center;font-size:10px;color:var(--mute)}
-.xvd{display:flex;flex-direction:column;gap:2px;min-height:108px;padding:4px;border:1px solid var(--line);cursor:pointer;min-width:0}
-.xvd.out{opacity:.4}.xvd.now{outline:2px solid var(--ink);outline-offset:-2px}
-.xvd>b{display:flex;justify-content:space-between;font-size:13px}
-.xvd em{font-style:normal;font-size:11px}.xvd em.qg{color:#2a9d5c}.xvd em.qm{color:#e69500}.xvd em.qb{color:#d92d20}
-.xvd small{font-size:10px;color:var(--mute)}
-.xvm{display:block;font-size:11px;line-height:1.3;padding:1px 4px;border-left:3px solid var(--ink);background:color-mix(in srgb,var(--ink) 10%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.xvm.due{font-style:italic;background:none;border:1px dotted var(--ink);border-left:3px solid var(--ink)}
-@media (max-width:600px){.xvd{min-height:76px;padding:2px}.xvm{font-size:9px;padding:0 2px;border-left-width:2px}.xvd em{display:none}}
-.xvboard{display:grid;grid-template-columns:repeat(4,minmax(170px,1fr));gap:8px;overflow-x:auto;align-items:start}
-.xvcol{display:grid;gap:6px;align-content:start;min-height:200px;padding:6px;border:1px solid var(--line)}
-.xvcol .xlqh{margin:0}
-.xvcard{display:grid;gap:4px;padding:8px;background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--line)}
-.xvcard[data-xvc]{cursor:grab;user-select:none}
-.xvcard>span{display:flex;gap:12px;font-size:13px}
-.xvover{outline:2px solid var(--ink);outline-offset:-2px}
-.xvtime{overflow-x:auto;margin-top:10px}
-.xvtr{display:grid;grid-template-columns:130px repeat(21,minmax(24px,1fr));align-items:stretch;min-width:max-content}
-.xvth button{background:none;border:0;color:var(--ink);font:inherit;font-size:11px;padding:2px 0;cursor:pointer;display:grid;justify-items:center}
-.xvth button.now{outline:2px solid var(--ink);outline-offset:-2px}.xvth small{font-size:9px;color:var(--mute)}
-.xvtr>span:first-child,.xvname{position:sticky;left:0;z-index:2;background:var(--card)}
-.xvname{border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:12px;text-align:left;padding:6px 6px 6px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;min-width:0}
-.xvc{display:flex;align-items:center;justify-content:center;min-height:30px;border-bottom:1px solid var(--line);border-left:1px solid color-mix(in srgb,var(--line) 50%,transparent);cursor:copy}
-.xvc.now{background:color-mix(in srgb,var(--ink) 10%,transparent)}
-.xvc.span{background-image:linear-gradient(to bottom,transparent 46%,var(--mute) 46% 54%,transparent 54%)}
-.xvc button{--c:var(--ink);width:18px;height:18px;padding:0;border:2px solid var(--c);background:var(--c);color:var(--bg);font-size:10px;line-height:1;cursor:pointer}
-.xvc button.plan{background:var(--card);color:var(--ink);border-style:dotted}
-.xvc button.due{transform:rotate(45deg);width:13px;height:13px;font-size:0}
-.xlover{grid-template-columns:minmax(0,1fr)}.xlover>*,.xlover>.xlday>*{min-width:0}   /* wide views scroll inside, never the page */
-.xvweek .xlghead>span{align-self:stretch;margin-right:-2px}
-.xlmid{grid-template-columns:minmax(0,1fr)}.xlmid>*{min-width:0}
+/* numbers */
+.qnums{display:grid;gap:8px}
+.qnums div{background:var(--card);border:1px solid var(--line);padding:10px 12px;display:grid;grid-template-columns:auto 1fr;gap:0 8px;align-items:baseline}
+.qnums small{grid-column:1/-1;font-size:10px;letter-spacing:1.5px;color:var(--mute)}
+.qnums b{font-size:20px}.qnums span{font-size:10px;letter-spacing:1px;color:var(--mute)}
+@media (max-width:1100px){.qnums{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:560px){.qnums{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-/* --- the two times and their "right now" buttons --- */
-.nowrow{display:flex;gap:4px;align-items:stretch}.nowrow input{flex:1;min-width:0}
-.modal .nowb{flex:none;width:38px;margin:0;padding:0;display:grid;place-items:center;background:none;border:1px solid var(--line);color:var(--ink);cursor:pointer}
-@media (max-width:560px){.modal .sec[data-sec="time"] .two{grid-template-columns:minmax(0,1fr)}}
+/* the calendar */
+.qcal{background:var(--card);border:1px solid var(--line);padding:12px;min-width:0}
+.qcalbar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-bottom:10px}
+.qzoom{display:flex;gap:4px}.qzoom .tag{padding:5px 10px;font-size:13px}
+.qnav{display:flex;align-items:center;gap:6px}.qnav b{font-size:16px;min-width:0}.qnav .ib{color:var(--ink);font-size:18px}
+.qchip{display:block;width:100%;text-align:left;font:inherit;font-size:12px;color:var(--ink);background:color-mix(in srgb,var(--c) 22%,var(--card));border:0;border-left:3px solid var(--c);padding:3px 6px;margin:0 0 3px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qchip small{color:var(--mute)}
+.qchip.due,.qblk.due,.qrow.due{background:transparent;border-style:dashed;opacity:.8}
+.qchip.failed,.qblk.failed,.qrow.failed{text-decoration:line-through;opacity:.55}
+.qchip.running,.qblk.running{box-shadow:inset 0 0 0 1px var(--c)}
+.late{outline:2px solid #e69500;outline-offset:-2px}
+.qdrop{outline:2px dashed var(--acc);outline-offset:-2px}
+/* week */
+.qweek{--n:7}
+.qwrow{display:grid;grid-template-columns:48px repeat(var(--n),minmax(0,1fr))}
+.qwh{background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;cursor:pointer;padding:4px 2px;display:flex;flex-direction:column;align-items:center}
+.qwh small{font-size:10px;letter-spacing:1px;color:var(--mute)}.qwh b{font-size:17px}.qwh em{font-style:normal;font-size:10px;color:var(--mute)}
+.qwh.now b{background:var(--ink);color:var(--bg);padding:0 6px}
+.qwtop{border-bottom:1px solid var(--line)}.qlbl{font-size:10px;color:var(--mute);padding:6px 4px 0 0;text-align:right}
+.qwt{min-height:34px;padding:3px;border-left:1px solid var(--line);position:relative}
+.qtopi{position:relative}
+.qwscroll{height:min(62vh,640px);overflow-y:auto;position:relative}
+.qwgrid{position:relative}
+.qhrs{position:relative}.qhrs span{position:absolute;right:6px;font-size:10px;color:var(--mute);transform:translateY(-50%)}
+.qwc{position:relative;border-left:1px solid var(--line);background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 43px,var(--line) 43px,var(--line) 44px)}
+.qwc.now{background-color:color-mix(in srgb,var(--ink) 3%,transparent)}
+.qnow{position:absolute;left:0;right:0;height:2px;background:#d92d20;z-index:2;pointer-events:none}
+.qblk{position:absolute;background:color-mix(in srgb,var(--c) 30%,var(--card));border:1px solid var(--c);border-left-width:3px;overflow:visible;z-index:1;cursor:grab}
+.qblk.open{z-index:6}
+.qbb{display:block;width:100%;height:100%;overflow:hidden;background:none;border:0;color:var(--ink);font:inherit;text-align:left;padding:2px 4px;cursor:pointer}
+.qbb b{display:block;font-size:12px;font-weight:600;line-height:1.2}.qbb small{font-size:10px;color:var(--mute)}
+.qrz{position:absolute;left:0;right:0;bottom:-3px;height:7px;cursor:ns-resize}
+/* a log opened in place */
+.qcard2{position:absolute;top:100%;left:0;z-index:7;width:min(300px,86vw);background:var(--panel);color:var(--ink);border:1px solid var(--line);box-shadow:0 8px 28px rgba(0,0,0,.35);padding:12px;cursor:default;text-align:left}
+.qwc:nth-last-child(-n+2) .qcard2{left:auto;right:0}
+.qcard2 h4{margin:0 24px 2px 0;font-size:16px}.qcard2 p{margin:4px 0}.qcard2 p small{color:var(--mute);margin-right:4px}
+.qcard2 .rt{font-size:18px}
+.qcard2 .xlbtns .go,.qcard2 .xlbtns .go2{padding:8px;font-size:11px}
+.qx{position:absolute;top:6px;right:8px;background:none;border:0;color:var(--mute);font:inherit;cursor:pointer}
+.qlater{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;align-items:center}.qlater .link{padding:0}.qlater .bad{color:#d92d20}
+.qlater input{width:auto;flex:1;padding:5px;font-size:13px}.qlater .go2{flex:none;padding:7px 10px;font-size:11px}
+.qat{display:flex;gap:4px;flex:1}.qat input{width:auto;flex:1;padding:5px;font-size:13px}.qat .go2{padding:7px 8px;font-size:11px}
+.qlinks{justify-content:flex-start;gap:14px}.qlinks .link{padding:0}
+.qsq{display:inline-block;border:1px solid var(--line);padding:1px 6px;margin:0 3px 3px 0;font-size:11px}.qsq.done{background:var(--ink);color:var(--bg)}.qsq.due{border-style:dashed}
+/* month */
+.qmonth{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.qmonth>small{background:var(--card);font-size:10px;letter-spacing:1px;color:var(--mute);text-align:center;padding:4px}
+.qmd{background:var(--bg);background-image:linear-gradient(var(--card),var(--card));min-height:92px;padding:3px;min-width:0;position:relative}
+.qmd.out{opacity:.45}.qmd.now .qmdn b{background:var(--ink);color:var(--bg);padding:0 5px}
+.qmdn{display:flex;justify-content:space-between;width:100%;background:none;border:0;color:var(--ink);font:inherit;font-size:13px;padding:0 2px 3px;cursor:pointer}
+.qmdn em{font-style:normal;font-size:10px;color:var(--mute)}
+.qmore{padding:0;font-size:11px}
+.qmd .qcard2,.qtopi .qcard2{top:100%}
+/* year */
+.qyear{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px}
+.qym .link{font-size:13px;padding:0;color:var(--ink);text-decoration:none;font-weight:600}
+.qymg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-top:4px}
+.qymg button{aspect-ratio:1;border:0;padding:0;cursor:pointer;background:color-mix(in srgb,#2a9d5c calc(var(--q,0) * 100%),var(--bg));position:relative}
+.qymg button.out{visibility:hidden}.qymg button.now{outline:2px solid var(--ink)}
+.qymg i{position:absolute;inset:40%;background:var(--mute)}
+/* day: the list */
+.qday{display:grid;gap:6px}
+.qrow{position:relative;background:color-mix(in srgb,var(--c) 14%,var(--card));border:1px solid var(--line);border-left:4px solid var(--c)}
+.qrh{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:10px;width:100%;background:none;border:0;color:var(--ink);font:inherit;text-align:left;padding:10px;cursor:pointer;align-items:center}
+.qrt{font-size:12px;color:var(--mute)}.qrb b{display:block;font-weight:600}.qrb small{color:var(--mute);font-size:12px}
+.qrs{text-align:right;font-size:15px;white-space:nowrap}.qrs em{display:block;font-style:normal;font-size:11px;color:var(--mute)}
+.qrow .qcard2{position:relative;top:auto;width:auto;box-shadow:none;border:0;border-top:1px solid var(--line)}
+.qdayadd{background:none;border:1px dashed var(--line);color:var(--mute);font:inherit;padding:12px;cursor:pointer;text-align:left}
 
-/* --- two columns now: the calendar, and your numbers --- */
-.xl.xl3{grid-template-columns:minmax(0,1fr) 370px;grid-template-areas:"mid right"}
-@media (min-width:1101px){.xl.xl3.wide{grid-template-columns:minmax(0,1fr) 370px;grid-template-areas:"mid mid" ". right"}}
-@media (max-width:1100px){.xl.xl3{grid-template-columns:minmax(0,1fr) 300px;grid-template-areas:"mid right"}.xl.xl3.wide{grid-template-areas:"mid mid" ". right"}}
-@media (max-width:760px){.xl.xl3,.xl.xl3.wide{grid-template-columns:minmax(0,1fr);grid-template-areas:"mid" "right"}}
+/* the settings sheets (types and quests) */
+.qov{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:24px 12px}
+.qcard{background:var(--panel);color:var(--ink);border:1px solid var(--line);width:min(560px,100%);padding:18px}
+.qcard h2{margin:0 0 6px}
+.qcolor{display:flex;align-items:center;gap:10px}.qcolor .chip{margin:0;font-size:14px;padding:5px 14px}.qcolor .link:disabled{opacity:.4;cursor:default}
+.qpal{display:flex;flex-wrap:wrap;gap:4px}.qpal .chip{border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:600;margin:0}
+.qfields{display:grid;gap:8px}
+.qfrow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:8px}
+.qfrow input,.qfrow select{padding:6px 8px;font-size:14px}.qfwide{grid-column:1/-1}
+.qfb{display:flex}.qfb .ib{color:var(--ink)}.qfb .ib:disabled{opacity:.3}
+.qchips{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:4px 0}.qchips .chip{margin:0}
+.chip.qq,.chip.tchip{background:color-mix(in srgb,var(--ink) 12%,transparent);color:var(--ink);font-weight:500}
+.qrowin{display:flex;gap:6px;align-items:center;margin-top:4px}.qrowin input,.qrowin select{flex:1;min-width:0;padding:6px 8px}.qrowin .go2{flex:none;padding:7px 12px}
+.qnum{max-width:70px}
+.qdel{display:block;margin-top:14px;color:#d92d20}
 
-/* --- + LOG, and the tags switch --- */
-.xtop{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
-.xtop .go,.xtop .go2{width:auto;margin:0;padding:12px 18px;font-family:inherit;font-weight:700;font-size:13px;letter-spacing:1px}
-.go.xglog{width:auto;margin:0;padding:12px 44px;font-size:17px}
-.xtop .xlbedbtn{background:linear-gradient(135deg,#141a33,#2a2560);color:#c9c2ff;border-color:#3d3880}
-.xtswitch{display:flex;align-items:center;gap:8px;margin-left:auto;background:none;border:0;color:var(--ink);font:inherit;cursor:pointer}
-.xtswitch i{position:relative;width:34px;height:18px;border:1px solid var(--mute)}
-.xtswitch i::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;background:var(--mute)}
-.xtswitch.on i{border-color:var(--ink)}.xtswitch.on i::after{left:18px;background:var(--ink)}
-
-/* --- above the calendar --- */
-.xnstrip{background:var(--card);border:1px solid var(--line);padding:10px 12px;display:grid;gap:8px}.xnstrip .xlqh{margin:0}
-.xncards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;align-items:start}
-.xnc{border:1px solid var(--line);border-left:4px solid var(--line);background:var(--bg);min-width:0}
-.xnc[data-xndrag]{cursor:grab;user-select:none}
-.xnc.open{grid-column:span 2}
-.xncm{display:grid;width:100%;text-align:left;background:none;border:0;color:var(--ink);font:inherit;padding:7px 9px;cursor:pointer}
-.xncm small{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--mute)}
-.xncm b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xnc.open .xncm b{white-space:normal}
-.xncm em{font-style:normal;font-size:12px;color:var(--mute)}.xnc.warn em{color:#d92d20}
-.xnca{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:0 9px 9px}
-.xnca .go,.xnca .go2{width:auto;margin:0;padding:7px 12px;font-size:12px}
-@media (max-width:420px){.xnc.open{grid-column:1/-1}}
-
-/* --- the day, zoomed in --- */
-.xdlist{display:grid;gap:4px;margin-top:10px}
-.xdrow{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px}
-.xdt{font-size:11px;color:var(--mute);padding-top:8px;text-align:right}
-.xdb{--c:var(--mute);border:1px solid var(--line);border-left:5px solid var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);min-width:0}
-.xdrow.ev .xdb{border-style:dotted;border-left-style:solid;border-width:2px 2px 2px 5px;opacity:.75}
-.xdrow.ev.open .xdb{opacity:1}
-.xdrow.run .xdb{border-color:var(--ink)}
-.xdh{display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;background:none;border:0;color:var(--ink);font:inherit;padding:8px 10px;cursor:pointer}
-.xdh b{flex:1;min-width:0;overflow-wrap:anywhere}.xdh small{font-size:12px;color:var(--mute);white-space:nowrap}.xdh .rt{font-size:12px;white-space:nowrap}
-.xdgap{margin-left:70px;background:none;border:1px dashed var(--line);color:var(--mute);font:inherit;font-size:12px;padding:5px;cursor:pointer}
-.xdgap:hover,.xdgap.drop{border-color:var(--ink);color:var(--ink)}
-.xdnow{display:flex;align-items:center;gap:8px;color:#6eafeb;font-size:9px;font-weight:700;letter-spacing:1px}
-.xdnow::after{content:'';flex:1;height:2px;background:repeating-linear-gradient(to right,#6eafeb 0 10px,transparent 10px 18px)}
-.xdcard{position:relative;border-top:1px solid var(--line);padding:10px 12px;background:var(--card);display:grid;gap:6px}
-.xdcard p{margin:0}.xdcard .xlqh{margin:6px 0 0}
-.xdpen{position:absolute;top:8px;right:8px;width:32px;height:32px;display:grid;place-items:center;background:none;border:1px solid var(--line);color:var(--ink);cursor:pointer}
-.xdpath{font-size:12px;color:var(--mute);padding-right:40px!important}
-.xdesc{white-space:pre-line;font-size:13px}
-.xdsubs{display:flex;flex-wrap:wrap;gap:6px}.xdsubs .tag{margin:0;font-size:12px;padding:4px 9px}
-.xdline{display:flex;justify-content:space-between;gap:10px;background:none;border:0;border-top:1px solid var(--line);color:var(--ink);font:inherit;font-size:13px;padding:5px 0;cursor:pointer;text-align:left}
-.xdline small{color:var(--mute);white-space:nowrap}
-.xdacts{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:4px}
-.xdacts .go,.xdacts .go2{width:auto;margin:0;padding:9px 16px;font-size:12px}
-@media (max-width:560px){.xdrow{grid-template-columns:46px minmax(0,1fr)}.xdgap{margin-left:54px}.xdh{flex-wrap:wrap}.xdh b{flex:1 1 100%}}
+/* the Log form's quest parts */
+.qsug{display:grid}.qsug:empty{display:none}
+.qsug button{display:flex;justify-content:space-between;gap:10px;background:var(--bg);border:1px solid var(--line);border-top:0;color:var(--ink);font:inherit;padding:7px 10px;cursor:pointer;text-align:left}
+.qsug button small{color:var(--mute);font-size:12px}.qsug button.hi,.qsug button:hover{background:var(--card)}
+.qqline{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.qqline .chip{margin:0;border:0;font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:3px 10px}
+.qqline select{width:auto;flex:1 1 160px;padding:5px 8px;font-size:13px}
+.qsubs{margin-top:10px}.qsub{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+.qsub b{flex:1;font-weight:500;min-width:0}.qsub .tag{padding:4px 9px;font-size:12px}.qsub.done b{text-decoration:none}
+.qmini{font-size:17px;cursor:pointer;touch-action:none}
+.qwhen{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:8px}
+.qwhen label{margin:0}.qwhen input{padding:7px 8px}
+@media (max-width:560px){.qwhen{grid-template-columns:1fr 1fr}}
+.qlen{display:flex;align-items:center;gap:3px;text-transform:none}.qlen input{min-width:0;padding:7px 4px}
+.nowrow{display:flex;gap:4px;align-items:stretch;text-transform:none}.nowrow input{flex:1;min-width:0}
+.nowb{flex:none;width:34px;margin:0;padding:0;display:grid;place-items:center;background:none;border:1px solid var(--line);color:var(--ink);cursor:pointer}
+.qmodes{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}.qmodes .tag{padding:6px 12px;font-size:13px}
+.qstate{margin:10px 0 0;font-size:14px;color:var(--acc)}.qstate.due{color:var(--mute)}
+.qfield label{margin-top:10px}.qfield .qchips{margin-bottom:4px}
+.qopt{padding:3px 9px;font-size:12px;opacity:.75}
+.qsets{display:grid;gap:4px}.qsets div{display:flex;gap:6px;align-items:center}.qsets input{width:110px;padding:6px 8px}.qsets .ib{color:var(--mute)}
+.ofq{margin:-2px 0 4px;font-size:12px;color:var(--mute)}
+/* phones: narrower folder tabs, so all four (with EXPRO) fit the screen */
+@media (max-width:520px){.nv{padding:7px 11px 6px;font-size:11px;letter-spacing:.8px}.nv:hover{padding-top:9px}.nv.cur{padding-top:11px}.topnav .hr{flex-wrap:wrap;justify-content:flex-end;gap:6px 10px}}
+@media (max-width:520px){.qop{flex-wrap:wrap}.qopb{width:100%}.qopb .go,.qopb .go2{flex:1}.qwrow{grid-template-columns:36px repeat(var(--n),minmax(0,1fr))}.qcalbar{flex-direction:column}}
+.qfresh{border:1px solid #d92d20;border-left-width:4px;background:var(--card);padding:12px 14px;margin-bottom:14px}.qfresh p{margin:4px 0;font-size:14px}
+.qfresh .xlbtns{max-width:560px}
