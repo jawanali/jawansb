@@ -26,7 +26,7 @@ function qTypeRow(t, d, big) {
       <button class="ib qgear" data-act="qltype" data-v="${t.id}" title="${esc(t.name)}: settings" aria-label="Settings">${Q_GEAR}</button></div>
     ${open ? `<div class="qlin">${qKids(t.id).map(x => qTypeRow(x, d + 1, big)).join('')}${inside.filter(q => !q.archived).map(q => qQuestRow(q, d + 1)).join('')}
       ${inside.some(q => q.archived) ? `<p class="mute qsmall qarch">Archived: ${inside.filter(q => q.archived).map(q => `<button class="link" data-act="qlquest" data-v="${q.id}">${esc(q.title)}</button>`).join(', ')}</p>` : ''}
-      <div class="qladd"><button class="link" data-act="qlnewq" data-v="${t.id}">+ Quest</button><button class="link" data-act="qlnewt" data-v="${t.id}">+ Type inside</button></div></div>` : ''}</div>`;
+      <div class="qladd qladdin"><button class="link" data-act="qlnewq" data-v="${t.id}">+ Quest in ${esc(t.name)}</button><button class="link" data-act="qlnewt" data-v="${t.id}">+ Type inside ${esc(t.name)}</button></div></div>` : ''}</div>`;
 }
 function qQuestRow(q, d, where) {
   const subs = qSubs(q.id).filter(x => !x.archived), open = qLibOpen.has(q.id), last = qLogsOf(q.id).filter(l => qStateOf(l) === 'done').sort((a, b) => (b.start || '').localeCompare(a.start || ''))[0];

@@ -994,7 +994,7 @@ textarea{
 .qgear{color:var(--mute);padding:4px;flex:none;opacity:.6}.qgear:hover{opacity:1}
 .qlact{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 8px calc(var(--d,0) * 14px + 16px)}
 .qlact .go2{flex:1 1 auto;padding:7px 8px;font-size:11px}
-.qladd{display:flex;gap:12px;padding:4px 0 6px 16px}.qladd .link{padding:0}
+.qladd{display:flex;flex-wrap:wrap;gap:4px 12px;padding:4px 0 6px 16px}.qladd .link{padding:0}
 .qlib>.qladd{padding-left:0;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
 .qarch{padding-left:16px;margin:2px 0}
 /* set up: the library, big */
@@ -1135,3 +1135,6 @@ textarea{
 .qpv label{margin-top:10px}.qpv .qwhen{margin-top:10px}.qpv input:disabled{opacity:.6}
 .qpvstars{font-size:24px;color:var(--star-off)}.qfrom{text-transform:none;letter-spacing:0;opacity:.7}
 @media (max-width:760px){.qsplit{grid-template-columns:minmax(0,1fr)}.qprevw{position:static}}
+/* a type's add links sit one step in from the type they belong to, under everything inside it */
+.qladdin{padding-left:calc((var(--d,0) + 1) * 14px + 18px);padding-bottom:10px}
+.qlibbig .qlt{margin-bottom:2px}
