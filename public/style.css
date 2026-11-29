@@ -1128,3 +1128,10 @@ textarea{
 @media (max-width:520px){.qop{flex-wrap:wrap}.qopb{width:100%}.qopb .go,.qopb .go2{flex:1}.qwrow{grid-template-columns:36px repeat(var(--n),minmax(0,1fr))}.qcalbar{flex-direction:column}}
 .qfresh{border:1px solid #d92d20;border-left-width:4px;background:var(--card);padding:12px 14px;margin-bottom:14px}.qfresh p{margin:4px 0;font-size:14px}
 .qfresh .xlbtns{max-width:560px}
+/* type settings: the settings on the left, a live preview of the Log form on the right (stacked on narrow screens) */
+.qcard.qwide{width:min(1000px,100%)}
+.qsplit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
+.qprevw{position:sticky;top:0;border:1px dashed var(--line);padding:12px;background:var(--bg)}
+.qpv label{margin-top:10px}.qpv .qwhen{margin-top:10px}.qpv input:disabled{opacity:.6}
+.qpvstars{font-size:24px;color:var(--star-off)}.qfrom{text-transform:none;letter-spacing:0;opacity:.7}
+@media (max-width:760px){.qsplit{grid-template-columns:minmax(0,1fr)}.qprevw{position:static}}

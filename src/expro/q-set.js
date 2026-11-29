@@ -8,8 +8,28 @@ const qTop = () => qStack[qStack.length - 1];
 function qSheetEl() { let el = $('qSheet'); if (!el) { el = document.createElement('div'); el.id = 'qSheet'; document.body.appendChild(el); } return el; }
 function qSheetDraw() {
   const s = qTop(), el = qSheetEl();
-  el.innerHTML = s ? `<div class="qov"><div class="qcard">${s.t === 'type' ? qTypeHtml(s) : qQuestHtml(s)}</div></div>` : '';
+  el.innerHTML = !s ? '' : s.t === 'type' ? `<div class="qov"><div class="qcard qwide"><div class="qsplit"><div>${qTypeHtml(s)}</div><aside class="qprevw" id="qtPrev">${qTypePreview(s)}</aside></div></div></div>`
+    : `<div class="qov"><div class="qcard">${qQuestHtml(s)}</div></div>`;
 }
+/* --- the live preview beside a type's settings: the Log form as it will look for a quest in this type, updated as you type.
+       You can try the fields out; nothing in the preview is saved. --- */
+function qTypePreview(s) {
+  const c = qTypeColorNow(s), par = qGet(s.parent);
+  const inherited = par ? qChain(par).flatMap(x => (x.fields || []).map(f => ({...f, from: x.name}))) : [];
+  const own = s.fields.map((f, i) => ({...f, id: f.id || 'new' + i, name: f.name.trim() || 'Untitled field', options: f.options || []}));
+  const keep = qF; qF = {f: {}};   // the field drawings read the form's values: give them an empty set
+  const field = fd => { let h; try { h = qFieldHtml(fd); } catch (e) { h = ''; } return fd.from ? h.replace('</label>', ` <small class="qfrom">from ${esc(fd.from)}</small></label>`) : h; };
+  const body = [...inherited, ...own], plain = body.filter(f => f.kind !== 'tags'), tags = body.filter(f => f.kind === 'tags');
+  const html = `<h4 class="qh">PREVIEW: THE LOG FORM</h4><div class="qpv">
+    <label>Quest</label><input placeholder="A ${esc(s.name.trim() || 'new')} quest" disabled>
+    <div class="qqline"><span class="chip" style="background:${c};color:${ink(c)}">${esc(s.name.trim() || 'Type')}</span>${par ? `<span class="mute qsmall">${esc(qPath(par))} / ${esc(s.name.trim() || '...')}</span>` : ''}</div>
+    <div class="qwhen"><label>Date<input disabled placeholder="today"></label><label>Start<input disabled></label><label>End<input disabled></label><label>Length<input disabled></label></div>
+    ${plain.map(field).join('')}${tags.map(field).join('')}
+    <label>Rating</label><div class="qpvstars">${stars(0)}</div>
+    <p class="mute qsmall">Then a description, photos, and Public (${(par ? s.pub === '' ? qTypePub(par) : s.pub === 'y' : s.pub === 'y') ? 'on' : 'off'} to start with)${s.drain ? '. Draining: its minutes take EXP away' : ''}.</p></div>`;
+  qF = keep; return html;
+}
+function qTypePrevDraw() { const s = qTop(), el = $('qtPrev'); if (!s || s.t !== 'type' || !el) return; qTypeRead(s); el.innerHTML = qTypePreview(s); const c = document.querySelector('#qSheet .qprev'); if (c) c.textContent = s.name.trim() || 'Type'; }
 function qSheetClose(result) {
   const s = qStack.pop(); qSheetDraw();
   if (s && s.back && result) s.back(result);
@@ -177,9 +197,10 @@ document.addEventListener('change', ev => {
 });
 // the color picker: the sample chip follows while you drag
 document.addEventListener('input', ev => {
+  if (ev.target.closest && ev.target.closest('#qSheet') && !ev.target.closest('#qtPrev') && ev.target.id !== 'qtColor') return qTypePrevDraw();   // typing a name, a field or its choices: the preview follows
   if (ev.target.id !== 'qtColor') return;
   const c = ev.target.value, p = document.querySelector('#qSheet .qprev'); if (p) { p.style.background = c; p.style.color = ink(c); }
-  const s = qTop(); if (s) s.color = c;
+  const s = qTop(); if (s) { s.color = c; qTypePrevDraw(); }
 });
 document.addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && ev.target.id === 'qqSub') { ev.preventDefault(); document.querySelector('[data-act="qqsadd"]').click(); }

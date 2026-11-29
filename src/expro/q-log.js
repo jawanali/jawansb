@@ -118,8 +118,8 @@ function qFormRead() {
   if (!qF || !$('qgDay')) return;
   qF.day = $('qgDay').value || qToday(); if (qF.mode !== 'now') { qF.s = $('qgS').value; qF.e = $('qgE').value; }
   qF.lh = Math.max(0, +$('qgLH').value || 0); qF.lm = Math.max(0, +$('qgLM').value || 0);
-  document.querySelectorAll('[data-qv]').forEach(x => { const v = x.value.trim(); qF.f[x.dataset.qv] = x.type === 'number' ? (v === '' ? undefined : +v) : v || undefined; });
-  document.querySelectorAll('[data-qs]').forEach(x => { const [id, i, k] = x.dataset.qs.split(':'); const l = qF.f[id] = qF.f[id] && qF.f[id].length ? qF.f[id] : [{w: '', r: ''}]; (l[+i] = l[+i] || {w: '', r: ''})[k] = x.value; });
+  $('secs').querySelectorAll('[data-qv]').forEach(x => { const v = x.value.trim(); qF.f[x.dataset.qv] = x.type === 'number' ? (v === '' ? undefined : +v) : v || undefined; });
+  $('secs').querySelectorAll('[data-qs]').forEach(x => { const [id, i, k] = x.dataset.qs.split(':'); const l = qF.f[id] = qF.f[id] && qF.f[id].length ? qF.f[id] : [{w: '', r: ''}]; (l[+i] = l[+i] || {w: '', r: ''})[k] = x.value; });
 }
 // the log as it stands (for the preview card)
 function qFormItem() {
@@ -169,7 +169,7 @@ async function qFormSave(asDraft) {
 
 /* --- clicks and typing in the form --- */
 document.addEventListener('click', ev => {
-  const b = ev.target.closest('[data-act^="qg"]'); if (!b || !qF || $('modal').hidden) return;
+  const b = ev.target.closest('[data-act^="qg"]'); if (!b || !qF || $('modal').hidden || b.closest('#qSheet')) return;   // (the type preview's look-alike buttons do nothing)
   const a = b.dataset.act, v = b.dataset.v, k = b.dataset.k; qFormRead();
   if (a === 'qgmode') { qF.mode = qF.mode === v ? 'auto' : v; if (v === 'now') { qF.day = qToday(); qF.e = ''; } }
   else if (a === 'qgnow') { const hm = qHM(new Date().toISOString()); qF.day = qF.day || qToday(); if (v === 's') { qF.s = hm; qF.e = ''; qF.mode = 'auto'; qF.day = qToday(); } else { qF.e = hm; qF.day = qToday(); if (qF.mode === 'now') qF.mode = 'auto'; } }
