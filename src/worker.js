@@ -188,7 +188,7 @@ async function gcal(req, env, u, p, body) {
           const l = await gFetch(tok, 'GET', gCal(cal) + '/events?' + new URLSearchParams({singleEvents: 'true', orderBy: 'startTime', maxResults: '2500', timeMin: body.timeMin, timeMax: body.timeMax, ...(page ? {pageToken: page} : {})}));
           if (cal === 'primary') name = l.summary || name;
           (l.items || []).filter(e => e.status !== 'cancelled').forEach(e => events.push({id: e.id, cal, rid: e.recurringEventId, title: e.summary || '(no title)', notes: e.description, start: e.start, end: e.end, updated: e.updated,
-            mine: e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.jsbq, old: !!(e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.expro), allDay: !!(e.start && e.start.date)}));
+            mine: e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.jsbq, old: (e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.expro) || undefined, allDay: !!(e.start && e.start.date)}));
           page = l.nextPageToken;
         } while (page && events.length < 20000);
         read.push(cal);
