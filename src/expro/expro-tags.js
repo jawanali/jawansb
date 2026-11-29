@@ -36,7 +36,7 @@ function xtBarHtml() {
   const m = xtM = xtModel();
   const l = [...m.tags.values()].sort((a, b) => (m.count.get(b.id) || 0) - (m.count.get(a.id) || 0) || key(a.name).localeCompare(key(b.name)));
   const un = xtUntagged(m).length;
-  return `<div class="xtbar">${(xtAll ? l : l.slice(0, 10)).map(t => xtChip(t)).join('')}${un ? `<button class="tag xtsm" data-act="xtview" data-v="untagged">Untagged ${un}</button>` : ''}
+  return `<div class="xtbar"><button class="go xglog" data-act="xllog">+ LOG</button>${(xtAll ? l : l.slice(0, 10)).map(t => xtChip(t)).join('')}${un ? `<button class="tag xtsm" data-act="xtview" data-v="untagged">Untagged ${un}</button>` : ''}
     ${l.length > 10 ? `<button class="link" data-act="xtall">${xtAll ? 'Fewer' : `All ${l.length}`}</button>` : ''}<button class="link" data-act="xtedit">Edit tags</button></div>`;
 }
 
@@ -60,7 +60,7 @@ function xtProgress(m, today, q) {
   if (xtDone(m, today, q.id)) return '<em class="good">done today</em>';
   return `<em>${real.length ? `${n} of ${real.length} today` : 'not yet today'}</em>`;
 }
-const xtActsBtns = id => `<span class="xtb"><button class="link" data-act="xtlog" data-v="${esc(id)}">Log</button><button class="link" data-act="xtplan" data-v="${esc(id)}">Plan</button></span>`;
+const xtActsBtns = id => `<span class="xtb"><button class="link" data-act="xtlog" data-v="${esc(id)}">Log</button><button class="link" data-act="xtgo" data-v="${esc(id)}">Start</button><button class="link" data-act="xtplan" data-v="${esc(id)}">Plan</button></span>`;
 function xtViewHtml() {
   const m = xtM, t = xtSel === 'untagged' ? null : m.tags.get(xtSel);
   if (!t && xtSel !== 'untagged') return '';
@@ -96,7 +96,7 @@ function xtViewHtml() {
 const xtOpenQ = new Set();
 const xtSheet = (body, btns) => `<div class="xlwiz xlsheet"><div class="xlcard xqcard xtcard">${body}<div class="xlbtns">${btns}</div></div></div>`;
 
-/* --- log or plan a quest, with the forms you already have --- */
+/* --- log, start or plan a quest, in the one log form --- */
 function xtQuestTypes(m, id) {   // its own tags, or the nearest quest above it that has some
   const seen = new Set(); let level = [id];
   while (level.length) {
@@ -116,16 +116,7 @@ function xtAs(id) {   // so the morning, bedtime and to do screens count it too
   if (k === 'skincare' || k === 'cofprep' || k === 'family') return {what: k};
   return {};
 }
-function xtStart(kind, id) {
-  const m = xtM, q = m.quests.get(id); if (!q) return;
-  const types = xtQuestTypes(m, id), n = new Date();
-  xtSel = null; xpView = xpToday();
-  if (kind === 'plan') { xpEvOpen(null, xpToday(), Math.min(23, n.getHours() + 1) * 60); Object.assign(xpEv, {title: q.title, types, goal: q.goal}); renderExpro(); return; }
-  const o = xpTitles().find(x => x.k === key(q.title)), mins = o ? xpUsualMin(o) : 30;
-  xpForm = null; xpLevel = 'day';
-  xpLog = {title: q.title, types, goal: q.goal, end: p2(n.getHours()) + ':' + p2(n.getMinutes()), h: Math.floor(mins / 60), m: mins % 60, rating: 0, touched: true, newOk: true, quests: [id], qt: q.title, as: xtAs(id)};
-  renderExpro(); setTimeout(() => { const f = document.querySelector('.xlform'); if (f) f.scrollIntoView({block: 'center'}); });
-}
+function xtStart(mode, id) { xtSel = null; renderExpro(); xlgFor(id, mode); }
 
 /* --- the Tag Editor --- */
 function xtEdit(id) {   // id '' : the list; 'new': a new one
@@ -207,7 +198,7 @@ document.addEventListener('click', ev => {
   if (a === 'xtall') { xtAll = !xtAll; renderExpro(); }
   else if (a === 'xtview') { xtSel = v; xtEd = null; renderExpro(); }
   else if (a === 'xtclose') { xtSel = xtEd = null; renderExpro(); }
-  else if (a === 'xtlog' || a === 'xtplan') xtStart(a.slice(2), v);
+  else if (a === 'xtlog' || a === 'xtgo' || a === 'xtplan') xtStart({xtlog: 'done', xtgo: 'start', xtplan: 'plan'}[a], v);
   else if (a === 'xtev') { xtSel = null; xpEvOpen(v); renderExpro(); }
   else if (a === 'xtentry') { const o = all.find(x => x.id === v); if (o) openModal('e', o); }
   else if (a === 'xtedit') { xtEdit(v || ''); renderExpro(); }

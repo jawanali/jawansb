@@ -280,7 +280,7 @@ const card = (e, pv, movable) => {
   const ptags = grp('people', 'with') + grp('places', 'at');
   const parts = {
     title: ttl('exp', e),
-    time: `<div class="top"><span>${e.sessions && e.sessions.length > 1 ? (d => `${s.toLocaleDateString([], d)}${s.toDateString() !== en.toDateString() ? ' – ' + en.toLocaleDateString([], d) : ''} · ${e.sessions.length} sessions`)({month: 'short', day: 'numeric', year: 'numeric'}) : `${s.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'})} · ${tm(s)}–${tm(en)}`}</span><span>${dur(e.minutes)} · +${e.minutes} EXP</span></div>`,
+    time: `<div class="top"><span>${e.sessions && e.sessions.length > 1 ? (d => `${s.toLocaleDateString([], d)}${s.toDateString() !== en.toDateString() ? ' – ' + en.toLocaleDateString([], d) : ''} · ${e.sessions.length} sessions`)({month: 'short', day: 'numeric', year: 'numeric'}) : `${s.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'})}${e.complete ? '' : ` · ${tm(s)}–${tm(en)}`}`}</span><span>${e.complete ? `Finished · ${dur(e.total)} in all` : `${dur(e.minutes)} · +${e.minutes} EXP`}</span></div>`,
     type: types,
     tags: ptags ? `<div class="ptags">${ptags}</div>` : '',
     rating: `<div class="rt">${stars(e.rating)}</div>`,
@@ -386,6 +386,7 @@ const bcard = (p, pv, movable) => {
 const cardFor = x => x.kind === 'post' ? bcard : card;   // the right card drawing for an experience or a blog post
 
 function render() {
+  if (typeof xlgRail === 'function') xlgRail();
   const E = ents(), filtered = KINDS.some(([k]) => sel[k].size);
   const f = E.filter(e => KINDS.every(([k]) => !sel[k].size || tagsOf(e, k).some(t => sel[k].has(key(t))))).sort(cmp), sh = agg(f);
   // page switching + theme
@@ -562,7 +563,7 @@ const btnReset = () => { $('go').disabled = $('sd').disabled = false; $('go').te
 // Type is its own block; People and Location share one. Press Enter after typing a tag.
 // While you type, tags you've used before that match show up underneath (#s-types etc.).
 const tfBlock = ([k, l]) => `<div class="tin"><label>${l}</label><div id="c-${k}"></div><input id="i-${k}" data-k="${k}" autocomplete="off"><div class="sug" id="s-${k}" hidden></div></div>`;
-$('tfType').innerHTML = tfBlock(KINDS[0]); $('tf').innerHTML = `<div class="two">${tfBlock(KINDS[1])}${tfBlock(KINDS[2])}</div>`;
+$('tfType').innerHTML = tfBlock(['types', 'Tag']); $('tf').innerHTML = `<div class="two">${tfBlock(KINDS[1])}${tfBlock(KINDS[2])}</div>`;
 // the Movie / Music Metadata sections (under Type). They're built once and only shown when a Type tag matches.
 $('tfMeta').innerHTML = Object.entries(META).map(([g, m]) => `<div class="meta" id="meta-${g}" hidden><h4 class="mtitle">${m.label}</h4>
   ${[0, 2, 4].map(i => `<div class="two">${m.fields.slice(i, i + 2).map(([f, l]) => tfBlock([g + '.' + f, l])).join('')}</div>`).join('')}
@@ -585,6 +586,7 @@ $('tfMeta').addEventListener('change', async ev => {
 function drawDraft() {
   TAG_KEYS.forEach(k => $('c-' + k).innerHTML = draft[k].map(n => `<span class="chip" style="${ts(k, n)}">${esc(n)}<button class="x" data-act="rmTag" data-k="${k}" data-v="${esc(n)}">✕</button></span>`).join(''));
   drawMeta();
+  if (typeof xlgDraw === 'function') xlgDraw();
   drawStars();
   $('ph').innerHTML = draft.imgs.map((im, i) => rz(im.url, im.h, ` data-i="${i}"`, `<button class="x1" data-act="rmI" data-v="${i}" title="Remove this photo">✕</button><button class="pin" data-act="pin" data-v="${i}"></button>`).replace('class="rz"', 'class="rz pv"')).join('');
   drawPins();
@@ -728,6 +730,7 @@ function openModal(kind, old) {
   pvMode(false);
   $('sd').hidden = !!old && !wasDraft();   // no "Save draft" when editing a post that's already published
   btnReset(); $('err').textContent = '';
+  if (typeof xlgOpen === 'function') xlgOpen(kind, old);
   drawDraft(); drawDrafts(); updExp(); $('modal').hidden = false; $('t').focus();
 }
 // Photos are shrunk in your browser before saving, so uploads stay small and fast.
@@ -874,7 +877,10 @@ $('fi').addEventListener('change', async ev => {
 });
 async function save(asDraft) {
   TAG_KEYS.forEach(k => addTag(k));   // anything typed but not yet added becomes a tag
-  const b = draft.kind === 'b', t = $('t').value.trim(), sl = b ? [] : sessRead().sort((x, y) => x.s - y.s), good = sl.filter(x => x.m > 0);
+  // EXPRO's part of the form (expro-log.js): start or plan it, its sidequests, its tag fields
+  let lg = null;
+  if (draft.kind !== 'b' && typeof xlgSave === 'function') { lg = await xlgSave(asDraft); if (lg === false) return; }
+  const b = draft.kind === 'b', t = (lg && lg.title) || $('t').value.trim(), sl = b ? [] : sessRead().sort((x, y) => x.s - y.s), good = sl.filter(x => x.m > 0);
   const s = good.length ? new Date(Math.min(...good.map(x => +x.s))) : new Date($('s').value), e = good.length ? new Date(Math.max(...good.map(x => +x.e))) : new Date($('e').value), m = good.reduce((a, x) => a + x.m, 0);
   const sessions = good.length > 1 ? good.map(x => ({start: x.s.toISOString(), end: x.e.toISOString(), minutes: x.m})) : null;
   const err = asDraft ? '' : !t ? 'Give it a title.' : !b && sl.some(x => !(x.m > 0)) ? (sl.length > 1 ? 'Each session\'s end must be after its start.' : 'End time must be after the start time.') : !b && !draft.rating ? 'Pick a star rating.' : '';
@@ -907,8 +913,10 @@ async function save(asDraft) {
       pvShow: draft.pv.show, pvOrder: draft.pv.order || undefined, pvC: draft.pv.c, pvR: draft.pv.r, pvImg: draft.pv.img, pvImgH: draft.pv.imgH,   // the preview card's settings
       quests: draft.old ? draft.old.quests : undefined,   // which quests it belongs to (EXPRO's redesign)
       ...(draft.old && draft.old.kind === 'act' ? {kind: 'act', what: draft.old.what, day: draft.old.day, goal: draft.old.goal, x: draft.old.x, onExp: pub, num: pub ? (draft.old.num || nextNum(ents())) : draft.old.num} : {})};   // an EXPRO activity stays one (Public = shared on EXP)
+  if (lg) Object.assign(o, lg.fields);
   const ok = await put(o);
   if (!ok) return fail('Could not save. Are you still logged in?');
+  if (lg && lg.after) await lg.after(id);
   const artOf = x => Object.keys(META).flatMap(g => (x && x[g] && x[g][META[g].art[0]]) || []), kept = [...images, ...artOf(o)];
   const gone = draft.old ? [...(draft.old.images || []), ...artOf(draft.old)].filter(i => !kept.includes(i)) : [];   // files you removed: delete them
   if (gone.length) await sb.storage.from('photos').remove(gone);

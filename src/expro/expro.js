@@ -44,7 +44,7 @@ const exproTheme = () => { const h = new Date().getHours(); return h >= 5 && h <
 // An experience gets its EXPRO day (4am to 4am) worked out here; it isn't saved onto the public post.
 const xpEntryDay = x => x.day || (x.day = xpKey(new Date(+new Date(x.start) - 4 * 36e5)));
 const XP_EXP_FROM = '2026-11-27';   // the day EXP posts started counting in EXPRO
-const xpActs = () => all.filter(x => x.kind === 'act' || (!x.kind && !x.draft && x.start && x.end && xpEntryDay(x) >= (xpStart() < XP_EXP_FROM ? xpStart() : XP_EXP_FROM))).flatMap(xpSessOf);
+const xpActs = () => all.filter(x => x.kind === 'act' || (!x.kind && !x.draft && x.start && x.end && !x.complete && xpEntryDay(x) >= (xpStart() < XP_EXP_FROM ? xpStart() : XP_EXP_FROM))).flatMap(xpSessOf);
 // an EXP post done in sessions (a book read over a few nights) is in EXPRO once per session, on the day and at the time it happened
 const xpSessOf = x => x.kind || !(x.sessions && x.sessions.length > 1) ? [x] : x.sessions.map((s, i) => ({...x, start: s.start, end: s.end, minutes: s.minutes, sess: i, day: xpKey(new Date(+new Date(s.start) - 4 * 36e5))}));
 const xpDays = () => all.filter(x => x.kind === 'xpday');
@@ -131,7 +131,7 @@ function renderExpro() {
       <div class="xlnav"><button class="ib" data-act="xlday" data-v="-1" aria-label="Day before">&larr;</button><b>${esc(xpDayName(xpView))}</b><button class="ib" data-act="xlday" data-v="1" aria-label="Day after">&rarr;</button>${xpView !== t ? '<button class="link" data-act="xlday" data-v="0">Today</button>' : ''}${(m => m != null ? `<span class="xldm" title="This day's average mood">mood ${m.toFixed(1)}</span>` : '')(xpDayMood(xpView))}<span class="xldq" title="This day's quality of life">${dq != null ? dq.toFixed(2) : ''}</span></div>
       ${vr && !vr.skipped ? `<p class="mute xlmeta">${[vr.sleepMin != null ? 'Slept ' + dur(vr.sleepMin) : '', vr.wake ? 'up ' + xpClock(vr.wake) : '', vr.fell ? 'fell back asleep' : ''].filter(Boolean).join(', ')} <button class="link" data-act="xlwiz" data-v="${xpView}">Redo morning</button></p>` : xpView !== t && xpView < t ? `<p class="mute xlmeta">No morning logged. <button class="link" data-act="xlwiz" data-v="${xpView}">Log it</button></p>` : ''}
       ${xpView > t ? '<p class="mute">Nothing to log yet: this day hasn\'t happened.</p>' : `<ul class="xllist">${[...acts.map(a => [a.start || '', xpRow(a)]), ...xpMoods().filter(m => m.day === xpView).map(m => [m.at, xpMoodRow(m)])].sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]).join('') || '<li class="mute xlnone">Nothing logged yet.</li>'}</ul>
-      ${xpLog ? xpLogForm() : `${xpQuickHtml()}${xpForm ? '' : `<div class="xlbtns"><button class="go" data-act="xllog">+ LOG SOMETHING ELSE</button><button class="go2 xlmoodbtn" data-act="xlmood"${xpMoodBtnStyle()}>LOG MOOD</button>${xpView === t && (new Date().getHours() >= 17 || new Date().getHours() < 4) ? '<button class="go2 xlbedbtn" data-act="xlbed">GOING TO BED</button>' : ''}</div>`}`}`}
+      ${xpLog ? xpLogForm() : `${xpQuickHtml()}${xpForm ? '' : `<div class="xlbtns"><button class="go" data-act="xllog">+ LOG</button><button class="go2 xlmoodbtn" data-act="xlmood"${xpMoodBtnStyle()}>LOG MOOD</button>${xpView === t && (new Date().getHours() >= 17 || new Date().getHours() < 4) ? '<button class="go2 xlbedbtn" data-act="xlbed">GOING TO BED</button>' : ''}</div>`}`}`}
     </div>`;
   const overview = `<div class="xlover"><div class="xltabs">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']].map(([l, n]) => `<button class="tag${xpLevel === l ? ' on' : ''}" data-act="xllevel" data-v="${l}">${n}</button>`).join('')}</div>
     ${xpLevel === 'day' ? xpSchedHtml(xpView) : xpLevel === 'week' ? xpPlotHtml() + xpWeekHtml() : xpLevel === 'month' ? xpMonthHtml() : xpYearHtml()}</div>`;
@@ -145,6 +145,7 @@ function renderExpro() {
       ${alerts.map(x => `<div class="xlwarn"><b>${esc(x)}</b></div>`).join('')}
       ${!rec && xpLive() ? `<button class="go xlmorning" data-act="xlwiz">GOOD MORNING: LOG YOUR WAKE-UP</button>` : ''}
       ${xtBarHtml()}
+      ${xlgNowHtml()}
       ${xpView === t ? xpTodoHtml() : xpView > t ? xpPlannedHtml(xpView) : ''}
       ${dayCard}
       ${overview}
@@ -248,7 +249,6 @@ function xpLogSave(more) {
   const prev = [...xpActs()].reverse().find(a => key(a.title) === key(title));   // the same thing again: same tags
   const a = {id: xpId('a'), kind: 'act', is_public: false, title: part ? `${title}: ${part}` : title, x: part ? {part} : undefined, day: xpView, start: start.toISOString(), end: end.toISOString(), minutes: m, rating: xpLog.rating,
     types: xpLog.types || (prev ? prev.types : []), people: prev ? prev.people : [], places: prev ? prev.places : [], goal: xpLog.goal, ev: xpLog.ev, created: new Date().toISOString(), ...xpExtras(xpLog)};
-  if (xpLog.quests && key(xpLog.qt) === key(title)) Object.assign(a, xpLog.as, {quests: xpLog.quests});   // logged from a tag: filed where you tapped
   const saves = [a], g = part && xpLog.goal && all.find(x => x.id === xpLog.goal), done = $('xlPD') && $('xlPD').checked;
   if (g) {   // the piece: added if it's new, checked off if you said it's done
     const l = g.pieces || [], has = l.some(p => key(p.n) === key(part));
@@ -391,7 +391,7 @@ document.addEventListener('click', ev => {
   if (a === 'xlnop') return;   // the EXP checkbox inside a row: don't open the row
   if (a === 'xlday') { xpView = v === '0' ? xpToday() : xpShift(xpView, +v); xpLog = xpForm = null; renderExpro(); }
   else if (a === 'xledit') { const o = all.find(x => x.id === v); if (o) openModal('e', o); }
-  else if (a === 'xllog') { const n = new Date(); xpForm = null; xpLog = {end: p2(n.getHours()) + ':' + p2(n.getMinutes()), h: 0, m: 30, rating: 0}; renderExpro(); }
+  else if (a === 'xllog') openModal('e');   // the one log form (expro-log.js)
   else if (a === 'xllogx') { xpLog = null; renderExpro(); }
   else if (a === 'xllogsave') xpLogSave();
   else if (a === 'xlbed') { xpBedOpen(); renderExpro(); }   // the bedtime questions (expro-am.js); the next morning's check-in starts from the bedtime
