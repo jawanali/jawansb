@@ -102,12 +102,10 @@
   <div class="modal">
     <h3 id="mh" class="mh"></h3>
     <details class="drf" id="drf" hidden><summary>Drafts <span id="drfN"></span></summary><div id="drafts"></div></details>
-    <!-- owner only (filled by EXPRO's code): Already happened / Starting now / Planned -->
-    <div id="xlgWhen"></div>
     <!-- Each block can be dragged by its ⠿ handle; the order you leave them in is how the post is shown -->
     <div id="secs">
       <div class="sec" data-sec="title"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><label>Title</label><span id="xlgAll"></span><input id="t" maxlength="80" autocomplete="off"><div id="xlgSub"></div></div>
-      <div class="sec xe" data-sec="time"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><div class="two"><div><label>Start</label><input id="s" type="datetime-local"></div><div><label>End</label><input id="e" type="datetime-local"></div></div><div id="more"></div><button class="link addsess" id="addsess" data-act="addsess">+ Another session</button><div id="exp" class="expv"></div></div>
+      <div class="sec xe" data-sec="time"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><div class="two"><div><label>Start</label><div class="nowrow"><input id="s" type="datetime-local"><button type="button" class="nowb" data-act="xgnow" data-v="s" aria-label="Right now" title="Right now"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></button></div></div><div><label>End</label><div class="nowrow"><input id="e" type="datetime-local"><button type="button" class="nowb" data-act="xgnow" data-v="e" aria-label="Right now" title="Right now"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></button></div></div></div><div id="xlgWhen"></div><div id="more"></div><div id="exp" class="expv"></div></div>
       <div class="sec xe" data-sec="type"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><div id="tfType"></div><div id="xlgTags"></div><div id="xlgFields"></div><div id="tfMeta"></div></div>
       <div class="sec xe" data-sec="tags"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><div id="tf"></div></div>
       <div class="sec xe" data-sec="rating"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><label>Rating <span id="rv" style="text-transform:none;letter-spacing:0"></span></label><div id="pick" class="pk"></div></div>

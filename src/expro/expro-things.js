@@ -14,7 +14,7 @@ const XP_AUTO_TAGS = ['morning', 'night', 'sleep', 'bathroom', 'grooming', 'outf
 // every tag you've used, the most used first
 function xpTagList() {
   const n = new Map(); all.filter(x => (!x.kind || ['act', 'event', 'goal'].includes(x.kind)) && !x.draft).forEach(x => tagsOf(x, 'types').forEach(t => n.set(key(t), (n.get(key(t)) || 0) + 1)));
-  return uniq('types', all.filter(x => (!x.kind || ['act', 'event', 'goal'].includes(x.kind)) && !x.draft).flatMap(x => tagsOf(x, 'types'))).sort((a, b) => (n.get(key(b)) || 0) - (n.get(key(a)) || 0));
+  return uniq('types', all.filter(x => (!x.kind || ['act', 'event', 'goal'].includes(x.kind)) && !x.draft).flatMap(x => tagsOf(x, 'types'))).sort((a, b) => (n.get(key(b)) || 0) - (n.get(key(a)) || 0)).filter(t => !['morning', 'night'].includes(key(t)));   // the routines replaced those two
 }
 const xpTagColor = o => { const t = tagsOf(o || {}, 'types')[0]; return t ? tcol('types', t) : null; };
 const xpChips = l => (l || []).map(t => `<span class="chip xlchip" style="${ts('types', t)}">${esc(t)}</span>`).join('');

@@ -719,7 +719,6 @@ function openModal(kind, old) {
   const ss = old && old.sessions && old.sessions.length > 1 ? old.sessions : null, s0 = ss ? ss[0] : old;
   $('s').value = loc(s0 && s0.start ? new Date(s0.start) : new Date(now - 36e5)); $('e').value = loc(s0 && s0.end ? new Date(s0.end) : now);
   sessDraw(ss ? ss.slice(1).map(x => [loc(new Date(x.start)), loc(new Date(x.end))]) : []);
-  $('addsess').hidden = !!(old && old.kind === 'act');   // EXPRO activities are one sitting each (log the next sitting in EXPRO)
   $('t').value = old ? old.title : ''; edSet(old); $('fi').value = '';
   document.querySelectorAll('.xe').forEach(x => x.hidden = kind === 'b');
   $('mh').textContent = (old && !wasDraft() ? 'Edit ' : 'New ') + (kind === 'b' ? 'post' : 'experience') + (wasDraft() ? ' · draft' : '');
@@ -963,7 +962,6 @@ document.addEventListener('click', ev => {
   else if (a === 'pvback') pvMode(false);
   else if (a === 'pvauto') { draft.pv.c = draft.pv.r = undefined; sizePvCard(); }
   else if (a === 'savedraft') save(true);
-  else if (a === 'addsess') { const n = new Date(); sessDraw([...sessExtra(), [loc(new Date(n - 36e5)), loc(n)]]); }   // a new session: the last hour, change it to when you did it
   else if (a === 'rmsess') sessDraw(sessExtra().filter((x, i) => i !== +v));
   else if (a === 'loaddraft') { const x = all.find(y => y.id === v); if (x) openModal(x.kind === 'post' ? 'b' : 'e', x); $('drf').open = true; }
   else if (a === 'flt') { tog(sel[k]); render(); }

@@ -4,29 +4,34 @@
    - MORNING AND NIGHT ROUTINE, big and simple at those times, drawn from the quest's own sidequests.
    - THE QUEST EDITOR: rearrange a quest's sidequests, say which are needed, optional or fail it, how it repeats. */
 
-/* --- the strip --- */
-const XN_DUE = {exercise: 'q-workout', shower: 'q-shower', minox: 'q-minox', prayer: 'q-prayer'};   // the daily ones: which quest LOG opens
-function xnStripHtml() {
-  const t = xpToday(), n = new Date(), now = n.getHours() * 60 + n.getMinutes(), logged = xpLoggedOn(xpKey(n));
-  const runs = xlgRuns(), going = new Set(runs.map(r => r.ev || r.plan));
-  const soon = xpEventsOn(xpKey(n)).filter(e => !e.allDay && !going.has(e.id) && !xpCovered(e, logged) && now >= e.start - 60 && now < e.start + e.len);
-  const plans = all.filter(x => x.kind === 'plan' && !going.has(x.id)).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
-  const todo = xpTodo();
-  const due = p => [p.due ? (p.due < t ? 'overdue' : p.due === t ? 'due today' : 'due ' + xpFmt(p.due, {weekday: 'short', month: 'short', day: 'numeric'})) : '', (p.days || []).map(i => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i]).join(', ')].filter(Boolean).join(', ') || 'no time yet';
-  const x = id => `<button class="xldx" data-act="xgdrop" data-v="${esc(id)}" aria-label="Remove">${xlgArm === id ? 'Remove?' : 'x'}</button>`;
-  const row = (cls, grab, color, main, btns) => `<div class="xltd${cls}"${color ? ` style="border-left:4px solid ${color};padding-left:8px"` : ''}>${grab || '<span class="xlgrab off"></span>'}${main}${btns}</div>`;
-  const name = (title, sub, attrs = '') => `<button class="xltdn" ${attrs}><b>${esc(title)}</b><small>${esc(sub)}</small></button>`;
-  const rows = [
-    ...runs.map(r => row(' xnrun', '', xpTagColor(r), name(r.title, 'running ' + xlgSince(r.start)), `<button class="go" data-act="xgend" data-v="${r.id}">DONE</button>${x(r.id)}`)),
-    ...soon.map(e => row('', '', xpTagColor(e), name(e.title, xpMinTxt(e.start), `data-act="xlev" data-v="${e.id}" data-day="${xpKey(n)}"`), `<button class="go2" data-act="xgevgo" data-v="${e.id}">STARTED</button>`)),
-    ...plans.map(p => row(p.due && p.due < t ? ' warn' : '', `<span class="xlgrab" data-xnplan="${p.id}" title="Drag onto the calendar">::</span>`, xpTagColor(p), name(p.title, due(p)),
-      `<button class="go2" data-act="xgplango" data-v="${p.id}">STARTED</button><button class="link" data-act="xntime" data-v="${p.id}">Set time</button>${x(p.id)}`)),
-    ...todo.map(i => row(`${i.hound || i.pushes >= 2 ? ' hound' : ''}${i.warn ? ' warn' : ''}${i.wait ? ' wait' : ''}`, i.g && (i.left || i.open) ? `<span class="xlgrab" data-goal="${i.g.id}" title="Drag onto the calendar">::</span>` : '', i.g && !(i.hound || i.pushes >= 2) ? xpTagColor(i.g) : null,
-      name(i.n, [i.left ? dur(i.left) : '', i.note].filter(Boolean).join(', '), i.g ? `data-act="xlgoal" data-v="${i.g.id}"` : `data-act="xnq" data-v="${XN_DUE[i.am]}"`),
-      `${i.g ? (i.left || i.open ? `<button class="go2" data-act="xlgoallog" data-v="${i.g.id}">LOG</button>` : '') : `<button class="go2" data-act="xnq" data-v="${XN_DUE[i.am]}">LOG</button>`}${i.warn ? '' : `<button class="link" data-act="xllater" data-v="${esc(i.key)}">Later</button>`}`))];
-  return `<div class="xltodo xnstrip"><div class="xltodoh"><h4 class="xlqh">NOT ON THE CALENDAR YET</h4></div>${rows.join('') || '<p class="mute xlnone">Nothing waiting.</p>'}</div>`;
+/* --- goals and pieces are quests and sidequests now. Done once: each goal's due date, days and pieces go onto its quest.
+   The goal record itself is kept as it was, only marked "moved", so nothing is lost. --- */
+let xnMoved = false;
+function xnMoveGoals() {
+  if (xnMoved || !loaded || !owner) return;
+  const goals = all.filter(x => x.kind === 'goal' && !x.moved); if (!goals.length || !all.some(x => x.kind === 'quest')) return;
+  xnMoved = true;
+  const m = xtModel(), saves = new Map(), get = id => saves.get(id) || all.find(x => x.id === id), put = o => saves.set(o.id, o);
+  const strip = q => { const {built, used, ...rest} = q; return rest; };
+  for (const g of goals) {
+    const old = all.find(x => x.kind === 'quest' && x.goal === g.id) || xlgFind(m, g.title);
+    const tags = (g.types || []).map(n => { let id = m.byName.get(key(n)) || 'tg-' + xqSlug(key(n)); if (!get(id)) put(m.tags.get(id) ? m.tags.get(id) : {id, kind: 'tag', is_public: false, name: n}); return id; });
+    const q = strip(get(old ? old.id : 'q-t-' + xqHash(xlgNorm(g.title))) || old || {id: 'q-t-' + xqHash(xlgNorm(g.title)), kind: 'quest', is_public: false, title: g.title, tags: []});
+    const subs = (q.subs || []).filter((x, i, l) => l.findIndex(y => y.q === x.q) === i);
+    for (const p of g.pieces || []) {
+      let s = subs.map(x => get(x.q) || m.quests.get(x.q)).find(x => x && xlgNorm(x.title) === xlgNorm(p.n));
+      if (!s) { const id = 'q-s-' + xqHash(q.id + '/' + xlgNorm(p.n)); s = get(id) || {id, kind: 'quest', is_public: false, title: p.n, tags: []}; if (!subs.some(x => x.q === id)) subs.push({q: id}); }
+      put({...strip(s), done: p.done || undefined});
+    }
+    put({...q, title: g.title, goal: g.id, tags: q.tags && q.tags.length ? q.tags : tags, due: g.due && (g.mode !== 'rep') ? g.due : undefined, dueAt: g.dueAt, days: g.mode === 'rep' ? undefined : g.days,
+      repeat: g.mode === 'rep' ? (g.per === 'w' ? 'w' : 'd') : q.repeat, times: g.mode === 'rep' && g.per === 'w' ? g.times || 1 : undefined, done: g.done, subs: subs.length ? subs : undefined});
+    put({...g, moved: xpToday()});
+  }
+  xpSave([...saves.values()].map(o => JSON.parse(JSON.stringify(o, (k, v) => k === 'used' || k === 'built' ? undefined : v))), `${goals.length} goal${goals.length > 1 ? 's are quests' : ' is a quest'} now`);
 }
 
+/* --- the strip --- */
+const XN_DUE = {exercise: 'q-workout', shower: 'q-shower', minox: 'q-minox', prayer: 'q-prayer'};   // the daily ones: which quest LOG opens
 /* --- Morning and Night Routine --- */
 let xnRate = null, xnNight = false, xnHidden = '';
 const XN_WIZ = ['q-sleep', 'q-wake', 'q-fellback'];   // these need times: the morning check-in asks for them
@@ -37,7 +42,7 @@ function xnItems(m, id) {
     return q && {id: leaf, q, s, log: acts.filter(a => m.links(a).includes(leaf)).pop()}; }).filter(Boolean);
 }
 function xnRoutineHtml() {
-  const r = xnWhich(), t = xpToday(); if (!r || !xpLive() || xpView !== t || xnHidden === t + r) return '';
+  const r = xnWhich(), t = xpToday(); if (!r || !xpLive() || xnHidden === t + r) return '';
   const m = xtModel(), q = m.quests.get(r); if (!q) return '';
   const l = xnItems(m, r), need = l.filter(i => !i.s.fail && !i.s.opt), n = need.filter(i => i.log).length, failed = l.some(i => i.s.fail && i.log);
   const night = r === 'q-night', bed = night && (xpDayRec(xpShift(t, 1)) || {}).bed;
@@ -66,24 +71,28 @@ function xnBedtime() {   // the night card's own button, and "Going to bed" belo
 function xlgAt(day, min) {
   openModal('e');
   const g = draft.lg; if (!g) return;
-  const at = min == null ? null : new Date(+new Date(day + 'T00:00') + min * 6e4), past = at && at < new Date();
-  if (past) { $('s').value = loc(at); $('e').value = loc(new Date(Math.min(Date.now(), +at + 36e5))); updExp(); }
-  else { g.mode = 'plan'; g.plan.day = day; if (min != null) { const hm = n => p2(Math.floor(n / 60) % 24) + ':' + p2(n % 60); g.plan.s = hm(min); g.plan.e = hm(min + 60); } }
-  drawDraft();
+  const at = min == null ? null : new Date(+new Date(day + 'T00:00') + min * 6e4);
+  if (at && at < new Date()) { $('s').value = loc(at); $('e').value = loc(new Date(Math.min(Date.now(), +at + 36e5))); }
+  else if (at) { $('s').value = loc(at); $('e').value = loc(new Date(+at + 36e5)); }
+  else if (day < xpToday()) { $('s').value = day + 'T12:00'; $('e').value = day + 'T13:00'; }
+  else { $('s').value = $('e').value = ''; g.plan.due = day; }
+  updExp(); drawDraft();
 }
 
 /* --- the quest editor --- */
 let xnQ = null;
 function xnEdit(id) {
   const m = xtModel(), q = m.quests.get(id); if (!q) return;
-  xnQ = {id, title: q.title, repeat: !!q.repeat, any: q.any || '', done: !!q.done, add: '', subs: (q.subs || []).filter(s => m.quests.has(s.q)).map(s => ({...s}))};
+  xnQ = {id, title: q.title, repeat: q.repeat || '', times: q.times || 3, due: q.due || '', days: [...(q.days || [])], any: q.any || '', done: !!q.done, add: '', subs: (q.subs || []).filter(s => m.quests.has(s.q)).map(s => ({...s}))};
 }
 function xnEditHtml() {
   const m = xtModel(), f = xnQ;
   return `<div class="xlwiz xlsheet"><div class="xlcard xqcard xnq">
     <h2>Edit quest</h2>
     <div class="xnqh"><input data-xn="title" maxlength="80" value="${esc(f.title)}" aria-label="Quest name">${f.repeat ? '' : `<label class="chk"><input type="checkbox" data-xn="done"${f.done ? ' checked' : ''}> Complete</label>`}</div>
-    <label class="chk"><input type="checkbox" data-xn="repeat"${f.repeat ? ' checked' : ''}> Repeats daily</label>
+    <label>Repeats</label><select data-xn="repeat"><option value="">No</option><option value="d"${f.repeat === 'd' ? ' selected' : ''}>Every day</option><option value="w"${f.repeat === 'w' ? ' selected' : ''}>A few times a week</option></select>
+    ${f.repeat === 'w' ? `<label>Times a week</label><input type="number" min="1" max="7" data-xn="times" value="${f.times}">` : ''}
+    ${f.repeat ? '' : `<label>Due</label><input type="date" data-xn="due" value="${f.due}"><label>Days to work on it</label><div class="xltogs">${[...Array(14)].map((_, i) => xpShift(xpToday(), i)).map(k => `<button type="button" class="tag${f.days.includes(k) ? ' on' : ''}" data-act="xndayt" data-v="${k}">${xpFmt(k, {weekday: 'short'})} ${+k.slice(8)}</button>`).join('')}</div>`}
     <label>Sidequests</label>
     ${f.subs.map((s, i) => { const q = m.quests.get(s.q) || {title: s.title}, kids = (q.subs || []).map(x => m.quests.get(x.q)).filter(Boolean);
       return `<div class="xns"><b>${esc(q.title)}</b><select data-xnk="${i}"><option value="">Needed</option><option value="opt"${s.opt ? ' selected' : ''}>Optional</option><option value="fail"${s.fail ? ' selected' : ''}>Fails it</option></select>
@@ -107,12 +116,10 @@ function xnQSave() {
   const f = xnQ, m = xtModel(), q = m.quests.get(f.id), title = f.title.trim(); if (!title) return flash('Give it a name');
   const made = f.subs.filter(s => !all.some(x => x.id === s.q)).map(s => m.quests.get(s.q) || {id: s.q, kind: 'quest', is_public: false, title: s.title, tags: []});
   const {built, used, ...rest} = q;
-  const next = {...rest, title, repeat: f.repeat ? 'd' : undefined, any: f.subs.length && +f.any > 0 ? +f.any : undefined, done: !f.repeat && f.done ? q.done || xpToday() : undefined,
+  const next = {...rest, title, repeat: f.repeat || undefined, times: f.repeat === 'w' ? +f.times || 1 : undefined, due: !f.repeat && f.due ? f.due : undefined, days: !f.repeat && f.days.length ? f.days : undefined, any: f.subs.length && +f.any > 0 ? +f.any : undefined, done: !f.repeat && f.done ? q.done || xpToday() : undefined,
     subs: f.subs.length ? f.subs.map(({title, ...s}) => s) : undefined};
-  const goal = q.goal && all.find(x => x.id === q.goal && x.kind === 'goal');   // a goal's quest: finishing it finishes the goal
-  const also = goal && !f.repeat && !!goal.done !== !!f.done ? [{...goal, done: f.done ? xpToday() : undefined}] : [];
   xnQ = null;
-  xpSave(JSON.parse(JSON.stringify([next, ...made], (k, v) => k === 'used' || k === 'built' ? undefined : v)).concat(also), `"${title}" saved`);
+  xpSave(JSON.parse(JSON.stringify([next, ...made], (k, v) => k === 'used' || k === 'built' ? undefined : v)), `"${title}" saved`);
 }
 function xnRedraw() { const c = document.querySelector('.xnq'), y = c ? c.scrollTop : 0; renderExpro(); const n = document.querySelector('.xnq'); if (n) n.scrollTop = y; }
 
@@ -137,6 +144,7 @@ document.addEventListener('click', ev => {
   else if (a === 'xnedit') { xtSel = null; xnEdit(v); renderExpro(); }
   else if (!xnQ) return;
   else if (a === 'xnqx') { xnQ = null; renderExpro(); }
+  else if (a === 'xndayt') { xnQ.days = xnQ.days.includes(v) ? xnQ.days.filter(d => d !== v) : [...xnQ.days, v].sort(); xnRedraw(); }
   else if (a === 'xnqsave') xnQSave();
   else if (a === 'xnadd') { xnAdd(); xnRedraw(); }
   else if (a === 'xnrm') { xnQ.subs.splice(+v, 1); xnRedraw(); }
@@ -154,23 +162,3 @@ document.addEventListener('change', ev => {
   else if (e.dataset.xn === 'repeat') xnRedraw();
 });
 document.addEventListener('keydown', ev => { if (page === 'expro' && ev.target.id === 'xnAdd' && ev.key === 'Enter') { ev.preventDefault(); xnAdd(); xnRedraw(); } });
-// drag something planned without a time onto the calendar: it gets that time (and goes to Google)
-let xnDrag = null;
-document.addEventListener('pointerdown', ev => {
-  const h = page === 'expro' && ev.target.closest('[data-xnplan]'); if (!h) return;
-  ev.preventDefault(); xnDrag = all.find(x => x.id === h.dataset.xnplan);
-});
-document.addEventListener('pointermove', ev => {
-  if (!xnDrag) return;
-  let gh = $('xlGhost'); if (!gh) { gh = document.createElement('div'); gh.id = 'xlGhost'; gh.className = 'xlghost'; document.body.appendChild(gh); }
-  gh.textContent = xnDrag.title; gh.style.left = ev.clientX + 12 + 'px'; gh.style.top = ev.clientY + 12 + 'px';
-  document.querySelectorAll('.xlcol.drop').forEach(c => c.classList.remove('drop'));
-  const u = document.elementFromPoint(ev.clientX, ev.clientY), col = u && u.closest('.xlcol'); if (col) col.classList.add('drop');
-});
-document.addEventListener('pointerup', ev => {
-  const p = xnDrag; if (!p) return; xnDrag = null;
-  const gh = $('xlGhost'); if (gh) gh.remove();
-  const u = document.elementFromPoint(ev.clientX, ev.clientY), col = u && u.closest('.xlcol'); if (!col) return;
-  const g = col.closest('.xlgrid'), m = Math.max(0, Math.min(1380, Math.round((+g.dataset.lo + (ev.clientY - col.getBoundingClientRect().top) / +g.dataset.px * 60) / 15) * 15));
-  xpSave([{id: xpId('ev'), kind: 'event', is_public: false, created: new Date().toISOString(), title: p.title, types: p.types, quests: p.quests, notes: p.desc, day: col.dataset.day, start: m, len: 60}], `"${p.title}" is at ${xpMinTxt(m)}`).then(ok => ok && xpDelete([p.id], false));
-});

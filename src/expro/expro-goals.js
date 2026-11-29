@@ -13,7 +13,10 @@
             done (date finished)}. Work on it: activities with goal = its id. */
 
 let xpGoal = null, xpGrab = null;
-const xpGoals = () => all.filter(x => x.kind === 'goal');
+const xpGoals = () => all.filter(x => x.kind === 'goal' && !x.moved);   // "moved": it's a quest now (expro-now.js)
+// quests with work waiting: a due date, days you picked, or a number of times a week. (A daily repeat is a routine.)
+const xpWork = () => all.filter(q => q.kind === 'quest' && !q.done && q.repeat !== 'd' && (q.due || (q.days || []).length || q.repeat === 'w') && !(q.goal && !all.some(x => x.id === q.goal)));
+const xpWeekCount = q => new Set(xpActs().filter(a => a.day >= xpMon(xpToday()) && ((a.quests || []).includes(q.id) || (q.goal && a.goal === q.goal))).map(a => a.day));
 const xpWorked = (g, test = () => true) => xpActs().filter(a => a.goal === g.id && test(a)).reduce((s, a) => s + (a.minutes || 0), 0);
 function xpShare(g, k = xpToday()) {   // a deadline goal on day k: {left (minutes still to do that day), share, remaining, days}
   const before = xpWorked(g, a => a.day < k), on = xpWorked(g, a => a.day === k), remStart = Math.max(0, g.total - before);
@@ -46,22 +49,14 @@ function xpTodo() {
   if (!xpLive()) return out;
   const tail = st => [st.wait ? 'later at ' + xpAtTxt(st.at) : '', st.pushes ? `pushed ${st.pushes} time${st.pushes > 1 ? 's' : ''}` : ''];
   xpPending().forEach(p => out.push({id: 'am:' + p.k, key: 'am:' + p.k, n: p.n, am: p.k, form: p.form, hound: p.hound, wait: p.wait, pushes: p.pushes, note: [p.count, ...tail(p)].filter(Boolean).join(', ')}));
-  for (const g of xpGoals().filter(g => !g.done)) {
-    const st = xpLaterState(g.id); if (st.hidden) continue;
-    if (g.mode === 'open') {
-      if (!(g.days || []).includes(t)) continue;
-      const w = xpWorked(g);
-      out.push({id: g.id, key: g.id, g, n: g.title, left: 0, open: true, hound: st.hound, wait: st.wait, pushes: st.pushes, note: [w ? dur(w) + ' so far' : 'not started', g.due ? (g.due < t ? 'overdue' : 'due ' + xpFmt(g.due, {weekday: 'short', month: 'short', day: 'numeric'})) : '', ...tail(st)].filter(Boolean).join(', ')});
-    } else if (g.mode === 'due') {
-      const s = xpShare(g); if (!s.left) { if (s.remaining && !s.days.length) out.push({id: g.id, key: g.id, g, n: g.title, left: 0, warn: true, note: g.due < t ? 'overdue: plan more days' : 'no days planned'}); continue; }
-      out.push({id: g.id, key: g.id, g, n: g.title, left: s.left, hound: st.hound, wait: st.wait, pushes: st.pushes, note: [g.due < t ? 'overdue' : g.due === t ? 'due today' : 'due ' + xpFmt(g.due, {weekday: 'short', month: 'short', day: 'numeric'}), ...tail(st)].filter(Boolean).join(', ')});
-    } else {
-      const r = xpRepDue(g); if (!r) continue;
-      out.push({id: g.id, key: g.id, g, n: g.title, left: r.left, hound: st.hound, wait: st.wait, pushes: st.pushes, note: [r.note, ...tail(st)].filter(Boolean).join(', ')});
-    }
+  for (const q of xpWork()) {
+    const st = xpLaterState(q.id); if (st.hidden) continue;
+    let note = '';
+    if (q.repeat === 'w') { const d = xpWeekCount(q); if (d.has(t) || d.size >= (q.times || 1)) continue; note = `${d.size} of ${q.times || 1} this week`; }
+    else if ((q.days || []).includes(t) || (q.due && q.due <= t)) note = q.due ? (q.due < t ? 'overdue' : q.due === t ? 'due today' : 'due ' + xpFmt(q.due, {weekday: 'short', month: 'short', day: 'numeric'})) : '';
+    else continue;
+    out.push({id: q.id, key: q.id, q, g: q, n: q.title, left: 0, hound: st.hound, wait: st.wait, pushes: st.pushes, note: [note, ...tail(st)].filter(Boolean).join(', ')});
   }
-  const evs = xpEventsOn(t);
-  out.forEach(i => { const e = i.g && evs.find(e => e.goal === i.g.id); if (e && !i.wait) i.note = ['planned ' + xpMinTxt(e.start), i.note].filter(Boolean).join(', '); });
   const n = v => v ? 1 : 0;
   return out.sort((a, b) => (n(b.hound) - n(a.hound)) || (n(a.wait) - n(b.wait)) || (b.pushes || 0) - (a.pushes || 0));
 }
@@ -129,10 +124,10 @@ function xpLaterSave() {
   const to = f.mode === 'time' ? {from: t, day: t, at: f.at} : {from: t, day: f.day};
   saves.push({...c, later: {...(c.later || {}), [f.key]: to}});
   const g = f.g && all.find(x => x.id === f.g.id);
-  if (g && f.mode === 'day' && g.mode !== 'rep') saves.push({...g, days: [...new Set([...(g.days || []).filter(d => d !== t), f.day])].sort()});   // the work moves with it
-  if (g && f.mode === 'time' && (f.left || g.mode === 'open')) {   // later today: on the calendar at that time
-    const old = xpEventsOn(t).find(e => e.goal === g.id && !e.rep && e.day === t), m = xpHMmin(f.at);
-    saves.push({...(old || {id: xpId('ev'), kind: 'event', is_public: false, created: now.toISOString()}), tent: old ? old.tent : true, title: g.title, goal: g.id, day: t, start: m, len: Math.max(15, Math.min(f.left || 60, 1440 - m))});
+  if (g && f.mode === 'day' && !g.repeat) saves.push({...g, days: [...new Set([...(g.days || []).filter(d => d !== t), f.day])].sort()});   // the work moves with it
+  if (g && f.mode === 'time') {   // later today: on the calendar at that time
+    const old = xpEventsOn(t).find(e => (e.quests || []).includes(g.id) && !e.rep && e.day === t), m = xpHMmin(f.at);
+    saves.push({...(old || {id: xpId('ev'), kind: 'event', is_public: false, created: now.toISOString()}), tent: old ? old.tent : true, title: g.title, quests: [g.id], types: xtQuestTypes(xtModel(), g.id), day: t, start: m, len: Math.max(15, Math.min(f.left || 60, 1440 - m))});
   }
   const where = f.mode === 'time' ? 'later today at ' + xpAtTxt(f.at) : f.day === xpShift(t, 1) ? 'tomorrow' : xpFmt(f.day, {weekday: 'long', month: 'short', day: 'numeric'});
   saves.push({id: xpId('a'), kind: 'act', is_public: false, what: 'procrast', title: `Procrastinated: ${f.n}`, day: t, start: now.toISOString(), end: new Date(+now + 6e4).toISOString(), minutes: 1, rating: f.rating,
@@ -330,13 +325,8 @@ document.addEventListener('change', ev => {
   if (xpGoal) xpPiecesSet((xpGoal.pieces || []).map(p => p.id === id ? {...p, done: on ? xpToday() : undefined} : p), on ? 'Piece done' : undefined);
 });
 document.addEventListener('keydown', ev => { if (page === 'expro' && ev.key === 'Enter' && ev.target.id === 'xgPiece') { ev.preventDefault(); ev.stopPropagation(); document.querySelector('[data-act="xlpieceadd"]').click(); } }, true);
-// the goal section of an event that came from a goal
-function xpEvGoalHtml(f) {
-  const g = f.goal && all.find(x => x.id === f.goal); if (!g) return '';
-  return `<div class="xlevgoal"><small>PART OF A GOAL</small><button class="link" data-act="xlevgoal">${esc(g.title)}</button>
-    ${(g.pieces || []).length ? `<div class="xltogs">${(g.pieces || []).filter(p => !p.done || key(p.n) === key(f.part || '')).map(p => `<button class="tag${key(f.part || '') === key(p.n) ? ' on' : ''}" data-act="xlevpart" data-v="${esc(p.n)}">${esc(p.n)}</button>`).join('')}<button class="tag${!f.part ? ' on' : ''}" data-act="xlevpart" data-v="">Whole goal</button></div>` : ''}
-    <button class="go2" data-act="xlevlog">LOG TIME ON IT</button></div>`;
-}
+// (events once had a goal section here; a goal is a quest now)
+const xpEvGoalHtml = () => '';
 
 /* --- a day ahead: the goals you've planned for it (drag them onto that day's schedule) --- */
 function xpPlanned(k) {

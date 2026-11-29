@@ -23,21 +23,22 @@ function xtModel() {
   const tagIdsOf = x => [...new Set([...tagsOf(x, 'types').map(n => byName.get(key(n))), ...links(x).flatMap(i => qTags(i))].filter(Boolean))];
   const up = id => { const out = []; while (id && tags.has(id) && !out.includes(id)) { out.push(id); id = tags.get(id).parent; } return out; };   // the tag and the ones above it
   const acts = xpActs().map(a => ({a, t: new Set(tagIdsOf(a).flatMap(up)), q: links(a)}));
-  const count = new Map(); acts.forEach(o => o.t.forEach(t => count.set(t, (count.get(t) || 0) + 1)));
-  return {plan, tags, byName, quests, links, parents, tagIdsOf, up, acts, count};
+  const count = new Map(), time = new Map(); acts.forEach(o => o.t.forEach(t => { count.set(t, (count.get(t) || 0) + 1); time.set(t, (time.get(t) || 0) + (o.a.what === 'sleep' ? 0 : o.a.minutes || 0)); }));
+  return {plan, tags, byName, quests, links, parents, tagIdsOf, up, acts, count, time};
 }
 const xtKids = (m, id) => [...m.tags.values()].filter(t => (m.tags.has(t.parent) ? t.parent : undefined) === id).sort((a, b) => (m.count.get(b.id) || 0) - (m.count.get(a.id) || 0) || key(a.name).localeCompare(key(b.name)));
 const xtUntagged = m => [...m.quests.values()].filter(q => !m.parents.has(q.id) && !(q.tags || []).some(t => m.tags.has(t)));
 const xtChip = (t, extra = '') => `<button class="chip xtchip" style="${ts('types', t.name)}" data-act="xtview" data-v="${esc(t.id)}">${esc(t.name)}${extra}</button>`;
 
-/* --- the bar --- */
-let xtAll = false;
+/* --- the bar: + LOG on its own, and a switch that shows your tags (most time spent first) --- */
+let xtShow = (() => { try { return localStorage.getItem('xpTags') === '1'; } catch (e) { return false; } })();
 function xtBarHtml() {
-  const m = xtM = xtModel();
-  const l = [...m.tags.values()].sort((a, b) => (m.count.get(b.id) || 0) - (m.count.get(a.id) || 0) || key(a.name).localeCompare(key(b.name)));
+  const m = xtM = xtModel(), h = new Date().getHours();
+  const l = [...m.tags.values()].sort((a, b) => (m.time.get(b.id) || 0) - (m.time.get(a.id) || 0) || (m.count.get(b.id) || 0) - (m.count.get(a.id) || 0) || key(a.name).localeCompare(key(b.name)));
   const un = xtUntagged(m).length;
-  return `<div class="xtbar"><button class="go xglog" data-act="xllog">+ LOG</button>${(xtAll ? l : l.slice(0, 10)).map(t => xtChip(t)).join('')}${un ? `<button class="tag xtsm" data-act="xtview" data-v="untagged">Untagged ${un}</button>` : ''}
-    ${l.length > 10 ? `<button class="link" data-act="xtall">${xtAll ? 'Fewer' : `All ${l.length}`}</button>` : ''}<button class="link" data-act="xtedit">Edit tags</button></div>`;
+  return `<div class="xtop"><button class="go xglog" data-act="xllog">+ LOG</button><button class="go2 xlmoodbtn" data-act="xlmood"${xpMoodBtnStyle()}>LOG MOOD</button>${h >= 17 || h < 4 ? '<button class="go2 xlbedbtn" data-act="xlbed">GOING TO BED</button>' : ''}
+    <button class="xtswitch${xtShow ? ' on' : ''}" data-act="xtshow" role="switch" aria-checked="${xtShow}"><i></i>Tags</button></div>
+    ${xtShow ? `<div class="xtbar">${l.map(t => xtChip(t)).join('')}${un ? `<button class="tag xtsm" data-act="xtview" data-v="untagged">Untagged ${un}</button>` : ''}<button class="link" data-act="xtedit">Edit tags</button></div>` : ''}`;
 }
 
 /* --- one tag: everything under it --- */
@@ -53,6 +54,7 @@ function xtDone(m, today, id, need, seen = new Set()) {
   return req.length ? req.every(s => xtDone(m, today, s.q, s.need, seen)) : subs.some(s => xtDone(m, today, s.q, s.need, seen));
 }
 function xtProgress(m, today, q) {
+  if (q.repeat === 'w') return `<em>${xpWeekCount(q).size} of ${q.times || 1} this week</em>`;
   const subs = (q.subs || []).filter(s => !s.opt);
   if (subs.some(s => s.fail && today.get(s.q))) return '<em class="bad">failed today</em>';
   const real = subs.filter(s => !s.fail), n = real.filter(s => xtDone(m, today, s.q, s.need)).length;
@@ -195,7 +197,7 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act^="xt"]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v;
   if (b.closest('summary')) ev.preventDefault();   // a Log or Plan button inside a fold doesn't fold it
-  if (a === 'xtall') { xtAll = !xtAll; renderExpro(); }
+  if (a === 'xtshow') { xtShow = !xtShow; try { localStorage.setItem('xpTags', xtShow ? '1' : '0'); } catch (e) {} renderExpro(); }
   else if (a === 'xtview') { xtSel = v; xtEd = null; renderExpro(); }
   else if (a === 'xtclose') { xtSel = xtEd = null; renderExpro(); }
   else if (a === 'xtlog' || a === 'xtgo' || a === 'xtplan') xtStart({xtlog: 'done', xtgo: 'start', xtplan: 'plan'}[a], v);

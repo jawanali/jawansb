@@ -49,8 +49,8 @@ function xlgOpen(kind, old) {
   if (kind === 'b') { draft.lg = null; return; }
   if (!old) $('mh').textContent = 'Log';
   const n = new Date();
-  draft.lg = {mode: 'done', path: [], typed: '', all: null, f: JSON.parse(JSON.stringify((old && old.f) || {})), ending: !!(old && old.ending),
-    act: old ? old.kind === 'act' : page === 'expro', plan: {day: xpKey(n), s: '', e: '', due: '', days: [], weekly: false}};
+  draft.lg = {mode: 'done', path: [], typed: '', all: null, nosave: false, f: JSON.parse(JSON.stringify((old && old.f) || {})), ending: !!(old && old.ending),
+    act: old ? old.kind === 'act' : page === 'expro', plan: {due: '', days: [], weekly: false}};
   if (old && old.lgPath) draft.lg.path = old.lgPath.map(x => ({...x}));
   if (old && !old.title) draft.lg.path = [];
   if (!xlgIsNew()) return xlgDraw();
@@ -64,16 +64,24 @@ function xlgOpen(kind, old) {
 }
 
 /* --- drawing what this adds (again whenever the tags or the quest change) --- */
-const xlgPlanHtml = p => `<div class="two"><div><label>Day</label><input type="date" data-xg="day" value="${p.day}"></div><div class="two"><div><label>Start</label><input type="time" data-xg="s" value="${p.s}"></div><div><label>End</label><input type="time" data-xg="e" value="${p.e}"></div></div></div>
-  ${p.s ? `<label class="chk"><input type="checkbox" data-xg="weekly"${p.weekly ? ' checked' : ''}> Every week</label>`
-    : `<label>No time yet? Due by (optional)</label><input type="date" data-xg="due" value="${p.due}"><label>Or on these days</label><div class="xltogs">${['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d, i) => `<button type="button" class="tag${p.days.includes(i) ? ' on' : ''}" data-act="xgday" data-v="${i}">${d}</button>`).join('')}</div>`}`;
+// the times say what this is: both in the past, it happened; started (or starting now) and not over, it's running;
+// starting later, or no time at all, it's planned
+function xlgMode() {
+  if (!xlgIsNew() || draft.lg.ending) return 'done';
+  const s = $('s').value, e = $('e').value, soon = Date.now() + 5 * 6e4;
+  if (!s || +new Date(s) > soon) return 'plan';
+  return !e || +new Date(e) > soon ? 'start' : 'done';
+}
+const xlgPlanHtml = (p, timed) => timed ? `<label class="chk"><input type="checkbox" data-xg="weekly"${p.weekly ? ' checked' : ''}> Every week</label>`
+  : `<label>Due by (optional)</label><input type="date" data-xg="due" value="${p.due}"><label>On these days (optional)</label><div class="xltogs">${['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d, i) => `<button type="button" class="tag${p.days.includes(i) ? ' on' : ''}" data-act="xgday" data-v="${i}">${d}</button>`).join('')}</div>`;
 function xlgDraw() {
   const g = draft && draft.lg; if (!g || !$('xlgSub')) return;
   const m = xlgQ(), q = xlgFind(m, $('t').value), isNew = xlgIsNew();
   if (isNew) {
-    if (!g.ending) $('xlgWhen').innerHTML = `<div class="xgwhen">${[['done', 'Already happened'], ['start', 'Starting now'], ['plan', 'Planned']].map(([v, l]) => `<button type="button" class="tag${g.mode === v ? ' on' : ''}" data-act="xgmode" data-v="${v}">${l}</button>`).join('')}</div>${g.mode === 'plan' ? xlgPlanHtml(g.plan) : ''}`;
+    g.mode = xlgMode();
+    $('xlgWhen').innerHTML = `${g.ending ? '' : `<button type="button" class="link" data-act="xgnotime">No time yet</button>`}${g.mode === 'plan' ? xlgPlanHtml(g.plan, !!$('s').value) : ''}`;
     const sec = s => $('secs').querySelector(`[data-sec="${s}"]`);
-    sec('time').hidden = g.mode !== 'done'; sec('rating').hidden = g.mode !== 'done'; sec('photos').hidden = sec('tags').hidden = g.mode === 'plan';
+    sec('rating').hidden = g.mode !== 'done'; sec('photos').hidden = sec('tags').hidden = g.mode === 'plan';
     $('pub').parentElement.hidden = g.mode === 'plan'; $('pvbtn').hidden = g.mode !== 'done';
     $('sd').hidden = g.mode !== 'done' || g.ending || (!!draft.old && !wasDraft());
     $('go').textContent = g.mode === 'start' ? 'START' : g.mode === 'plan' ? 'PLAN' : 'LOG';
@@ -100,7 +108,7 @@ function xlgDraw() {
   $('xlgAll').innerHTML = whole ? `<label class="chk"><input type="checkbox" data-xg="all"${(g.all ?? xlgAuto(m, q, g.path)) ? ' checked' : ''}> Complete</label>` : '';
   // your most used tags, to tap
   const have = new Set(draft.types.map(key));
-  $('xlgTags').innerHTML = `<div class="xgsubs">${[...m.tags.values()].sort((a, b) => (m.count.get(b.id) || 0) - (m.count.get(a.id) || 0)).filter(t => !have.has(key(t.name))).slice(0, 10).map(t => `<button type="button" class="chip xtchip" style="${ts('types', t.name)}" data-act="xgtag" data-v="${esc(t.name)}">${esc(t.name)}</button>`).join('')}</div>`;
+  $('xlgTags').innerHTML = `<div class="xgsubs">${[...m.tags.values()].sort((a, b) => (m.time.get(b.id) || 0) - (m.time.get(a.id) || 0)).filter(t => !have.has(key(t.name))).slice(0, 10).map(t => `<button type="button" class="chip xtchip" style="${ts('types', t.name)}" data-act="xgtag" data-v="${esc(t.name)}">${esc(t.name)}</button>`).join('')}</div>`;
   $('xlgFields').innerHTML = xlgFields(m).map(f => {
     const k = f.name, v = g.f[k], a = `data-xgf="${esc(k)}"`;
     let body;
@@ -148,6 +156,7 @@ function xlgName(chain) {   // a routine's part goes by its own name; anything e
 }
 async function xlgSave(asDraft) {
   const g = draft.lg; if (!g) return null;
+  g.mode = xlgMode();
   const fail = msg => { $('err').textContent = msg; btnReset(); if (g.mode !== 'done') $('go').textContent = g.mode === 'start' ? 'START' : 'PLAN'; return false; };
   const title = $('t').value.trim(), m = xlgQ();
   if ($('xgNew') && $('xgNew').value.trim()) xlgAdd($('xgNew').value);   // typed but not added yet
@@ -167,7 +176,7 @@ async function xlgSave(asDraft) {
   if (!xlgIsNew()) return {fields: {f: extra}};
 
   const Q2 = xlgQuests(m), chain = [...Q2.chain], pub = $('pub').checked;
-  const start = g.mode === 'done' ? new Date($('s').value) : new Date();
+  const start = $('s').value ? new Date($('s').value) : new Date();
   let last = chain[chain.length - 1];
   if (last.id === 'q-teeth' || last.id === 'q-minox') { const h = start.getHours(), half = Q2.get(last.id + (h >= 4 && h < 15 ? '-am' : '-pm')); if (half) { chain.push(half); last = half; } }   // morning or evening one, by the time
   const name = g.ending || xlgIsNew() ? xlgName(chain) : title, quests = [last.id];
@@ -175,17 +184,15 @@ async function xlgSave(asDraft) {
   if (g.mode !== 'done') $('go').disabled = true;   // one tap, one record
   if (g.mode === 'plan') {
     const p = g.plan, desc = edGet().text || undefined;
-    if (p.s) {
-      const s = xpHMmin(p.s); let len = p.e ? xpHMmin(p.e) - s : 60; if (len <= 0) len += 1440;
-      await xpSave([...Q2.save(), {id: xpId('ev'), kind: 'event', is_public: false, created: new Date().toISOString(), title: name, day: p.day, start: s, len, rep: p.weekly ? 'w' : undefined, notes: desc, types: draft.types, quests}], `"${name}" is on the calendar`);
+    if ($('s').value) {
+      const s = start.getHours() * 60 + start.getMinutes(); let len = $('e').value ? Math.round((new Date($('e').value) - start) / 6e4) : 60; if (!(len > 0)) len = 60;
+      await xpSave([...Q2.save(), {id: xpId('ev'), kind: 'event', is_public: false, created: new Date().toISOString(), title: name, day: xpKey(start), start: s, len: Math.min(len, 1440), rep: p.weekly ? 'w' : undefined, notes: desc, types: draft.types, quests}], `"${name}" is on the calendar`);
     } else await xpSave([...Q2.save(), {id: xpId('pl'), kind: 'plan', is_public: false, created: new Date().toISOString(), title: name, quests, types: draft.types, due: p.due || undefined, days: p.days.length ? p.days : undefined, desc}], `"${name}" is planned`);
     $('modal').hidden = true; return false;
   }
   const built = xtAs(last.id), derived = xlgDerived(m, chain.map(c => c.id), f), as = derived.what && (!built.what || built.what === derived.what) ? derived : built;
-  // a quest that came from a goal keeps counting toward it
-  const goal = chain[0].goal && all.find(x => x.id === chain[0].goal && x.kind === 'goal' && !x.done);
   if (g.mode === 'start') {
-    await xpSave([...Q2.save(), {id: xpId('rn'), kind: 'run', is_public: false, title: name, quests, types: draft.types, people: draft.people, places: draft.places, desc: edGet().text || undefined, html: edGet().html || undefined, f: extra, start: new Date().toISOString(), act: g.act, pub}], `"${name}" started`);
+    await xpSave([...Q2.save(), {id: xpId('rn'), kind: 'run', is_public: false, title: name, quests, types: draft.types, people: draft.people, places: draft.places, desc: edGet().text || undefined, html: edGet().html || undefined, f: extra, start: start.toISOString(), act: g.act, pub}], `"${name}" started`);
     $('modal').hidden = true; return false;
   }
 
@@ -193,8 +200,8 @@ async function xlgSave(asDraft) {
   const end = new Date($('e').value), day = xpKey(new Date(+start - 4 * 36e5)), today = xpToday();
   const repeats = chain.some(q => q.repeat);
   const fields = {f: extra, quests,
-    ...(goal ? {goal: goal.id} : {}), ...(g.ev ? {ev: g.ev} : {}),
-    ...(g.act || ((repeats || as.what) && !pub) ? {kind: 'act', day, onExp: pub, num: pub ? (draft.old && draft.old.num) || nextNum(ents()) : undefined, ...as, ...(goal && chain.length > 1 ? {x: {...as.x, part: last.title}} : {}), created: new Date().toISOString()} : {})};
+    ...(g.ev ? {ev: g.ev} : {}),
+    ...(g.act || ((repeats || as.what) && !pub) ? {kind: 'act', day, onExp: pub, num: pub ? (draft.old && draft.old.num) || nextNum(ents()) : undefined, ...as, created: new Date().toISOString()} : {})};
   const run = draft.old && draft.old.run;
   if (run && run.ev) fields.ev = run.ev;
   const leafDone = chain.length > 1 && !xlgOpenSubs(Q2.get, Q2.get(last.id)).length;
@@ -206,8 +213,6 @@ async function xlgSave(asDraft) {
       if (whole) Q2.keep({...Q2.get(chain[0].id), done: today});
     }
     saves.push(...Q2.save());
-    if (goal && (whole || (chain.length > 1 && leafDone))) saves.push({...goal, done: whole ? today : goal.done,
-      pieces: goal.pieces && goal.pieces.map(p => chain.length > 1 && leafDone && xlgNorm(p.n) === xlgNorm(last.title) ? {...p, done: today} : p)});
     // a plan goes once what it named is done; a quest with sidequests waits until it's complete
     if (run && run.plan && !repeats && (whole || leafDone || (chain.length === 1 && !(chain[0].subs || []).length))) gone.push(run.plan);
     if (saves.length) await xpSave(saves);
@@ -257,7 +262,7 @@ function xlgFor(id, mode) {
   const q = m.quests.get(id), types = xtQuestTypes(m, id), o = xpTitles().find(x => x.k === xlgNorm(q.title)), mins = o ? xpUsualMin(o) : 30;
   $('t').value = m.quests.get(chain[0]).title;
   draft.lg.path = chain.slice(1).map(i => ({id: i, name: m.quests.get(i).title}));
-  draft.lg.mode = mode; draft.types = [...types]; $('s').value = loc(new Date(Date.now() - mins * 6e4)); updExp();
+  draft.types = [...types]; xlgTimes(mode, mins);
   drawDraft();
 }
 // the form filled in from something else: a past log, a goal, a planned event, a suggestion
@@ -289,6 +294,11 @@ function xlgDerived(m, ids, f = {}) {
   if (tags.has('tg-food') && f['What you ate']) { const e = xpFood(f['What you ate']); return {what: 'breakfast', x: {text: f['What you ate'], kcal: Math.round(+f.Calories || e.kcal), items: e.items.map(i => ({n: i.part, kcal: i.kcal != null ? Math.round(i.kcal) : null}))}}; }
   return {};
 }
+function xlgTimes(mode, mins) {   // fill the two times in for logging it, starting it, or planning it
+  $('s').value = mode === 'plan' ? '' : loc(new Date(Date.now() - (mode === 'done' ? mins * 6e4 : 0)));
+  $('e').value = mode === 'done' ? loc(new Date()) : '';
+  updExp();
+}
 function xlgAdd(v) {
   const g = draft.lg, name = String(v || '').trim(); if (!name) return;
   g.path.push({id: null, name}); g.typed = '';
@@ -310,7 +320,8 @@ document.addEventListener('click', ev => {
   if (a === 'xgplango') { const p = all.find(x => x.id === v); if (p) xlgStart({title: p.title, quests: p.quests, types: p.types, desc: p.desc, plan: p.id}); return; }
   if (a === 'xgdrop') { if (xlgArm !== v) { xlgArm = v; return xlgRedraw(); } xlgArm = ''; const o = all.find(x => x.id === v); return xpDelete([v], o && `"${o.title}" removed`); }
   if (!g) return;
-  if (a === 'xgmode') g.mode = v;
+  if (a === 'xgnow') { if (v === 's') { $('s').value = loc(new Date()); $('e').value = ''; } else $('e').value = loc(new Date()); updExp(); }
+  else if (a === 'xgnotime') { $('s').value = $('e').value = ''; updExp(); }
   else if (a === 'xgsub') { const d = +k, q = xlgQ().quests.get(v), same = g.path[d] && g.path[d].id === v; g.path = g.path.slice(0, d); if (!same && q) g.path.push({id: v, name: q.title}); }
   else if (a === 'xgcut') g.path = g.path.slice(0, +v);
   else if (a === 'xgadd') xlgAdd($('xgNew').value);
@@ -329,11 +340,12 @@ document.addEventListener('input', ev => {
   const e = ev.target, g = draft && draft.lg; if (!g || !e.dataset) return;
   if (e.id === 'xgNew') g.typed = e.value;
   else if (e.dataset.xg) { const k = e.dataset.xg; if (k === 'all') g.all = e.checked; else g.plan[k] = e.type === 'checkbox' ? e.checked : e.value; }
+  else if (e.id === 's' || e.id === 'e') { const go = $('go'); if (xlgIsNew() && !g.ending) { const md = xlgMode(); if (md !== g.mode) xlgDraw(); } }
   else if (e.dataset.xgf && e.type !== 'file') { const k = e.dataset.xgf; if (e.dataset.r != null) { const l = (g.f[k] || []).map(r => [...r]); const r = +e.dataset.r, c = +e.dataset.c; while (l.length <= r) l.push([]); l[r][c] = e.value; g.f[k] = l; } else g.f[k] = e.value; }
 });
 document.addEventListener('change', async ev => {
   const e = ev.target, g = draft && draft.lg; if (!g || !e.dataset) return;
-  if (e.dataset.xg === 's') xlgDraw();   // a start time or none changes what's asked
+  if (e.id === 's' || e.id === 'e') xlgDraw();   // the times change what's asked
   if (e.dataset.xgf && e.type === 'file' && e.files[0]) { try { g.f[e.dataset.xgf] = await shrink(e.files[0]); xlgDraw(); } catch (x) { $('err').textContent = 'Could not read that image.'; } }
 });
 document.addEventListener('keydown', ev => { if (ev.target.id === 'xgNew' && ev.key === 'Enter') { ev.preventDefault(); xlgAdd(ev.target.value); xlgDraw(); $('xgNew') && $('xgNew').focus(); } });

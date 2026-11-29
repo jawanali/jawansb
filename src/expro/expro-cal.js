@@ -183,12 +183,12 @@ document.addEventListener('click', ev => {
   const col = ev.target.closest('.xlcol');
   if (col && !ev.target.closest('.xlev')) {   // an empty spot on the calendar: a new event there, on the half hour
     const g = col.closest('.xlgrid'), m = +g.dataset.lo + (ev.clientY - col.getBoundingClientRect().top) / +g.dataset.px * 60;
-    xlgAt(col.dataset.day, Math.max(0, Math.floor(m / 30) * 30)); return;
+    if (xvDragged) return; xpView = col.dataset.day; xpLevel = 'day'; xdFocus = null; renderExpro(); return;   // a tap in a day: look closer
   }
   const b = ev.target.closest('[data-act^="xl"]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v;
   if (a === 'xllevel') { xpLevel = v; renderExpro(); }
-  else if (a === 'xlgoday') { xpView = v; xpLevel = 'day'; xpDir = 1; renderExpro(); scrollTo(0, 0); }
+  else if (a === 'xlgoday') { xpView = v; xpLevel = 'day'; xdFocus = null; renderExpro(); const o = document.querySelector('.xlover'); if (o) o.scrollIntoView({block: 'start'}); }
   else if (a === 'xlstep') {
     if (v === '0') xpView = xpToday();
     else if (v.endsWith('m')) { const d = new Date(xpView.slice(0, 8) + '15T12:00'); d.setMonth(d.getMonth() + (v[0] === '-' ? -1 : 1)); xpView = xpKey(d); }

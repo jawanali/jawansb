@@ -68,7 +68,7 @@ function xpAlerts() {
 // exercise and a shower not done yet today; ones you put off yesterday are marked
 function xpPending() {
   const t = xpToday();
-  if (!xpLive() || !xpMorning(t) || xpView !== t) return [];
+  if (!xpLive() || !xpMorning(t)) return [];
   const mx = xpMinoxN(t), pr = xpPrayers(t).length, prOn = xpEverPrayed();
   return [['exercise', 'Exercise', xpExOn(t), 'exercise'], ['shower', 'Shower', xpFreshOn(t, 'shower'), 'fresh'],
     ['minox', 'Minox', mx >= XP_MINOX_NEED, 'fresh:minox', `${mx} of ${XP_MINOX_NEED}`],

@@ -19,7 +19,8 @@ import xp11 from './expro/expro-tags.js';
 import xp12 from './expro/expro-log.js';
 import xp13 from './expro/expro-now.js';
 import xp14 from './expro/expro-views.js';
-const EXPRO_CODE = [xp1, xp2, xp3, xp4, xp5, xp6, xp7, xp8, xp9, xp10, xp11, xp12, xp13, xp14].join('\n;\n');
+import xp15 from './expro/expro-day.js';
+const EXPRO_CODE = [xp1, xp2, xp3, xp4, xp5, xp6, xp7, xp8, xp9, xp10, xp11, xp12, xp13, xp14, xp15].join('\n;\n');
 const FROM_ADDR = 'newsletter@jawansb.com';
 const LIST = 'Newsletter';   // the name of the subscriber list (a "segment") in Resend; made automatically if missing
 const SB_URL = 'https://kbrizeqpoiqgimewxixw.supabase.co', SB_KEY = 'sb_publishable_sGD5U1QpwoL4Aa4zO28c4w_0IjhUAJm';
