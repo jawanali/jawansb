@@ -14,7 +14,7 @@ function qFormOpen(old, pre) {
   const q = qGet(o.quest || pre.quest);
   qF = {qid: q ? q.id : null, types: [...(pre.types || [])], parent: pre.parent || '', mode: old ? (o.state === 'running' ? 'now' : o.state === 'due' ? 'due' : 'done') : pre.mode || 'auto',
     day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end ? qHM(o.end) : pre.e || '',
-    lh: 0, lm: 0, f: JSON.parse(JSON.stringify(o.f || {})), subs: {}, newSub: [], of: o.of || pre.of || null, pubSet: !!old, sug: -1};
+    lh: 0, lm: 0, f: JSON.parse(JSON.stringify(o.f || {})), subs: {}, newSub: [], of: o.of || pre.of || null, gsrc: o.gsrc || pre.gsrc, gtitle: o.gtitle || pre.gtitle, pubSet: !!old, sug: -1};
   const len = o.len || (o.dateOnly ? o.minutes : 0) || pre.len || 0; qF.lh = Math.floor(len / 60); qF.lm = len % 60;
   if (q && !old) $('t').value = q.title;
   if (old) qLogs().filter(l => l.parentLog === old.id).forEach(l => { qF.subs[l.quest] = {state: qStateOf(l), rating: l.rating || 0, id: l.id}; });
@@ -143,7 +143,7 @@ async function qFormSave(asDraft) {
   const subs = Object.entries(qF.subs).filter(([, v]) => v.state);
   if (!draft.rating && subs.some(([, v]) => v.rating)) { const r = subs.map(([, v]) => v.rating).filter(Boolean); draft.rating = Math.round(r.reduce((a, b) => a + b, 0) / r.length * 2) / 2; }   // the quest's stars: its sidequests' average, unless you gave it some
   const fields = {...qStamp(q), day: qDay(w.start), start: w.start.toISOString(), end: w.end ? w.end.toISOString() : null, dateOnly: w.dateOnly || undefined,
-    len: w.len || undefined, minutes: w.minutes || undefined, state: w.state, f: Object.keys(f).length ? f : undefined, tags: qTagsOut(q), of: qF.of || undefined};
+    len: w.len || undefined, minutes: w.minutes || undefined, state: w.state, f: Object.keys(f).length ? f : undefined, tags: qTagsOut(q), of: qF.of || undefined, gsrc: qF.gsrc || undefined, gtitle: qF.gtitle || undefined};
   if (w.state !== 'done') fields.num = undefined;
   const qid = q.id, newSub = [...qF.newSub], subState = JSON.parse(JSON.stringify(qF.subs));
   return {title: q.title, fields, after: async o => {

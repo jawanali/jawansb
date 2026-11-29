@@ -31,7 +31,7 @@ function qGDest(l) {
   return qGTarget();
 }
 function qGWant(l, from, to) {   // should this log be on Google, and as what
-  if (!l.quest || l.draft || l.dateOnly || !l.start || !['due', 'running', 'done'].includes(qStateOf(l)) || l.day < from || l.day > to) return null;
+  if (!l.quest || l.gsrc || l.draft || l.dateOnly || !l.start || !['due', 'running', 'done'].includes(qStateOf(l)) || l.day < from || l.day > to) return null;
   const cal = qGDest(l); if (cal === 'none') return null;
   const s = new Date(l.start), e = l.end ? new Date(l.end) : new Date(+s + Math.max(30, l.len || 0) * 6e4);
   const ev = {summary: l.title, start: {dateTime: s.toISOString(), timeZone: qTZ()}, end: {dateTime: e.toISOString(), timeZone: qTZ()}, transparency: 'opaque'};
@@ -76,10 +76,10 @@ async function qGSync(loud) {
       moved.push(n); gm[l.id] = {...gm[l.id], sig: qGWant(n, from, to).sig, upd: g.updated};
     });
     // 4. everything else on your calendars: shown, never changed
-    const show = new Set(qGCals());
-    qGEvents = r.events.filter(g => !g.mine && show.has(g.cal)).map(g => {
+    const show = new Set(qGCals()), claimed = new Set(qLogs().map(l => l.gsrc).filter(Boolean)), old = (qCfg().gcal || {}).showOld;
+    qGEvents = r.events.filter(g => !g.mine && show.has(g.cal) && !claimed.has(g.cal + ':' + g.id) && (old || !g.old)).map(g => {
       const allDay = !!g.start.date, s = allDay ? new Date(g.start.date + 'T12:00') : new Date(g.start.dateTime), e = allDay ? null : new Date(g.end.dateTime);
-      return {id: 'g:' + g.cal + ':' + g.id, g: true, title: g.title, cal: g.cal, day: allDay ? g.start.date : qDay(s), start: s.toISOString(), end: e && e.toISOString(), dateOnly: allDay, span: allDay ? Math.max(1, qGap(g.start.date, g.end.date || qShift(g.start.date, 1))) : 1};
+      return {id: 'g:' + g.cal + ':' + g.id, gsrc: g.cal + ':' + g.id, g: true, title: g.title, cal: g.cal, day: allDay ? g.start.date : qDay(s), start: s.toISOString(), end: e && e.toISOString(), dateOnly: allDay, span: allDay ? Math.max(1, qGap(g.start.date, g.end.date || qShift(g.start.date, 1))) : 1};
     });
     await qPut([...moved, {...qCfg(), gmap: gm, gcal: {...qCfg().gcal, name: r.calendar || c0.gcal.name, last: new Date().toISOString()}}]);
     if (loud) flash(`Synced with Google Calendar: ${ops.length} change${ops.length === 1 ? '' : 's'} sent, ${qGEvents.length} event${qGEvents.length === 1 ? '' : 's'} shown`);
@@ -87,7 +87,7 @@ async function qGSync(loud) {
   finally { qGBusy = false; if (page === 'expro') renderExpro(); }
 }
 // Google's events on a day (an all-day one that runs several days shows on each)
-const qGOnDay = k => qGEvents.filter(e => e.dateOnly ? k >= e.day && k < qShift(e.day, e.span) : e.day === k);
+const qGOnDay = k => { const claimed = new Set(qLogs().map(l => l.gsrc).filter(Boolean)); return qGEvents.filter(e => !claimed.has(e.gsrc) && (e.dateOnly ? k >= e.day && k < qShift(e.day, e.span) : e.day === k)); };   // (one you've logged as a quest shows as that quest)
 
 /* --- connecting, and picking calendars --- */
 async function qGConnect() {
@@ -118,6 +118,7 @@ function qGPickHtml() {
   const p = qGPick, w = p.cals.filter(c => c.write);
   return `<div class="qov"><div class="qcard"><h2>Your Google calendars</h2>
     <label>Show in EXPRO</label><div class="qgcals">${p.cals.map(c => `<label class="chk"><input type="checkbox" data-qgcal="${esc(c.id)}"${c.on ? ' checked' : ''}><i style="background:${esc(c.color || '#888')}"></i>${esc(c.name)}</label>`).join('')}</div>
+    <label class="chk"><input type="checkbox" id="qgOld"${p.old ? ' checked' : ''}> Show the copies the old EXPRO made (sleep, bathroom, outfits...)</label>
     ${w.length ? `<label>Your logs go to</label><select id="qgTarget">${w.map(c => `<option value="${esc(c.id)}"${c.id === p.target ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
       <p class="mute qsmall">A type can send its logs somewhere else, or nowhere: its settings.</p>` : ''}
     <div class="xlbtns"><button class="go" data-act="qgocalsave">SAVE</button><button class="go2" data-act="qgocalx">CANCEL</button></div></div></div>`;
@@ -127,13 +128,13 @@ document.addEventListener('click', ev => {
   const a = b.dataset.act;
   if (a === 'qgoconnect') qGConnect();
   else if (a === 'qgosync') qGSync(true);
-  else if (a === 'qgocals') qGLoadCals(false).then(cals => { qGPick = {cals: cals.map(c => ({...c})), target: qGTarget()}; renderExpro(); }).catch(e => flash('Google Calendar: ' + e.message));
+  else if (a === 'qgocals') qGLoadCals(false).then(cals => { qGPick = {cals: cals.map(c => ({...c})), target: qGTarget(), old: !!qCfg().gcal.showOld}; renderExpro(); }).catch(e => flash('Google Calendar: ' + e.message));
   else if (a === 'qgocalx') { qGPick = null; renderExpro(); }
   else if (a === 'qgocalsave') {
     const p = qGPick; document.querySelectorAll('[data-qgcal]').forEach(i => { const c = p.cals.find(x => x.id === i.dataset.qgcal); if (c) c.on = i.checked; });
     if (!p.cals.some(c => c.on)) return flash('Pick at least one calendar');
-    const target = $('qgTarget') ? $('qgTarget').value : 'primary'; qGPick = null;
-    qCfgSave({gcal: {...qCfg().gcal, cals: p.cals, target}}, 'Calendars saved').then(() => qGSync());
+    const target = $('qgTarget') ? $('qgTarget').value : 'primary', showOld = $('qgOld').checked || undefined; qGPick = null;
+    qCfgSave({gcal: {...qCfg().gcal, cals: p.cals, target, showOld}}, 'Calendars saved').then(() => qGSync());
   }
   else if (a === 'qgooff') {
     if (!confirm('Disconnect Google Calendar? Nothing is deleted in Google: the copies of your logs already there stay.')) return;
@@ -148,3 +149,14 @@ function qGOnRender() {   // called whenever EXPRO draws
   if (!qGTick) qGTick = setInterval(() => { if (page === 'expro' && qGOn() && document.visibilityState === 'visible') qGSync(); }, 5 * 6e4);
 }
 let qGTried = false;
+
+/* --- a Google event as a quest: the Log form, filled in from it. It becomes a log here (type, stars, EXP) and isn't shown
+       twice; the Google event itself is left exactly as it is. Its name is remembered: the next event named the same way
+       (numbers aside, "Session 23/30", "Session 24/30") starts on the same quest. --- */
+const qGNorm = t => key(t || '').replace(/[0-9#/:.,()-]+/g, ' ').replace(/\s+/g, ' ').trim();
+function qGLogIt(g) {
+  if (!g) return;
+  const prev = qLogs().filter(l => l.gtitle && qGNorm(l.gtitle) === qGNorm(g.title)).sort((a, b) => (b.logged || '').localeCompare(a.logged || ''))[0];
+  const q = (prev && qGet(prev.quest)) || qByName(qQuests(), g.title);
+  openModal('e', null, {title: q ? q.title : g.title, quest: q ? q.id : undefined, day: g.day, s: g.dateOnly ? '' : qHM(g.start), e: g.dateOnly || !g.end ? '' : qHM(g.end), gsrc: g.gsrc, gtitle: g.title});
+}

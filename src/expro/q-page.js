@@ -84,6 +84,7 @@ function renderExpro() {
       <div class="qladd"><button class="link" data-act="qlnewt" data-v="">+ Type</button><button class="link" data-act="qlnewq" data-v="">+ Quest</button></div></aside>
     <div class="qmid">${qOpenHtml()}${qCalHtml()}${qGLineHtml()}</div>
     <aside class="qright">${qNumsHtml()}${qMoodBoxHtml()}${qStreaksHtml()}</aside></div></div>${sheets}`;
+  if (qZoomTo) { const id = qZoomTo; qZoomTo = null; setTimeout(() => { const r = [...document.querySelectorAll('.qday .qcard2')][0]; if (r) r.closest('.qrow').scrollIntoView({block: 'center', behavior: 'smooth'}); }); }
   const s = $('qWScroll'); if (s) { if (qWTop != null && qScrolled) s.scrollTop = qWTop; else qCalAfter(); s.addEventListener('scroll', () => { qWTop = s.scrollTop; }); }
 }
 

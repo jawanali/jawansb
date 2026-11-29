@@ -5,7 +5,7 @@
    - Drag a quest from the library onto a day or an hour to plan it (in the past: log it). Drag a log to move it,
      between the top row and the hours too; drag its bottom edge to change its length. --- */
 
-let qView = 'week', qCur = null, qOpenId = null, qMove = null, qScrolled = false;
+let qView = 'week', qCur = null, qOpenId = null, qMove = null, qScrolled = false, qZoomTo = null;
 const Q_HOUR = 44;   // pixels for an hour in the week
 const qAcross = () => innerWidth < 700 ? 3 : 7;
 const qLogsOn = k => qLogs().filter(l => l.day === k && qStateOf(l) !== 'archived' && !l.draft && !l.parentLog);
@@ -85,7 +85,8 @@ function qDayHtml() {
 function qCardHtml(l) {
   if (l.g) return `<div class="qcard2"><button class="qx" data-act="qcclose" aria-label="Close">x</button><h4>${esc(l.title)}</h4>
     <p class="qsmall">${qFmt(l.day, {weekday: 'short', month: 'short', day: 'numeric'})}${l.dateOnly ? (l.span > 1 ? `, ${l.span} days` : ', all day') : `, ${qClock(qLogMin(l))} - ${qClock(qMin(l.end))}`}</p>
-    <p class="mute qsmall">From your Google calendar ${esc(qGName(l.cal))}. EXPRO only shows it: change it in Google.</p></div>`;
+    <p class="mute qsmall">From your Google calendar ${esc(qGName(l.cal))}. Logging it makes it a quest here (with its type, stars and EXP); the Google event itself stays as it is.</p>
+    <div class="xlbtns"><button class="go" data-act="qcglog" data-v="${esc(l.id)}">${l.day > qToday() || (!l.dateOnly && +new Date(l.start) > Date.now()) ? 'PLAN IT AS A QUEST' : 'LOG IT AS A QUEST'}</button></div></div>`;
   const st = qStateOf(l), q = qGet(l.quest), subs = q ? qSubs(q.id) : [], kids = qLogs().filter(x => x.parentLog === l.id);
   const fds = q ? qFields(q) : [], vals = fds.filter(f => l.f && l.f[f.id] != null).map(f => { const v = l.f[f.id];
     return `<p><small>${esc(f.name)}</small> ${f.kind === 'sets' ? v.map(s => `${s.w}${s.w !== '' ? 'x' : ''}${s.r}`).join(', ') : esc([].concat(v).join(', '))}${f.unit ? ' ' + esc(f.unit) : ''}</p>`; }).join('');
@@ -118,9 +119,10 @@ function qCalClick(a, v, b) {
   else if (a === 'qcopen') {
     qOpenId = qOpenId === v ? null : v; qMove = null;
     const it = l || qGEvents.find(x => x.id === v);
-    if (qView === 'month' && it) { qView = 'day'; qCur = it.day; qOpenId = v; }   // the month is too small to open things in: go to its day
+    if (qView !== 'day' && it) { qView = 'day'; qCur = it.day; qOpenId = v; qZoomTo = v; }   // the week and month zoom into its day, with it open there
   }
   else if (a === 'qcclose') { qOpenId = null; qMove = null; }
+  else if (a === 'qcglog') return qGLogIt(qGEvents.find(x => x.id === v));
   else if (a === 'qcnew') return openModal('e', null, {day: v});
   else if (a === 'qcedit') return openModal('e', l);
   else if (a === 'qcwork') return openModal('e', null, {quest: l.quest, of: l.id, done: true, day: qToday()});
