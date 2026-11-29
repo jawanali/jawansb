@@ -400,8 +400,9 @@ function render() {
   $('nvP').classList.toggle('cur', page === 'port'); $('nvE').classList.toggle('cur', page === 'exp' || page === 'set' || page === 'stats'); $('nvB').classList.toggle('cur', page === 'blog');
   $('nvX').hidden = !owner; $('nvX').classList.toggle('cur', page === 'expro');
   // top cards show the filtered numbers while a filter is on
-  $('totExp').textContent = sh.exp.toLocaleString(); $('totQ').textContent = sh.n ? sh.qol.toFixed(2) : '—'; $('totN').textContent = sh.n;
-  $('lblExp').textContent = filtered ? 'FILTERED EXP' : 'TOTAL EXP'; $('lblQ').textContent = filtered ? 'FILTERED QoL' : 'QUALITY OF LIFE'; $('lblN').textContent = filtered ? 'MATCHING' : 'EXPERIENCES';
+  $('totExp').textContent = sh.exp.toLocaleString(); $('totQ').textContent = sh.n ? sh.qol.toFixed(2) : '—'; const isSub = e => !!(e.parentLog || e.parentTitle), nSub = f.filter(isSub).length;   // a sidequest's log is labelled with its quest
+  $('totN').textContent = sh.n - nSub; $('totSub').textContent = `${nSub.toLocaleString()} sidequest${nSub === 1 ? '' : 's'} completed`;
+  $('lblExp').textContent = filtered ? 'FILTERED EXP' : 'TOTAL EXP'; $('lblQ').textContent = filtered ? 'FILTERED QoL' : 'QUALITY OF LIFE'; $('lblN').textContent = filtered ? 'MATCHING QUESTS' : 'QUESTS COMPLETED';
   $('side').hidden = page !== 'exp';   // stats and filters only on the EXP page
   $('statsLink').hidden = true;   // the stats page comes back later
   $('statsBox').classList.toggle('hot', filtered);
