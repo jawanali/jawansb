@@ -1,6 +1,6 @@
 /* ===== EXPRO: THE ONE LOG FORM, step 3 of the redesign (loads last). The form is EXP's own; this adds to it, on EXP and
    EXPRO alike:
-   - WHEN: Already happened, Starting now (it runs until you press ENDED), or Planned (with a time: on the calendar and
+   - WHEN: Already happened, Starting now (it runs until you press DONE), or Planned (with a time: on the calendar and
      Google; without one: waiting under RUNNING AND PLANNED until you start it).
    - SIDEQUESTS: the title is the quest; pick one of its sidequests or make one on the spot, as deep as you like.
    - The extra fields your tags ask for, and at least one tag on everything.
@@ -29,17 +29,27 @@ function xlgFields(m) {   // what your tags ask for (movie and music have their 
   return out;
 }
 
+// what a quest still needs: its sidequests that aren't optional, don't fail it, and aren't done (counting the ones in "now")
+const xlgOpenSubs = (get, q, now = new Set()) => ((q && q.subs) || []).filter(s => !s.opt && !s.fail && !now.has(s.q) && !(get(s.q) || {}).done);
+// true when this log does the last one. Never by itself for new sidequests, or where they're made as you go (chapters, pages, episodes)
+function xlgAuto(m, q, path) {
+  if (!q || !path.length || path.some(p => !p.id)) return false;
+  for (const t of (q.tags || []).flatMap(m.up)) if (((m.tags.get(t) || {}).pattern || []).length) return false;
+  const leaf = m.quests.get(path[path.length - 1].id);
+  return !!leaf && !leaf.done && !xlgOpenSubs(i => m.quests.get(i), leaf).length && !xlgOpenSubs(i => m.quests.get(i), q, new Set(path.map(p => p.id))).length;
+}
+
 /* --- opening the form --- */
 function xlgOpen(kind, old) {
   const box = id => $(id);
-  ['xlgWhen', 'xlgSub', 'xlgTags', 'xlgFields'].forEach(id => { if (box(id)) box(id).innerHTML = ''; });
+  ['xlgWhen', 'xlgAll', 'xlgSub', 'xlgTags', 'xlgFields'].forEach(id => { if (box(id)) box(id).innerHTML = ''; });
   ['time', 'rating', 'photos', 'tags', 'desc'].forEach(s => { const e = $('secs').querySelector(`[data-sec="${s}"]`); if (e) e.hidden = kind === 'b' && e.classList.contains('xe'); });
   $('pub').parentElement.hidden = false; $('pvbtn').hidden = false; $('t').removeAttribute('list');
   $('secs').querySelector('[data-sec="title"] label').textContent = kind === 'b' ? 'Title' : 'Quest';
   if (kind === 'b') { draft.lg = null; return; }
   if (!old) $('mh').textContent = 'Log';
   const n = new Date();
-  draft.lg = {mode: 'done', path: [], typed: '', done: true, all: false, f: JSON.parse(JSON.stringify((old && old.f) || {})), ending: !!(old && old.ending),
+  draft.lg = {mode: 'done', path: [], typed: '', all: null, f: JSON.parse(JSON.stringify((old && old.f) || {})), ending: !!(old && old.ending),
     act: old ? old.kind === 'act' : page === 'expro', plan: {day: xpKey(n), s: '', e: '', due: '', days: [], weekly: false}};
   if (old && old.lgPath) draft.lg.path = old.lgPath.map(x => ({...x}));
   if (old && !old.title) draft.lg.path = [];
@@ -48,7 +58,7 @@ function xlgOpen(kind, old) {
   if (draft.lg.ending) {
     const m = xlgQ(), run = old.run, chain = xlgChain(m, (run.quests || [])[0]);
     if (chain.length) { $('t').value = m.quests.get(chain[0]).title; draft.lg.path = chain.slice(1).map(id => ({id, name: m.quests.get(id).title})); }
-    $('mh').textContent = 'Ended'; $('go').textContent = 'LOG'; $('sd').hidden = true;
+    $('mh').textContent = 'Done'; $('go').textContent = 'LOG'; $('sd').hidden = true;
   }
   xlgDraw();
 }
@@ -82,11 +92,12 @@ function xlgDraw() {
     if ($('t').value.trim()) rows += `${made.length ? `<div class="xgsubs"><small>New</small>${made.map(p => `<button type="button" class="tag on" data-act="xgcut" data-v="${g.path.indexOf(p)}">${esc(p.name)} x</button>`).join('')}</div>` : ''}
       <div class="xgsubs">${pat.map(p => `<button type="button" class="tag" data-act="xgpat" data-v="${esc(p)}">+ ${esc(p)}</button>`).join('')}</div>
       <div class="xgadd"><input id="xgNew" maxlength="60" autocomplete="off" placeholder="${deep ? 'A sidequest inside ' + esc(deep.name) : 'New sidequest (optional)'}" value="${esc(g.typed)}"><button type="button" class="go2" data-act="xgadd">ADD</button></div>`;
-    const repeats = [q, ...g.path.map(p => m.quests.get(p.id))].some(x => x && x.repeat);
-    if (g.mode === 'done' && !repeats && $('t').value.trim()) rows += `${deep ? `<label class="chk"><input type="checkbox" data-xg="done"${g.done ? ' checked' : ''}> ${esc(deep.name)} is done</label>` : ''}
-      <label class="chk"><input type="checkbox" data-xg="all"${g.all ? ' checked' : ''}> Finished all of ${esc($('t').value.trim())}</label>`;
     $('xlgSub').innerHTML = rows;
   }
+  // the box beside the title: the whole quest is complete. Only for a quest with sidequests, and ticked by itself once the last one is done
+  const chain = [q, ...g.path.map(p => p.id && m.quests.get(p.id))];
+  const whole = isNew && g.mode === 'done' && $('t').value.trim() && (xlgSubsOf(m, q && q.id).length || g.path.length) && !chain.some(x => x && x.repeat) && !(q && q.done);
+  $('xlgAll').innerHTML = whole ? `<label class="chk"><input type="checkbox" data-xg="all"${(g.all ?? xlgAuto(m, q, g.path)) ? ' checked' : ''}> Complete</label>` : '';
   // your most used tags, to tap
   const have = new Set(draft.types.map(key));
   $('xlgTags').innerHTML = `<div class="xgsubs">${[...m.tags.values()].sort((a, b) => (m.count.get(b.id) || 0) - (m.count.get(a.id) || 0)).filter(t => !have.has(key(t.name))).slice(0, 10).map(t => `<button type="button" class="chip xtchip" style="${ts('types', t.name)}" data-act="xgtag" data-v="${esc(t.name)}">${esc(t.name)}</button>`).join('')}</div>`;
@@ -178,17 +189,20 @@ async function xlgSave(asDraft) {
     ...(g.act || (repeats && !pub) ? {kind: 'act', day, onExp: pub, num: pub ? (draft.old && draft.old.num) || nextNum(ents()) : undefined, ...as, created: new Date().toISOString()} : {})};
   const run = draft.old && draft.old.run;
   if (run && run.ev) fields.ev = run.ev;
+  const leafDone = chain.length > 1 && !xlgOpenSubs(Q2.get, Q2.get(last.id)).length;
+  const top = xlgFind(m, title), whole = !repeats && !!$('xlgAll').querySelector('input:checked') && !(top && top.done);
   const after = async id => {
     const saves = [], gone = [];
     if (!repeats) {
-      if (chain.length > 1 && g.done) Q2.keep({...Q2.get(last.id), done: today});
-      if (g.all) Q2.keep({...Q2.get(chain[0].id), done: today});
+      if (leafDone) Q2.keep({...Q2.get(last.id), done: today});
+      if (whole) Q2.keep({...Q2.get(chain[0].id), done: today});
     }
     saves.push(...Q2.save());
-    if (run && run.plan && !repeats && (g.all || (chain.length > 1 && g.done))) gone.push(run.plan);   // a plan stays until what it named is finished
+    // a plan goes once what it named is done; a quest with sidequests waits until it's complete
+    if (run && run.plan && !repeats && (whole || leafDone || (chain.length === 1 && !(chain[0].subs || []).length))) gone.push(run.plan);
     if (saves.length) await xpSave(saves);
     if (gone.length) await xpDelete(gone, false);
-    if (g.all && !repeats) await xlgComplete(Q2.get(chain[0].id), {pub, end, rating: draft.rating, types: draft.types});
+    if (whole && !repeats) await xlgComplete(Q2.get(chain[0].id), {pub, end, rating: draft.rating, types: draft.types});
   };
   return {title: name, fields, after};
 }
@@ -213,7 +227,7 @@ function xlgNowHtml() {
   const plans = all.filter(x => x.kind === 'plan' && !running.has(x.id)).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
   const when = p => [p.due ? 'due ' + new Date(p.due + 'T12:00').toLocaleDateString(undefined, {month: 'short', day: 'numeric'}) : '', (p.days || []).map(i => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i]).join(', ')].filter(Boolean).join(', ') || 'some time';
   const row = (title, sub, act, id, label, x) => `<li><span><b>${esc(title)}</b><small>${esc(sub)}</small></span><button class="go2" data-act="${act}" data-v="${esc(id)}">${label}</button>${x ? `<button class="xldx" data-act="xgdrop" data-v="${esc(id)}" aria-label="Remove">${xlgArm === id ? 'Remove?' : 'x'}</button>` : '<i></i>'}</li>`;
-  const l = [...xlgRuns().map(r => row(r.title, `running ${xlgSince(r.start)}`, 'xgend', r.id, 'ENDED', true)),
+  const l = [...xlgRuns().map(r => row(r.title, `running ${xlgSince(r.start)}`, 'xgend', r.id, 'DONE', true)),
     ...evs.map(e => row(e.title, xpMinTxt(e.start) + ' today', 'xgevgo', e.id, 'STARTED', false)),
     ...plans.map(p => row(p.title, when(p), 'xgplango', p.id, 'STARTED', true))];
   return l.length ? `<div class="xgnow"><h4 class="xlqh">RUNNING AND PLANNED</h4><ul>${l.join('')}</ul></div>` : '';
@@ -244,7 +258,7 @@ function xlgAdd(v) {
 /* --- clicks and typing --- */
 $('t').addEventListener('input', () => {
   const g = draft && draft.lg; if (!g || !xlgIsNew()) return;
-  g.path = [];
+  g.path = []; g.all = null;
   const m = xlgQ(), q = xlgFind(m, $('t').value);
   if (q && !draft.types.length) { draft.types = xtQuestTypes(m, q.id); return drawDraft(); }   // a quest you have: its tags come along
   xlgDraw();
@@ -273,7 +287,7 @@ document.addEventListener('click', ev => {
 document.addEventListener('input', ev => {
   const e = ev.target, g = draft && draft.lg; if (!g || !e.dataset) return;
   if (e.id === 'xgNew') g.typed = e.value;
-  else if (e.dataset.xg) { const k = e.dataset.xg; if (e.type === 'checkbox') (k === 'weekly' ? g.plan : g)[k] = e.checked; else g.plan[k] = e.value; }
+  else if (e.dataset.xg) { const k = e.dataset.xg; if (k === 'all') g.all = e.checked; else g.plan[k] = e.type === 'checkbox' ? e.checked : e.value; }
   else if (e.dataset.xgf && e.type !== 'file') { const k = e.dataset.xgf; if (e.dataset.r != null) { const l = (g.f[k] || []).map(r => [...r]); const r = +e.dataset.r, c = +e.dataset.c; while (l.length <= r) l.push([]); l[r][c] = e.value; g.f[k] = l; } else g.f[k] = e.value; }
 });
 document.addEventListener('change', async ev => {

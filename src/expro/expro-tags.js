@@ -60,7 +60,7 @@ function xtProgress(m, today, q) {
   if (xtDone(m, today, q.id)) return '<em class="good">done today</em>';
   return `<em>${real.length ? `${n} of ${real.length} today` : 'not yet today'}</em>`;
 }
-const xtActsBtns = id => `<span class="xtb"><button class="link" data-act="xtlog" data-v="${esc(id)}">Log</button><button class="link" data-act="xtgo" data-v="${esc(id)}">Start</button><button class="link" data-act="xtplan" data-v="${esc(id)}">Plan</button></span>`;
+const xtActsBtns = id => `<span class="xtb"><button class="link" data-act="xtlog" data-v="${esc(id)}">Log</button><button class="link" data-act="xtgo" data-v="${esc(id)}">Start</button><button class="link" data-act="xtplan" data-v="${esc(id)}">Plan</button><button class="link" data-act="xnedit" data-v="${esc(id)}">Edit</button></span>`;
 function xtViewHtml() {
   const m = xtM, t = xtSel === 'untagged' ? null : m.tags.get(xtSel);
   if (!t && xtSel !== 'untagged') return '';

@@ -1303,3 +1303,37 @@ textarea{
 .xgnow li small{display:block;color:var(--mute)}
 .xgnow .go2{width:auto;margin:0;padding:6px 10px;font-size:12px}
 .xgnow .xldx{white-space:nowrap}
+/* the "Complete" box beside a quest's title */
+#xlgAll{float:right}
+#xlgAll:empty{display:none}
+.modal #xlgAll .chk{margin:0;font-size:13px}
+
+/* --- the strip above the calendar, the routine cards, the quest editor --- */
+.xnstrip .xltd>.go,.xnstrip .xltd>.go2{width:auto;margin:0;flex:none;padding:6px 10px;font-size:12px}
+.xnstrip .xlgrab[data-xnplan]{cursor:grab;touch-action:none}
+.xlev.plan{opacity:.65;border:2px dotted var(--ink)!important}
+.xlev.plan:hover{opacity:.95}
+.xlev.plan.tent{border-style:dashed!important}
+.xnr{border:2px solid var(--ink);background:var(--card);padding:12px 14px;display:grid;gap:8px}
+.xnr.night{background:linear-gradient(135deg,#141a33,#2a2560);border-color:#3d3880;color:#e4e0ff}
+.xnr .xltodoh{display:flex;align-items:baseline;gap:12px}
+.xnr h3{margin:0;flex:1;font-size:18px;letter-spacing:1px;text-transform:uppercase}
+.xnb{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:52px;padding:10px 14px;background:none;border:1px solid currentColor;color:inherit;font:inherit;font-size:17px;cursor:pointer;text-align:left}
+.xni.on .xnb{opacity:.55}
+.xni.fail .xnb{border-style:dashed;font-size:14px;min-height:40px}
+.xni.bad .xnb{border-color:#d9483b}
+.xnb span{font-size:13px}
+.xnrate{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0}
+.xnrate .go{width:auto;margin:0;padding:10px 18px;font-size:14px}
+.xnbed{display:flex;gap:8px}
+.xnbed input{width:auto;margin:0}
+.xnr .xnbed .go{flex:1;margin:0;font-size:14px;background:#e4e0ff;color:#141a33;border-color:#e4e0ff}
+.xnqh{display:flex;gap:10px;align-items:center}.xnqh input:first-child{flex:1;min-width:0}.xnqh .chk{flex:none;margin:0}
+.xns{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.xns b{flex:1 1 100%}
+.xns select{width:auto;margin:0;flex:1}
+.xns .link:disabled{opacity:.3}
+.xnneed{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1 1 100%}
+.xnneed .tag{font-size:12px;padding:4px 8px;margin:0}
+.xlcard.xnq .xgadd{display:flex;gap:6px;margin-top:8px}.xlcard.xnq .xgadd input{flex:1;min-width:0;width:auto;margin:0}.xlcard.xnq .xgadd .go2{width:auto;flex:none;margin:0;padding:6px 14px;font-size:13px}
+.xtb{gap:10px}

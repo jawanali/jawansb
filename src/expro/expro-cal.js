@@ -60,7 +60,7 @@ function xpGridHtml(days, px) {
     l.forEach(e => { if (e.start >= runEnd && run.length) close(); let i = lanes.findIndex(end => end <= e.start); if (i < 0) { i = lanes.length; lanes.push(0); } lanes[i] = e.start + vis(e); runEnd = Math.max(runEnd, e.start + vis(e)); run.push({e, i}); });
     if (run.length) close();
     return `<div class="xlcol" data-day="${k}" style="height:${H}px">${k === t && nowM >= lo && nowM <= hi ? `<div class="xlnow" style="top:${y(nowM)}px"></div>` : ''}
-      ${placed.map(({e, i, n}) => e.act ? xpLoggedBlock(e, i, n, k, y, px) : `<button class="xlev${e.ghost ? ' ghost' : e.goal ? ' goal' : ''}${e.tent ? ' tent' : ''}" data-act="${e.ghost ? 'xlsug' : 'xlev'}" data-v="${e.ghost ? esc(e.p.key) : e.id}" data-day="${k}" style="${!e.ghost && xpTagColor(e) ? `background:${xpTagColor(e)};color:${ink(xpTagColor(e))};` : ''}${!e.ghost && e.gid && xpGColor(xpGCal(e)) ? `border-left:4px solid ${esc(xpGColor(xpGCal(e)))};` : ''}top:${y(e.start)}px;height:${Math.max(16, e.len / 60 * px - 2)}px;left:${i / n * 100}%;width:${100 / n}%"><b>${esc(e.title)}</b><small>${xpMinTxt(e.start)}${e.len >= 45 ? ' - ' + xpMinTxt(e.start + e.len) : ''}</small>${(i => i && e.len * px / 60 >= 40 ? `<small class="xlinfo">${i}</small>` : '')(xpInfoTxt(e.goal ? (all.find(g => g.id === e.goal) || {}).title || e.title : e.title))}</button>`).join('')}</div>`;
+      ${placed.map(({e, i, n}) => e.act ? xpLoggedBlock(e, i, n, k, y, px) : `<button class="xlev${e.ghost ? ' ghost' : e.goal ? ' goal plan' : ' plan'}${e.tent ? ' tent' : ''}" data-act="${e.ghost ? 'xlsug' : 'xlev'}" data-v="${e.ghost ? esc(e.p.key) : e.id}" data-day="${k}" style="${!e.ghost && xpTagColor(e) ? `background:${xpTagColor(e)};color:${ink(xpTagColor(e))};` : ''}${!e.ghost && e.gid && xpGColor(xpGCal(e)) ? `border-left:4px solid ${esc(xpGColor(xpGCal(e)))};` : ''}top:${y(e.start)}px;height:${Math.max(16, e.len / 60 * px - 2)}px;left:${i / n * 100}%;width:${100 / n}%"><b>${esc(e.title)}</b><small>${xpMinTxt(e.start)}${e.len >= 45 ? ' - ' + xpMinTxt(e.start + e.len) : ''}</small>${(i => i && e.len * px / 60 >= 40 ? `<small class="xlinfo">${i}</small>` : '')(xpInfoTxt(e.goal ? (all.find(g => g.id === e.goal) || {}).title || e.title : e.title))}</button>`).join('')}</div>`;
   }).join('');
   return `<div class="xlgrid" style="--n:${days.length};--px:${px}" data-lo="${lo}" data-px="${px}"><div class="xlghead"><span></span>${head}</div>
     <div class="xlgbody"><div class="xlhours" style="height:${H}px">${hours.join('')}</div>${cols}</div></div>`;
@@ -72,8 +72,8 @@ function xpLevelNav(label, step) {
 }
 function xpSchedHtml(k) {   // the day level: that day's events
   const l = xpEventsOn(k);
-  return `<div class="xlday xlsched"><h4 class="xlqh">SCHEDULE</h4>${xpGcalLine()}${l.length || xpLoggedOn(k).length || xpGhostsOn(k).length || (k === xpToday() ? xpTodo().some(i => i.g && (i.left || i.open)) : k > xpToday() && xpPlanned(k).length) ? xpGridHtml([k], 44) : '<p class="mute">Nothing on the calendar.</p>'}
-    <div class="xlbtns"><button class="go2" data-act="xlevnew" data-v="${k}">+ EVENT</button></div></div>`;
+  return `<div class="xlday xlsched"><h4 class="xlqh">SCHEDULE</h4>${xpGcalLine()}${xpGridHtml([k], 44)}
+    <div class="xlbtns"><button class="go2" data-act="xlevnew" data-v="${k}">+ PLAN</button></div></div>`;
 }
 // COMING UP: the next week's events, plus your goals: on each day you planned to work on one ("working on it Sun"), and its
 // due date ("due Sun 5pm"); goals due later or with no date wait at the bottom
@@ -98,7 +98,7 @@ function xpComingHtml() {
 }
 function xpWeekHtml() {
   const d = xpWeekDays(xpView), label = `${xpFmt(d[0], {month: 'short', day: 'numeric'})} - ${xpFmt(d[6], {month: 'short', day: 'numeric'})}`;
-  return `<div class="xlday">${xpLevelNav(label, 7)}${xpGridHtml(d, 36)}<div class="xlbtns"><button class="go2" data-act="xlevnew" data-v="${xpView}">+ EVENT</button></div></div>`;
+  return `<div class="xlday">${xpLevelNav(label, 7)}${xpGridHtml(d, 36)}<div class="xlbtns"><button class="go2" data-act="xlevnew" data-v="${xpView}">+ PLAN</button></div></div>`;
 }
 function xpMonthHtml() {
   const first = xpView.slice(0, 8) + '01', start = xpMon(first), t = xpToday(), cells = [];
@@ -155,6 +155,7 @@ function xpEvHtml() {
     ${f.src === 'g' ? '' : xpGToHtml('xeC', f.gto, xpGCalName(f.gcal || xpGTarget()))}
     <details class="xlgdesc"${f.gdesc ? ' open' : ''}><summary>Description for Google Calendar</summary><textarea id="xeG" rows="2" placeholder="Shows in Google Calendar (and to anyone who can see it)">${esc(f.gdesc || '')}</textarea></details>
     ${xpEvGoalHtml(f)}
+    ${e && (f.at || f.day) === xpToday() ? '<div class="xlbtns"><button class="go2" data-act="xnstart">STARTED IT JUST NOW</button></div>' : ''}
     ${e && !f.goal && (f.at || f.day) <= xpToday() ? '<div class="xlbtns"><button class="go2" data-act="xlevlog">LOG IT: I DID THIS</button></div>' : ''}
     <div class="xlbtns"><button class="go" data-act="xlevsave">SAVE</button><button class="go2" data-act="xlevx">CANCEL</button></div>
     ${e ? `<div class="xlbtns">${e.rep ? `<button class="link" data-act="xlevdel" data-v="one">Delete this one (${xpFmt(f.at, {month: 'short', day: 'numeric'})})</button><button class="link" data-act="xlevdel" data-v="all">Delete every week</button>` : '<button class="link" data-act="xlevdel" data-v="all">Delete</button>'}</div>` : ''}
@@ -170,9 +171,10 @@ function xpEvSave() {
   const day = $('xeD').value, s = xpHMmin($('xeS').value || '09:00'); let len = xpHMmin($('xeE').value || '10:00') - s; if (len <= 0) len += 1440;
   if (!day) return flash('Pick a day');
   const old = xpEv.id && all.find(x => x.id === xpEv.id);
-  const e = {...(old || {id: xpId('ev'), kind: 'event', is_public: false, created: new Date().toISOString()}), title, day, start: s, len: Math.min(len, 1440), rep: $('xeR').checked ? 'w' : undefined, notes: $('xeN').value.trim() || undefined, gdesc: $('xeG').value.trim() || undefined, gto: $('xeC') ? $('xeC').value || undefined : old && old.gto, goal: xpEv.goal || (old && old.goal) || undefined, part: xpEv.part || undefined, tent: $('xeTent').checked || undefined, types: xpEv.types && xpEv.types.length ? xpEv.types : undefined};
+  const e = {...(old || {id: xpId('ev'), kind: 'event', is_public: false, created: new Date().toISOString()}), title, day, start: s, len: Math.min(len, 1440), rep: $('xeR').checked ? 'w' : undefined, notes: $('xeN').value.trim() || undefined, gdesc: $('xeG').value.trim() || undefined, gto: $('xeC') ? $('xeC').value || undefined : old && old.gto, goal: xpEv.goal || (old && old.goal) || undefined, part: xpEv.part || undefined, tent: $('xeTent').checked || undefined, quests: xpEv.quests || (old && old.quests), types: xpEv.types && xpEv.types.length ? xpEv.types : undefined};
+  const plan = xpEv.planId;
   xpEv = null;
-  xpSave([e], `"${title}" ${old ? 'saved' : 'is on the calendar'}`);
+  xpSave([e], `"${title}" ${old ? 'saved' : 'is on the calendar'}`).then(ok => ok && plan && xpDelete([plan], false));   // it has a time now
 }
 
 /* --- clicks --- */
@@ -181,7 +183,7 @@ document.addEventListener('click', ev => {
   const col = ev.target.closest('.xlcol');
   if (col && !ev.target.closest('.xlev')) {   // an empty spot on the calendar: a new event there, on the half hour
     const g = col.closest('.xlgrid'), m = +g.dataset.lo + (ev.clientY - col.getBoundingClientRect().top) / +g.dataset.px * 60;
-    xpEvOpen(null, col.dataset.day, Math.max(0, Math.floor(m / 30) * 30)); renderExpro(); return;
+    xlgAt(col.dataset.day, Math.max(0, Math.floor(m / 30) * 30)); return;
   }
   const b = ev.target.closest('[data-act^="xl"]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v;
@@ -195,7 +197,7 @@ document.addEventListener('click', ev => {
     renderExpro();
   }
   else if (a === 'xlev') { xpEvOpen(v, b.dataset.day); renderExpro(); }
-  else if (a === 'xlevnew') { xpEvOpen(null, v); renderExpro(); setTimeout(() => $('xeT') && $('xeT').focus()); }
+  else if (a === 'xlevnew') xlgAt(v);
   else if (a === 'xlevx') { xpEv = null; renderExpro(); }
   else if (a === 'xlevsave') xpEvSave();
   else if (a === 'xlevdel') {

@@ -145,10 +145,10 @@ function renderExpro() {
       ${alerts.map(x => `<div class="xlwarn"><b>${esc(x)}</b></div>`).join('')}
       ${!rec && xpLive() ? `<button class="go xlmorning" data-act="xlwiz">GOOD MORNING: LOG YOUR WAKE-UP</button>` : ''}
       ${xtBarHtml()}
-      ${xlgNowHtml()}
-      ${xpView === t ? xpTodoHtml() : xpView > t ? xpPlannedHtml(xpView) : ''}
-      ${dayCard}
+      ${xnRoutineHtml()}
+      ${xpView === t ? xnStripHtml() : xpView > t ? xpPlannedHtml(xpView) : ''}
       ${overview}
+      ${dayCard}
     </div>
     <aside class="xlright">${qolHtml}${xpTagStats()}${xpAmStats()}${xpProcStats()}${xpStreaksHtml()}<button class="link xqlink" data-act="xqopen">${all.some(x => x.kind === 'quest') ? 'Quests: the move' : 'Preview the move to Quests'}</button></aside>
   </div>
@@ -161,6 +161,7 @@ function renderExpro() {
   ${xpMoodF ? xpMoodHtml() : ''}
   ${xqShow ? xqPreviewHtml() : ''}
   ${xtSheetsHtml()}
+  ${xnQ ? xnEditHtml() : ''}
   ${xpWiz ? xpWizHtml() : xpBed ? xpBedHtml() : ''}`;
   if (xpLog) setTimeout(() => $('xlT') && !$('xlT').value && $('xlT').focus({preventScroll: true}));
 }
@@ -371,7 +372,7 @@ async function xpCleanup() {   // once: remove the first EXPRO's tasks, blocks, 
 let xpRating = null;
 function xpRateAt(ev, box) {
   const r = box.firstElementChild.getBoundingClientRect(), v = Math.min(5, Math.max(.5, Math.ceil((ev.clientX - r.left) / r.width * 10) / 2)), k = box.dataset.xstar;
-  if (k === 'log') xpLog.rating = v; else if (k === 'form') xpForm.rating = v; else if (k === 'later') xpLater.rating = v; else if (k === 'mood') { xpMoodF.rating = v; xpMoodF.touched = true; } else if (k.startsWith('n:')) xpBed[k.slice(2)] = v; else xpWiz[k] = v;
+  if (k === 'log') xpLog.rating = v; else if (k === 'form') xpForm.rating = v; else if (k === 'later') xpLater.rating = v; else if (k === 'xn') xnRate.rating = v; else if (k === 'mood') { xpMoodF.rating = v; xpMoodF.touched = true; } else if (k.startsWith('n:')) xpBed[k.slice(2)] = v; else xpWiz[k] = v;
   box.innerHTML = stars(v) + `<b>${v} / 5</b>`;
 }
 document.addEventListener('pointerdown', ev => {
@@ -394,7 +395,7 @@ document.addEventListener('click', ev => {
   else if (a === 'xllog') openModal('e');   // the one log form (expro-log.js)
   else if (a === 'xllogx') { xpLog = null; renderExpro(); }
   else if (a === 'xllogsave') xpLogSave();
-  else if (a === 'xlbed') { xpBedOpen(); renderExpro(); }   // the bedtime questions (expro-am.js); the next morning's check-in starts from the bedtime
+  else if (a === 'xlbed') xnBedtime();   // the Night Routine card (expro-now.js); the next morning's check-in starts from the bedtime
   else if (a === 'xlimp') { const c = xpCfg(); xpSave([{...c, imp: {...c.imp, [v]: b.dataset.on === '1'}}]); }
   else if (a === 'xlstreaktog') { const c = xpCfg(); xpSave([{...c, hideStreaks: c.hideStreaks ? undefined : true}]); }
   else if (a === 'xlbg') { xpShowBg = !xpShowBg; renderExpro(); }
