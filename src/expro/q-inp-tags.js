@@ -4,8 +4,8 @@
      Tab or Enter again adds another; Escape closes. The tagged words are a SNIPPET.
    - A snippet stays on its words as you write around it or rewrite inside it, and keeps every version of its wording,
      so a tag page can show how each idea changed. Snippets can overlap.
-   - Select part of a page's TITLE and press Tab: the whole page is tagged. On a tag's own page that puts the tag inside
-     the other one ("Moiz and Nyla" inside "my movies"), and everything in it counts for the bigger tag too.
+   - On a tag's own page, select part of its name and press Tab: that puts the tag inside the other one ("Moiz and Nyla"
+     inside "my movies"), and everything in it counts for the bigger tag too. (Or drag it there in the sidebar.)
    Saved: a tag {kind "note", tag: true, title, parents: [tag ids]}; a snippet {kind "snip", note (its page), tags: [ids],
    text (its wording now), versions: [{t, text}], gone (its words were deleted)}; a page's own tags: note.tags. --- */
 
@@ -32,16 +32,6 @@ async function nMakeTag(name) {
   return await nUpsert([t]) ? t : null;
 }
 const nTagChip = (t, extra = '') => { const c = nTagColor(t); return `<button class="chip ntchip" style="background:${c};color:${ink(c)}" data-act="nopen" data-v="${t.id}">${esc(nTagName(t))}${extra}</button>`; };
-
-/* --- the sidebar: tags as a tree (a tag inside another sits under it), with how many snippets each holds --- */
-function nTagTreeHtml(q) {
-  const ts = nTags(); if (!ts.length) return '<p class="nnone">No tags yet. Select words and press Tab.</p>';
-  const count = id => { const u = nUnderTag(id); return nSnips().filter(s => !s.gone && s.tags.some(x => u.has(x))).length; };
-  const row = (t, d, seen) => { if (seen.has(t.id)) return ''; const s2 = new Set([...seen, t.id]);
-    return `<button class="nrow ntrow${t.id === nId ? ' on' : ''}" style="padding-left:${10 + d * 14}px" data-act="nopen" data-v="${t.id}"><i style="background:${nTagColor(t)}"></i><span>${esc(nTagName(t))}</span><small>${count(t.id) || ''}</small></button>${nKids(t.id).map(k => row(k, d + 1, s2)).join('')}`; };
-  const list = q ? ts.filter(t => key(nTagName(t)).includes(q)).map(t => row(t, 0, new Set())).join('') : ts.filter(t => !(t.parents || []).some(p => ts.some(x => x.id === p))).sort((a, b) => nTagName(a).localeCompare(nTagName(b))).map(t => row(t, 0, new Set())).join('');
-  return list || '<p class="nnone">No tags by that name.</p>';
-}
 
 /* --- TAB: open the tag box on the selected words (or the selected part of the title) --- */
 let nTB = null;
@@ -86,6 +76,12 @@ function nTBDraw() {
     <small class="ntbk">Enter adds · Tab adds and stays · Esc closes</small>`;
   const i = $('nTBIn'); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
 }
+// some words become a snippet with these tags (an overlap with another snippet gets both snippets' ids)
+async function nTagRange(index, length, tags) {
+  const text = nQ.getText(index, length), s = {id: qId('sn'), kind: 'snip', is_public: false, note: nId, tags, created: new Date().toISOString(), text, versions: [{t: Date.now(), text}]};
+  nQ.updateContents(nSnipDelta(nQ.getContents(), index, length, s.id), 'user');
+  await nUpsert([s]); return s.id;
+}
 async function nTBPick(id, fresh) {
   let t = id ? all.find(x => x.id === id) : null;
   if (!t && fresh) { t = all.find(x => x.kind === 'note' && x.tag && key(nTagName(x)) === key(fresh)) || await nMakeTag(fresh); }
@@ -96,15 +92,8 @@ async function nTBPick(id, fresh) {
       await nUpsert([{...p, parents: [...new Set([...(p.parents || []), t.id])]}]); flash(`${nTagName(p)} is now inside ${nTagName(t)}`); }
     else { await nUpsert([{...p, tags: [...new Set([...(p.tags || []), t.id])]}]); flash(`Tagged this page ${nTagName(t)}`); }
   } else {
-    if (!nTB.snip) {   // the first tag makes the snippet and marks its words (an overlap gets both snippets' ids)
-      const s = {id: qId('sn'), kind: 'snip', is_public: false, note: nId, tags: [t.id], created: new Date().toISOString(), text: nQ.getText(nTB.index, nTB.length), versions: [{t: Date.now(), text: nQ.getText(nTB.index, nTB.length)}]};
-      let pos = nTB.index;
-      for (const op of nQ.getContents(nTB.index, nTB.length).ops) {
-        const len = typeof op.insert === 'string' ? op.insert.length : 1, had = op.attributes && op.attributes.snip;
-        nQ.formatText(pos, len, 'snip', had ? had + ' ' + s.id : s.id, 'user'); pos += len;
-      }
-      nTB.snip = s.id; await nUpsert([s]);
-    } else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: [...new Set([...s.tags, t.id])]}]); }
+    if (!nTB.snip) nTB.snip = await nTagRange(nTB.index, nTB.length, [t.id]);   // the first tag makes the snippet
+    else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: [...new Set([...s.tags, t.id])]}]); }
   }
   nTB.added.push(t.id); nTB.q = ''; nTB.hi = -1;
   nSide(); nInfo(); nTagView(); nTBDraw();
@@ -144,8 +133,11 @@ function nKeepSnips(d, old) {
 /* --- keeping snippets in step with the writing: their wording now, and a new version whenever it changed --- */
 function nSnipSync() {
   if (!nId || !nQ) return [];
-  const found = new Map();
-  nQ.getContents().ops.forEach(op => { const s = op.attributes && op.attributes.snip; if (!s || typeof op.insert !== 'string') return; s.split(' ').forEach(id => found.set(id, (found.get(id) || '') + op.insert)); });
+  const found = new Map(), end = new Map(), all1 = nQ.getText(); let pos = 0;
+  nQ.getContents().ops.forEach(op => { const s = op.attributes && op.attributes.snip, len = typeof op.insert === 'string' ? op.insert.length : 1;
+    if (s && typeof op.insert === 'string') s.split(' ').forEach(id => {   // (the line breaks between its paragraphs belong to it too)
+      const gap = end.has(id) ? all1.slice(end.get(id), pos) : ''; found.set(id, (found.get(id) || '') + (/^\n+$/.test(gap) ? gap : '') + op.insert); end.set(id, pos + len); });
+    pos += len; });
   return nSnips().filter(s => s.note === nId).map(s => {
     const text = found.get(s.id) || '', gone = !found.has(s.id);
     if (text === s.text && !!s.gone === gone) return null;
@@ -161,33 +153,13 @@ function nHere(i) {
   box.innerHTML = ids.length ? `<p class="qsmall mute">This passage is tagged</p><p class="qchips">${ids.map(id => { const s = all.find(x => x.id === id); return s ? s.tags.map(tid => { const t = all.find(x => x.id === tid); return t ? `<span class="nchipw">${nTagChip(t)}<button class="x" data-act="nuntag" data-v="${s.id}" data-k="${tid}" aria-label="Take this tag off">x</button></span>` : ''; }).join('') : ''; }).join('')}</p>` : '';
 }
 function nDocTagsHtml(n) {
+  if (n.hub) return '';
   const ts = n.tag ? (n.parents || []) : (n.tags || []);
   if (!ts.length) return `<p class="mute qsmall">${n.tag ? 'Select part of its name and press Tab to put it inside another tag.' : 'Select part of the title and press Tab to tag the whole page.'}</p>`;
   return `<p class="qsmall mute">${n.tag ? 'Inside' : 'This page is tagged'}</p><p class="qchips">${ts.map(id => { const t = all.find(x => x.id === id); return t ? `<span class="nchipw">${nTagChip(t)}<button class="x" data-act="nunpage" data-v="${id}" aria-label="Take it off">x</button></span>` : ''; }).join('')}</p>`;
 }
 
-/* --- a tag's page, under its own writing: what's in it --- */
-let nOpenVer = new Set(), nWithInside = true;
-function nTagView() {
-  const box = $('nTagView'); if (!box) return;
-  const t = all.find(x => x.id === nId);
-  if (!t || !t.tag) { box.innerHTML = ''; return; }
-  const kids = nKids(t.id), under = nWithInside ? nUnderTag(t.id) : new Set([t.id]);
-  const snips = nSnips().filter(s => s.tags.some(x => under.has(x))).sort((a, b) => (b.created || '').localeCompare(a.created || ''));
-  const pages = all.filter(x => x.kind === 'note' && (x.tags || []).some(id => under.has(id)));
-  const ctx = s => { const d = all.find(x => x.id === s.note); if (!d || !d.text || s.gone) return esc(s.text); const i = d.text.indexOf(s.text); if (i < 0) return esc(s.text);
-    return `<span class="nctx">${i > 60 ? '...' : ''}${esc(d.text.slice(Math.max(0, i - 60), i))}</span><mark>${esc(s.text)}</mark><span class="nctx">${esc(d.text.slice(i + s.text.length, i + s.text.length + 60))}${i + s.text.length + 60 < d.text.length ? '...' : ''}</span>`; };
-  const vers = s => (s.versions || []).filter((v, i, l) => i === 0 || v.text !== l[i - 1].text);
-  box.innerHTML = `<div class="ntv">
-    ${kids.length ? `<h4 class="qh">TAGS INSIDE IT</h4><p class="qchips">${kids.map(k => nTagChip(k)).join('')}</p>` : ''}
-    <div class="ntvh"><h4 class="qh">SNIPPETS (${snips.length})</h4>${kids.length ? `<label class="chk"><input type="checkbox" data-act="nwithin"${nWithInside ? ' checked' : ''}> with the tags inside it</label>` : ''}</div>
-    ${snips.map(s => { const d = all.find(x => x.id === s.note), v = vers(s), open = nOpenVer.has(s.id), via = s.tags.filter(x => under.has(x) && x !== t.id).map(x => all.find(y => y.id === x)).filter(Boolean);
-      return `<div class="nsn${s.gone ? ' gone' : ''}"><p>${ctx(s)}</p>
-        <small>${d ? `<button class="link" data-act="nopen" data-v="${d.id}">${esc(d.title || (d.tag ? 'Untitled tag' : 'Untitled'))}</button>` : ''} · ${nWhen(s.created)}${via.length ? ' · via ' + via.map(x => esc(nTagName(x))).join(', ') : ''}${s.gone ? ' · its words were deleted' : ''}
-          ${v.length > 1 ? ` · <button class="link" data-act="nver" data-v="${s.id}">${open ? 'hide' : `changed ${v.length - 1} time${v.length > 2 ? 's' : ''}`}</button>` : ''}</small>
-        ${open ? `<ol class="nvers">${v.map((x, i) => `<li class="${i < v.length - 1 ? 'old' : ''}"><small>${nWhen(x.t)}</small> ${esc(x.text)}</li>`).join('')}</ol>` : ''}</div>`; }).join('') || '<p class="mute qsmall">Nothing tagged with it yet. Select words anywhere and press Tab.</p>'}
-    ${pages.length ? `<h4 class="qh">PAGES TAGGED WITH IT</h4>${pages.map(p => `<button class="nrow" data-act="nopen" data-v="${p.id}"><b>${esc(p.title || 'Untitled')}</b></button>`).join('')}` : ''}</div>`;
-}
+let nOpenVer = new Set();
 // a tag that's deleted comes off everything
 function nTagGone(id) {
   return [...nSnips().filter(s => s.tags.includes(id)).map(s => ({...s, tags: s.tags.filter(x => x !== id)})),
@@ -199,7 +171,6 @@ document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b || page !== 'inp') return;
   const a = b.dataset.act, v = b.dataset.v, k = b.dataset.k;
   if (a === 'nver') { nOpenVer.has(v) ? nOpenVer.delete(v) : nOpenVer.add(v); nTagView(); }
-  else if (a === 'nwithin') { nWithInside = b.checked; nTagView(); }
   else if (a === 'nunpage') { const p = all.find(x => x.id === nId); await nUpsert([p.tag ? {...p, parents: (p.parents || []).filter(x => x !== v)} : {...p, tags: (p.tags || []).filter(x => x !== v)}]); nSide(); nInfo(); nTagView(); }
   else if (a === 'nuntag') {
     const s = all.find(x => x.id === v); if (!s) return;

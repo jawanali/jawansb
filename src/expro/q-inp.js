@@ -1,15 +1,16 @@
 /* ===== INP (INPERIENCE): your private writing. Step 1 of docs/JAWANSB.COM V_0.0.5.md.
-   - DOCUMENTS: one pile, optionally in folders. Search finds words in any of them.
+   - Everything is written in the DOCHUB, one endless page (q-inp-hub.js); tags are pages too (q-inp-tags.js).
+     Search finds words anywhere.
    - EVERY CHANGE IS KEPT, with the time it happened (to the millisecond), so every character knows when it was written
      (put the cursor anywhere: the side says when), and the whole document can be played back to any moment
      (HISTORY: drag through time, then restore that version if you like; restoring is itself a change, so nothing is lost).
    - Saves as you type. Export any document, or everything, as Markdown.
-   Saved: {kind "note", title, folder, cur (the document now), html, text, words, mins (minutes you were typing), created, updated}
+   Saved: {kind "note", title, cur (the document now), html, text, words, mins (minutes you were typing), created, updated}
    and its changes in chunks {kind "notechg", note, seq, ops: [{t: time, d: the change}]}, about 500 changes a chunk. --- */
 
 let nQ = null, nId = null, nPend = [], nChunk = null, nTimer = 0, nTimes = [], nHist = null, nLastMin = 0, nQ0 = '', nDelArm = '';
 const N_CHUNK = 500;
-const nNotes = () => all.filter(x => x.kind === 'note' && !x.tag).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
+const nNotes = () => all.filter(x => x.kind === 'note' && !x.tag && !x.hub && !x.poured).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
 const nChunks = id => all.filter(x => x.kind === 'notechg' && x.note === id).sort((a, b) => a.seq - b.seq);
 const nChanges = id => nChunks(id).flatMap(c => c.ops || []);
 const nWhen = t => new Date(t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit'});
@@ -35,14 +36,6 @@ async function nFlush() {
   rows.push(...nSnipSync());   // tagged passages: their current wording (and a new version when it changed)
   if (await nUpsert(rows)) { nSide(); nTagView(); nInfo(); }
 }
-// a new page (if the one open is still empty and untitled, that one is used instead of making another)
-let nMaking = false;
-async function nNewPage() {
-  const cur = all.find(x => x.id === nId);
-  if (cur && !cur.tag && !(cur.text || '').trim() && !(cur.title || '').trim() && nQ && !nQ.getText().trim() && !$('nTitle').value.trim()) { $('nTitle').focus(); return; }
-  const n = {id: qId('nt'), kind: 'note', is_public: false, created: new Date().toISOString(), updated: new Date().toISOString(), words: 0, mins: 0};
-  if (await nUpsert([n])) { nav('/inp/' + n.id); setTimeout(() => nQ && nQ.focus()); }
-}
 const nSoon = () => { clearTimeout(nTimer); nTimer = setTimeout(nFlush, 1500); };
 
 /* --- every character's time: replay the changes, keeping a time for each character alongside the text --- */
@@ -62,16 +55,16 @@ function renderInp() {
   if (!loaded || !window.Quill) return;
   if (!$('nEditor')) {
     el.innerHTML = `<div class="npage"><aside class="nside">
-        <div class="nsbtns"><button class="nsb" data-act="nnew">+ New page</button><button class="nsb" data-act="nnewtag">+ New tag</button></div>
         <input id="nFind" placeholder="Search" autocomplete="off"><div id="nList"></div>
         <button class="nsb nfoot" data-act="nexpall">Export everything</button></aside>
       <section class="nmain"><div class="nbar"><span id="nStat"></span><button class="nsb" data-act="ninfo">Details</button></div>
-        <div class="ncol"><div id="nEmpty">Pick a page, or start a new one.</div><input id="nTitle" placeholder="Untitled" autocomplete="off" hidden><div id="nEdWrap" hidden><div id="nEditor"></div></div><div id="nTagView"></div></div></section>
+        <div class="ncol"><input id="nTitle" placeholder="Name this tag" autocomplete="off" hidden><div id="nTagHead"></div><div id="nEdWrap"><div id="nDays"></div><div id="nEditor"></div></div><div id="nTagView"></div></div></section>
       <aside class="ninfo" id="nInfo" hidden></aside></div><div id="nTagBox" hidden></div>`;
     if (!document.querySelector('link[href*="quill.bubble"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.bubble.css'; document.head.appendChild(l); }
     // the formatting bar only appears over words you select (Quill's "bubble" look), so the page stays clean
     nQ = new Quill('#nEditor', {theme: 'bubble', placeholder: 'Write.', modules: {toolbar: [['bold', 'italic', 'underline', 'strike'], [{header: 1}, {header: 2}], ['blockquote', 'link'], [{list: 'bullet'}, {list: 'ordered'}]]}});
     nQ.on('text-change', (d, old, src) => {
+      nDays();
       if (src !== 'user' || nHist || !nId) return;
       const t = Date.now(); nPend.push({t, d: d.ops}); nApplyTimes(nTimes, d.ops, t); nKeepSnips(d, old);
       const m = Math.floor(t / 6e4); if (m !== nLastMin) { nLastMin = m; const n = all.find(x => x.id === nId); if (n) n.mins = (n.mins || 0) + 1; }   // a minute you were typing in
@@ -83,39 +76,25 @@ function renderInp() {
     $('nTitle').addEventListener('input', nSoon);
     $('nFind').addEventListener('input', () => { nQ0 = $('nFind').value; nSide(); });
   }
-  // opening INP: straight into the page you last wrote in (or a fresh one, the very first time)
-  if (!focus) {
-    const last = all.filter(x => x.kind === 'note').sort((a, b) => (b.updated || '').localeCompare(a.updated || ''))[0];
-    if (last) { focus = last.id; history.replaceState(null, '', '/inp/' + last.id); }
-    else if (!nMaking) { nMaking = true; nNewPage().then(() => { nMaking = false; }); return; }
-  }
-  const want = focus && all.some(x => x.id === focus && x.kind === 'note') ? focus : null;
-  if (want !== nId) nOpen(want);
+  // opening INP: the Dochub, at the end (made the first time, from the pages written before it)
+  if (!nHub()) { nHubEnsure().then(() => { if (page === 'inp') renderInp(); }); return; }
+  const want = focus && all.some(x => x.id === focus && x.kind === 'note' && !x.poured) ? focus : N_HUB;
+  if (focus && want !== focus) history.replaceState(null, '', '/inp');
+  if (want !== nId) { nOpen(want); setTimeout(nLand); if (want === N_HUB && !nHub().html) nFlush(); }
+  else if (nJump) setTimeout(nLand);
   nSide(); nInfo(); nTagView();
 }
-// the list: matches for what you searched, else every document by folder (newest first)
+// the sidebar: the Dochub, then the tags (or, while searching, what was found)
 function nSide() {
   const box = $('nList'); if (!box) return;
-  const q = key(nQ0.trim()), l = nNotes().filter(n => !q || key(n.title || '').includes(q) || key(n.text || '').includes(q));
-  const item = n => { let hit = ''; if (q && n.text) { const i = key(n.text).indexOf(q); if (i >= 0) hit = n.text.slice(Math.max(0, i - 20), i + q.length + 30); }
-    return `<button class="nrow${n.id === nId ? ' on' : ''}" data-act="nopen" data-v="${n.id}"><span>${esc(n.title || (n.text || '').slice(0, 40) || 'Untitled')}</span>${hit ? `<small>${esc(hit)}</small>` : ''}</button>`; };
-  const t = qToday(), age = n => { const d = qDay(new Date(n.updated || n.created)); return d === t ? 'Today' : d === qShift(t, -1) ? 'Yesterday' : d >= qShift(t, -7) ? 'Previous 7 days' : d >= qShift(t, -30) ? 'Previous 30 days' : 'Older'; };
-  const folders = [...new Set(l.map(n => n.folder).filter(Boolean))].sort();
-  const groups = [...folders.map(f => ['f:' + f, f, l.filter(n => n.folder === f)]), ...['Today', 'Yesterday', 'Previous 7 days', 'Previous 30 days', 'Older'].map(g => ['a:' + g, g, l.filter(n => !n.folder && age(n) === g)])].filter(g => g[2].length);
-  const sec = (id, name, body, n) => `<button class="nsec" data-act="nfold" data-v="${esc(id)}"><span>${nFolded.has(id) ? '+' : '-'}</span>${esc(name)}${n != null ? `<small>${n}</small>` : ''}</button>${nFolded.has(id) ? '' : body}`;
-  box.innerHTML = sec('tags', 'Tags', `<div class="ngrp">${nTagTreeHtml(q)}</div>`, nTags().length || null)
-    + sec('pages', 'Pages', `<div class="ngrp">${groups.map(([id, name, g]) => `<p class="nsub">${id.startsWith('f:') ? '<i></i>' : ''}${esc(name)}</p>${g.map(item).join('')}`).join('') || `<p class="nnone">${q ? 'Nothing found.' : 'No pages yet.'}</p>`}</div>`, l.length || null);
+  const q = key(nQ0.trim());
+  box.innerHTML = `<button class="nrow nhubrow${nId === N_HUB ? ' on' : ''}" data-act="nopen" data-v="${N_HUB}"><span>Dochub</span><small>${esc(nLvlLabel(1))}</small></button>` + (q ? nFindHtml(q) : nTagsHtml());
 }
-const nFolded = new Set();
 function nOpen(id) {
-  if (nId && nId !== id) {   // leaving a page: save it, or (if you never wrote anything in it) let it go
-    const was = all.find(x => x.id === nId);
-    if (was && !was.tag && !nQ.getText().trim() && !$('nTitle').value.trim() && !nChanges(nId).length && !nPend.length) { sb.from('items').delete().eq('id', was.id).then(() => {}); all = all.filter(x => x.id !== was.id); }
-    else nFlush();
-  }
+  if (nId && nId !== id) nFlush();   // leaving a page: save it
   nId = id; nHist = null; nPend = []; nChunk = null; nDelArm = '';
   const n = all.find(x => x.id === id), has = !!n;
-  $('nEmpty').hidden = has; $('nTitle').hidden = !has; $('nEdWrap').hidden = !has;
+  $('nTitle').hidden = !has || !n.tag; $('nEdWrap').hidden = !has;
   if (!n) { nTimes = []; return; }
   $('nTitle').value = n.title || '';
   document.querySelector('.ncol').classList.toggle('istag', !!n.tag);   // a tag's own writing is usually short: its snippets come right after it
@@ -125,7 +104,7 @@ function nOpen(id) {
   nQ.enable(true);
   if (n.cur) nQ.setContents(n.cur, 'silent'); else nQ.setText('', 'silent');
   if (nTimes.length !== nQ.getLength() - 1) { nTimes = Array(Math.max(0, nQ.getLength() - 1)).fill(+new Date(n.created)); ch.length = 0; }   // (a document saved before its changes were: everything counts from when it was made)
-  nQ.history.clear();
+  nQ.history.clear(); nDays();
 }
 function nCursor(i) {
   const c = $('nAt'); if (!c) return;
@@ -139,17 +118,17 @@ function nInfo() {
   if (st) st.textContent = n ? `${n.words || 0} words${n.mins ? ' · ' + dur(n.mins) + ' writing' : ''} · ${nPend.length ? 'saving' : 'saved'}` : '';
   box.hidden = !nShowInfo || !n; document.querySelector('.npage').classList.toggle('withinfo', nShowInfo && !!n);
   if (!n) { box.innerHTML = ''; return; }
-  const ch = nChanges(n.id), folders = [...new Set(nNotes().map(x => x.folder).filter(Boolean))];
-  box.innerHTML = `<h4 class="qh">${n.tag ? 'THIS TAG' : 'THIS DOCUMENT'}</h4>
-    ${n.tag ? '' : `<label>Folder<input id="nFolder" list="nFolders" value="${esc(n.folder || '')}" placeholder="None" autocomplete="off"></label><datalist id="nFolders">${folders.map(f => `<option value="${esc(f)}">`).join('')}</datalist>`}
+  const ch = nChanges(n.id);
+  const top = Math.max(2, ...nTags().map(t => nLevel(t))) + 1;
+  box.innerHTML = `<h4 class="qh">${n.hub ? 'THE DOCHUB' : 'THIS TAG'}</h4>
     <p class="qsmall">Started ${nWhen(n.created)}<br>Last written ${nWhen(n.updated || n.created)}<br>${n.words || 0} words · ${dur(n.mins || 0)} writing · ${ch.length.toLocaleString()} changes</p>
     <p class="qsmall"><span class="mute">Where your cursor is, written</span><br><b id="nAt"></b></p><div id="nHere"></div>
     ${nDocTagsHtml(n)}
+    ${n.hub ? `<h4 class="qh">LEVEL NAMES</h4><div class="nlvln">${Array.from({length: top}, (_, i) => i + 1).map(l => `<label>Level ${l}<input data-lvl="${l}" value="${esc(nLvlName(l))}" placeholder="${l === 1 ? 'Untagged writing' : 'Name it'}" autocomplete="off"></label>`).join('')}</div>` : ''}
     <h4 class="qh">HISTORY</h4>
     ${ch.length ? `<input type="range" id="nHist" min="0" max="${ch.length}" value="${nHist ? nHist.i : ch.length}"><p class="qsmall" id="nHistAt">${nHist ? nWhen(ch[nHist.i - 1] ? ch[nHist.i - 1].t : n.created) : 'Now'}</p>
       ${nHist ? `<div class="xlbtns"><button class="go" data-act="nrestore">RESTORE THIS VERSION</button><button class="go2" data-act="nnow">BACK TO NOW</button></div>` : '<p class="mute qsmall">Drag to play the document back through time.</p>'}` : '<p class="mute qsmall">Its history starts with your first change.</p>'}
-    <div class="xlbtns qlinks"><button class="link" data-act="nexp">Export (.md)</button><button class="link qdel" data-act="ndel">${nDelArm === n.id ? 'Tap again to delete it' : 'Delete'}</button></div>`;
-  if ($('nFolder')) $('nFolder').addEventListener('change', async () => { await nUpsert([{...all.find(x => x.id === nId), folder: $('nFolder').value.trim() || undefined}]); nSide(); });
+    <div class="xlbtns qlinks"><button class="link" data-act="nexp">Export (.md)</button>${n.hub ? '' : `<button class="link qdel" data-act="ndel">${nDelArm === n.id ? 'Tap again to delete it' : 'Delete'}</button>`}</div>`;
   const r = $('nHist'); if (r) r.addEventListener('input', () => nHistAt(+r.value));
 }
 // play the document back to just after change i (0 = before anything was written)
@@ -160,11 +139,11 @@ function nHistAt(i) {
   let d = new Delta(); for (let k = 0; k < i; k++) d = d.compose(new Delta(ch[k].d));
   if (!nHist) nHist = {now: nQ.getContents()};
   nHist.i = i; nHist.d = d;
-  nQ.setContents(d, 'silent'); nQ.disable();
+  nQ.setContents(d, 'silent'); nQ.disable(); nDays();
   $('nHistAt').textContent = i ? nWhen(ch[i - 1].t) : 'Before the first word';
   if (!document.querySelector('[data-act="nrestore"]')) nInfo();
 }
-function nHistOff() { if (!nHist) return; nQ.setContents(nHist.now, 'silent'); nQ.enable(true); nHist = null; nInfo(); }
+function nHistOff() { if (!nHist) return; nQ.setContents(nHist.now, 'silent'); nQ.enable(true); nHist = null; nInfo(); nDays(); }
 
 /* --- Markdown --- */
 function nMd(html) {
@@ -178,30 +157,28 @@ function nMd(html) {
     return t; }).join('\n\n');
 }
 const nSaveFile = (name, text) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type: 'text/markdown'})); a.download = name.replace(/[\\/:*?"<>|]+/g, '-') + '.md'; document.body.appendChild(a); a.click(); a.remove(); };
-const nDocMd = n => `# ${n.title || 'Untitled'}\n\n${n.folder ? `Folder: ${n.folder}  \n` : ''}Started ${nWhen(n.created)}, last written ${nWhen(n.updated || n.created)}\n\n${nMd(n.html)}\n`;
+const nDocMd = n => `# ${n.hub ? 'Dochub' : n.title || 'Untitled'}\n\n${n.tag ? `Tag, ${nLvlLabel(nLevel(n))}  \n` : ''}Started ${nWhen(n.created)}, last written ${nWhen(n.updated || n.created)}\n\n${nMd(n.html)}\n`;
 
 /* --- clicks --- */
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act^="n"]'); if (!b || page !== 'inp') return;
   const a = b.dataset.act, v = b.dataset.v;
   if (a === 'ninfo') { nShowInfo = !nShowInfo; return nInfo(); }
-  if (a === 'nfold') { nFolded.has(v) ? nFolded.delete(v) : nFolded.add(v); return nSide(); }
-  if (!['nnew', 'nnewtag', 'nopen', 'nrestore', 'nnow', 'nexp', 'nexpall', 'ndel'].includes(a)) return;
-  if (a === 'nnew') { await nFlush(); nNewPage(); }
-  else if (a === 'nnewtag') { await nFlush(); const t = await nMakeTag(''); if (t) { nav('/inp/' + t.id); setTimeout(() => $('nTitle').focus()); } }
-  else if (a === 'nopen') { await nFlush(); nav('/inp/' + v); }
+  if (!['nnewtag', 'nopen', 'nrestore', 'nnow', 'nexp', 'nexpall', 'ndel'].includes(a)) return;
+  if (a === 'nnewtag') { await nFlush(); const t = await nMakeTag(''); if (t) { nav('/inp/' + t.id); setTimeout(() => $('nTitle').focus()); } }
+  else if (a === 'nopen') { await nFlush(); nav(v === N_HUB ? '/inp' : '/inp/' + v); }
   else if (a === 'nnow') nHistOff();
   else if (a === 'nrestore') {   // the old version comes back as a new change, so the history keeps everything
     const back = nHist.d, now = nHist.now; nQ.setContents(now, 'silent'); nQ.enable(true); nHist = null;
     nQ.updateContents(now.diff(back), 'user'); flash('Restored that version'); nFlush().then(nInfo);
   }
-  else if (a === 'nexp') { await nFlush(); const n = all.find(x => x.id === nId); if (n) nSaveFile(n.title || 'Untitled', nDocMd(n)); }
-  else if (a === 'nexpall') { await nFlush(); nSaveFile('INP ' + qToday(), nNotes().map(nDocMd).join('\n\n---\n\n')); }
+  else if (a === 'nexp') { await nFlush(); const n = all.find(x => x.id === nId); if (n) nSaveFile(n.hub ? 'Dochub ' + qToday() : n.title || 'Untitled', nDocMd(n)); }
+  else if (a === 'nexpall') { await nFlush(); nSaveFile('INP ' + qToday(), [nHub(), ...nTags()].filter(Boolean).map(nDocMd).join('\n\n---\n\n')); }
   else if (a === 'ndel') {
     if (nDelArm !== nId) { nDelArm = nId; nInfo(); setTimeout(() => { nDelArm = ''; nInfo(); }, 4000); return; }
-    const id = nId, was = all.find(x => x.id === id); nId = null; clearTimeout(nTimer); nPend = [];
-    if (was && was.tag) await nUpsert(nTagGone(id));   // a tag: it comes off its passages and pages
-    await qDel([id, ...nChunks(id).map(c => c.id), ...(was && !was.tag ? all.filter(x => x.kind === 'snip' && x.note === id).map(x => x.id) : [])], was && was.tag ? 'Deleted the tag' : 'Deleted the document'); nav('/inp');
+    const id = nId, was = all.find(x => x.id === id); if (!was || was.hub) return; nId = null; clearTimeout(nTimer); nPend = [];
+    await nUpsert(nTagGone(id));   // a tag: it comes off its passages and pages
+    await qDel([id, ...nChunks(id).map(c => c.id)], 'Deleted the tag'); nav('/inp');
   }
 });
 // leaving the page or the tab: save what's waiting
