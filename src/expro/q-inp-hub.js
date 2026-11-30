@@ -110,23 +110,42 @@ function nItems(t, mode) {
   if (mode === 'custom') { const ord = t.order || [], at = id => { const i = ord.indexOf(id); return i < 0 ? 1e9 : i; }; l.sort((a, b) => at(a.id) - at(b.id)); }
   return l;
 }
+// a line's own formatting (numbered list, heading, quote...): it lives on the newline that ends the line
+const N_BLK = ['list', 'header', 'blockquote', 'code-block', 'indent', 'align'];
+const nBlk = at => { const o = {}; N_BLK.forEach(k => { if (at && at[k] != null) o[k] = at[k]; }); return o; };
+const nBlkSame = (x, y) => N_BLK.every(k => (x[k] == null ? null : x[k]) === (y[k] == null ? null : y[k]));
+function nNlAt(doc, i) {   // the first newline at or after i, and its formatting
+  let p = 0;
+  for (const o of doc.ops) { const n = typeof o.insert === 'string' ? o.insert.length : 1;
+    if (typeof o.insert === 'string' && p + n > i) { const k = o.insert.indexOf('\n', Math.max(0, i - p)); if (k >= 0) return {at: p + k, a: nBlk(o.attributes)}; }
+    p += n; }
+  return null;
+}
+// the formatting of the line a passage ends on: its edited version's own, or its source's
+function nSegNl(s) {
+  const sn = all.find(x => x.id === s.snip); if (!sn) return {};
+  if (s.own) return nBlk(sn.nl);
+  if (s.inSrc) { const par = all.find(x => x.id === s.inSrc), n = nNlAt(nSrcDoc({in: s.inSrc}), s.a + s.len); return n ? n.a : nBlk(par && par.nl); }
+  const n = nNlAt(nDoc, s.a + s.len); return n ? n.a : {};
+}
+const nNlFmt = sg => { const f = nSegNl(sg); return Object.keys(f).length ? f : undefined; };
 function nViewBuild() {
   const t = all.find(x => x.id === nId), pos = nSnipPos({cur: nDoc.ops}), segs = []; let d = new (nDelta())();
   nItems(t).forEach(it => {
     if (it.k) { segs.push({kid: it.k.id, vs: d.length(), len: 1}); d = d.insert({ntag: it.k.id}); return; }
     if (it.s.cur) {   // an edited version: its own words
       const c = new (nDelta())(it.s.cur);
-      segs.push({snip: it.s.id, vs: d.length(), len: c.length(), own: true});
-      d = d.concat(c.compose(nSnipDelta(c, 0, c.length(), it.s.id))).insert('\n'); return;
+      const sg = {snip: it.s.id, vs: d.length(), len: c.length(), own: true}; segs.push(sg);
+      d = d.concat(c.compose(nSnipDelta(c, 0, c.length(), it.s.id))).insert('\n', nNlFmt(sg)); return;
     }
     if (it.s.in) {   // tagged inside an edited version: its words, from there
       const r = nSrcRange(it.s); if (!r) return;
-      segs.push({snip: it.s.id, vs: d.length(), len: r[1] - r[0], a: r[0], inSrc: it.s.in});
-      d = d.concat(nSrcDoc(it.s).slice(r[0], r[1])).insert('\n'); return;
+      const sg = {snip: it.s.id, vs: d.length(), len: r[1] - r[0], a: r[0], inSrc: it.s.in}; segs.push(sg);
+      d = d.concat(nSrcDoc(it.s).slice(r[0], r[1])).insert('\n', nNlFmt(sg)); return;
     }
     const [a, b] = pos.get(it.s.id);
-    segs.push({snip: it.s.id, vs: d.length(), len: b - a, a, fresh: nFresh.has(it.s.id) || undefined});
-    d = d.concat(nDoc.slice(a, b)).insert('\n');
+    const sg = {snip: it.s.id, vs: d.length(), len: b - a, a, fresh: nFresh.has(it.s.id) || undefined}; segs.push(sg);
+    d = d.concat(nDoc.slice(a, b)).insert('\n', nNlFmt(sg));
   });
   if (segs.length) d = d.insert('\n');   // (an empty line at the end, for new writing)
   nView = {tag: t.id, segs};
@@ -180,7 +199,7 @@ function nViewChange(d) {
       }
       if (s) {
         const off = p - s.vs, attrs = {...(op.attributes || {})}; delete attrs.snip;
-        const blk = Object.fromEntries(Object.entries(attrs).filter(([k]) => ['header', 'list', 'blockquote', 'code-block'].includes(k)));
+        const blk = Object.fromEntries(Object.entries(attrs).filter(([k]) => N_BLK.includes(k)));
         const ins = mark => { let x = new D().retain(off); str.split('\n').forEach((part, k, l) => { if (part) x = x.insert(part, mark ? {...attrs, snip: mark} : attrs); if (k < l.length - 1) x = x.insert('\n', blk); }); return x; };
         if (s.fresh) {
           const at = s.a + off, near = nDoc.slice(Math.max(s.a, at - 1), Math.max(s.a, at - 1) + 1).ops[0], had = near && near.attributes && near.attributes.snip;
@@ -192,6 +211,15 @@ function nViewChange(d) {
       p += len;
     }
   }
+  // a line's formatting changed on this page (a numbered list, say): new writing takes it into the Dochub; any other passage keeps it in its edited version
+  const vd = nQ.getContents();
+  V.segs.forEach(s => {
+    if (s.kid) return; const vn = nNlAt(vd, s.vs + s.len); if (!vn || vn.at !== s.vs + s.len) return;
+    const have = nSegNl(s); if (nBlkSame(vn.a, have)) return;
+    if (s.fresh) { const hn = nNlAt(nDoc, s.a + s.len); if (!hn) return; const ch = {}; N_BLK.forEach(k => { if ((vn.a[k] == null ? null : vn.a[k]) !== (have[k] == null ? null : have[k])) ch[k] = vn.a[k] == null ? null : vn.a[k]; }); hub(new D().retain(hn.at).retain(1, ch), s); return; }
+    if (!s.own) nFork(s);
+    const sn = all.find(x => x.id === s.snip); sn.nl = Object.keys(vn.a).length ? vn.a : undefined; nOwnDirty.add(sn.id); own = true;
+  });
   if (touched.size) setTimeout(() => touched.forEach(s => { let i = s.vs;   // (marks what was just typed, so it can be hovered too)
     nQ.getContents(s.vs, s.len).ops.forEach(o => { const l = typeof o.insert === 'string' ? o.insert.length : 1; if (!(o.attributes && o.attributes.snip)) nQ.formatText(i, l, 'snip', s.snip, 'silent'); i += l; }); }));
   if (own) { nDirty = true; nSoon(); }
@@ -201,6 +229,7 @@ function nViewChange(d) {
 function nFork(s) {
   const sn = all.find(x => x.id === s.snip); let c = new (nDelta())();
   (s.inSrc ? nSrcDoc({in: s.inSrc}) : nDoc).slice(s.a, s.a + s.len).ops.forEach(o => { const a = {...(o.attributes || {})}; delete a.snip; c = c.insert(o.insert, Object.keys(a).length ? a : undefined); });
+  const nl = nSegNl(s); sn.nl = Object.keys(nl).length ? nl : undefined;
   sn.cur = c.ops; sn.edits = []; sn.forked = new Date().toISOString(); s.own = true;
 }
 function nOwnApply(s, local) {
