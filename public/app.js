@@ -391,15 +391,15 @@ function render() {
   const E = ents(), filtered = KINDS.some(([k]) => sel[k].size);
   const f = E.filter(e => KINDS.every(([k]) => !sel[k].size || tagsOf(e, k).some(t => sel[k].has(key(t))))).sort(cmp), sh = agg(f);
   // page switching + theme
-  document.documentElement.dataset.page = page === 'blog' ? 'blog' : page === 'port' ? 'port' : page === 'expro' && xpReady() ? exproTheme() : 'exp';   // each page's colors
+  document.documentElement.dataset.page = page === 'blog' ? 'blog' : page === 'port' ? 'port' : (page === 'expro' || page === 'inp') && xpReady() ? exproTheme() : 'exp';   // each page's colors
   document.documentElement.dataset.view = page;   // which page is open (the newsletter design page uses it to take the right column's space)
   const list = page === 'exp' || page === 'blog';   // the two pages with a board
   $('pgList').hidden = !list; $('pgSet').hidden = page !== 'set'; $('pgPort').hidden = page !== 'port';
-  $('pgNews').hidden = !['news', 'write', 'design'].includes(page); $('pgExpro').hidden = page !== 'expro';
+  $('pgNews').hidden = !['news', 'write', 'design'].includes(page); $('pgExpro').hidden = page !== 'expro'; $('pgInp').hidden = page !== 'inp';
   drawIntro(); drawNlBar();
   $('fab').hidden = !list || !owner; $('gear').hidden = !owner; $('status').hidden = !owner; $('status').textContent = 'Owner mode'; actDraw(); $('lock').textContent = owner ? 'Log out' : 'Owner login'; $('fab').textContent = page === 'blog' ? '+ Blog' : '+ Log';
   $('nvP').classList.toggle('cur', page === 'port'); $('nvE').classList.toggle('cur', page === 'exp' || page === 'set' || page === 'stats'); $('nvB').classList.toggle('cur', page === 'blog');
-  $('nvX').hidden = !owner; $('nvX').classList.toggle('cur', page === 'expro');
+  $('nvX').hidden = !owner; $('nvX').classList.toggle('cur', page === 'expro'); $('nvI').hidden = !owner; $('nvI').classList.toggle('cur', page === 'inp');
   // top cards show the filtered numbers while a filter is on
   $('totExp').textContent = sh.exp.toLocaleString(); $('totQ').textContent = sh.n ? sh.qol.toFixed(2) : '—'; const isSub = e => !!(e.parentLog || e.parentTitle), nSub = f.filter(isSub).length;   // a sidequest's log is labelled with its quest
   $('totN').textContent = sh.n - nSub; $('totSub').textContent = `${nSub.toLocaleString()} sidequest${nSub === 1 ? '' : 's'} completed`;
@@ -443,6 +443,7 @@ function render() {
   }
   if (page === 'set') renderSet();
   if (['news', 'write', 'design'].includes(page)) renderNews();
+  if (page === 'inp') { if (xpReady()) renderInp(); else $('pgInp').innerHTML = owner ? '<p class="mute">Loading INP...</p>' : '<p class="mute">Log in to use INP.</p>'; }
   if (page === 'expro') { if (xpReady()) renderExpro(); else $('pgExpro').innerHTML = owner ? '<p class="mute">Loading EXPRO...</p>' : '<p class="mute">Log in to use EXPRO.</p>'; }
 }
 /* --- FILTER MENU: slides open and shut instead of snapping. The search box hides tags that don't match what you type. --- */
@@ -786,8 +787,8 @@ async function save(asDraft) {
        Old links like /#e-ID or /#b-ID still work. route() reads the address bar; nav() changes it without reloading. --- */
 function route() {
   let [p, n] = location.pathname.split('/').filter(Boolean); const h = location.hash.slice(1);
-  page = p === 'blog' ? 'blog' : p === 'exp' || p === 'stats' ? 'exp' : p === 'settings' ? 'set' : p === 'expro' ? 'expro' : p === 'newsletter' ? (n === 'write' || n === 'design' ? n : 'news') : 'port';   // anything else: Strictly Business
-  if (['news', 'write', 'design', 'expro'].includes(page)) n = null;
+  page = p === 'blog' ? 'blog' : p === 'exp' || p === 'stats' ? 'exp' : p === 'settings' ? 'set' : p === 'expro' ? 'expro' : p === 'inp' ? 'inp' : p === 'newsletter' ? (n === 'write' || n === 'design' ? n : 'news') : 'port';   // anything else: Strictly Business
+  if (['news', 'write', 'design', 'expro'].includes(page)) n = null;   // (INP keeps n: /inp/<document id>)
   if (p === 'stats' || n === 'stats') { n = null; history.replaceState(null, '', '/exp'); }   // the Stats page is coming back later
   focus = n || null;
   if (/^[eb]-/.test(h)) { page = h[0] === 'b' ? 'blog' : 'exp'; focus = h.slice(2); }
