@@ -1265,7 +1265,8 @@ textarea{
 .nday small{display:block;color:#4a4a4a;font-size:10px}
 /* INP: tag pages as plain writing, hover cards, tags inside (q-inp-tags.js, q-inp-hub.js) */
 .nsnip{transition:background .15s}
-#nEditor .ql-editor > *{transition:margin-left .15s}
+#nEditor .ql-editor{tab-size:4}
+#nHov .nlvb{padding:0 5px;margin:0;font-size:14px;line-height:1}
 #nTagHead{display:flex;align-items:center;gap:4px;margin:-12px 0 20px;font-family:system-ui,-apple-system,sans-serif}
 #nTagHead:empty{display:none}
 .nlvn{font-size:12px;color:#6a6a6a;margin-right:4px}

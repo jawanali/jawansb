@@ -72,7 +72,7 @@ function nTabKey(ev) {
     ev.preventDefault(); ev.stopImmediatePropagation();
     const b = nQ.getBounds(r.index, r.length), box = nQ.root.getBoundingClientRect();
     nTBOpen({target: 'text', index: r.index, length: r.length}, {left: box.left + b.left, bottom: box.top + b.bottom, top: box.top + b.top});
-  } else if (nView) { ev.preventDefault(); ev.stopImmediatePropagation(); nLineLevel(r.index, ev.shiftKey ? 1 : -1); }
+  }   // (Tab with nothing selected: an ordinary indent, as in any writing)
 }
 function nTBOpen(o, at) {
   nTB = {...o, snip: null, added: [], q: '', hi: -1};
@@ -225,7 +225,7 @@ const nHovOpen = new Set();
 function nHovCard(id) {
   const s = all.find(x => x.id === id), p = s.in ? null : nSnipPos({cur: nDoc.ops}).get(id), t = p ? nTimes[p[0]] : null, from = s.in && all.find(x => x.id === s.in);
   const tags = s.tags.filter(x => x !== nId).map(x => all.find(y => y.id === x)).filter(Boolean), v = (s.versions || []).filter((x, i, l) => i === 0 || x.text !== l[i - 1].text);
-  let h = `<small>Level ${nSnipLevel(s)} · written ${nWhen(t || s.created)}${s.cur ? ' · edited' : ''}</small>${tags.length ? `<p class="qchips">${tags.map(nTagChip).join('')}</p>` : ''}`;
+  let h = `<small>Level ${nSnipLevel(s)} <button class="link nlvb" data-act="nslv" data-v="${id}" data-k="-1">−</button><button class="link nlvb" data-act="nslv" data-v="${id}" data-k="1">+</button> · written ${nWhen(t || s.created)}${s.cur ? ' · edited' : ''}</small>${tags.length ? `<p class="qchips">${tags.map(nTagChip).join('')}</p>` : ''}`;
   if (nView) {
     if (v.length > 1) h += `<button class="link" data-act="nhver" data-v="${id}">${nHovOpen.has(id) ? 'Hide the edit history' : `Edit history (${v.length - 1} change${v.length > 2 ? 's' : ''})`}</button>`
       + (nHovOpen.has(id) ? `<ol class="nvers">${v.map((x, i) => `<li class="${i < v.length - 1 ? 'old' : ''}"><small>${i === 0 ? 'When tagged' : i === v.length - 1 ? 'Now' : 'Edited'} · ${nWhen(x.t)}</small><span>${esc(x.text)}</span></li>`).join('')}</ol>` : '');
@@ -242,7 +242,7 @@ function nHovShow(sp, force) {
   const ids = sp.dataset.s.split(' ').filter(id => all.some(x => x.id === id)); if (!ids.length) return;
   nHovSpan = sp;
   const st = $('nHovStyle') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nHovStyle'}));
-  st.textContent = ids.map(id => `#nEditor .nsnip[data-s~="${id}"]`).join(',') + '{background:rgba(232,181,46,.16);box-shadow:0 1px 0 rgba(232,181,46,.6)}';
+  st.textContent = ids.map(id => `#nEditor .nsnip[data-s~="${id}"]`).join(',') + '{background:rgba(232,181,46,.16)!important;box-shadow:0 1px 0 rgba(232,181,46,.6)}';
   const card = $('nHov'), r = sp.getClientRects()[0] || sp.getBoundingClientRect();
   if (force || nHovKey !== ids.join(' ')) { nHovKey = ids.join(' '); card.innerHTML = ids.map(nHovCard).join(''); }
   if (force) return;
@@ -273,6 +273,7 @@ function nRefDraw(n) { const k = all.find(x => x.id === n.dataset.v); n.innerHTM
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b || page !== 'inp') return;
   const a = b.dataset.act, v = b.dataset.v, k = b.dataset.k;
+  if (a === 'nslv') { const sn = all.find(x => x.id === v); if (sn) { const auto = nSnipLevel({...sn, lvl: undefined}), now = nSnipLevel(sn), nx = Math.max(0, Math.min(auto, now + +k)); if (nx !== now) { await nUpsert([{...sn, lvl: nx >= auto ? undefined : nx}]); nDecor(); } if (nHovSpan) { nHovKey = ''; nHovShow(nHovSpan, true); } } }
   if (a === 'nhver') { nHovOpen.has(v) ? nHovOpen.delete(v) : nHovOpen.add(v); if (nHovSpan) nHovShow(nHovSpan, true); }
   else if (a === 'nrefx') { nRefOpen.has(v) ? nRefOpen.delete(v) : nRefOpen.add(v); nQ.root.querySelectorAll(':scope > .ntref').forEach(nRefDraw); nDecor(); }
   else if (a === 'nunpage') { const p = all.find(x => x.id === nId); await nUpsert([{...p, parents: (p.parents || []).filter(x => x !== v)}]); nSide(); nInfo(); nTagHead(); }

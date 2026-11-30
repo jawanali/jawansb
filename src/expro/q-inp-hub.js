@@ -66,10 +66,18 @@ function nLand() {
   nCursor(at); nHere(at);
 }
 
-/* --- what's drawn around the writing: the days in the Dochub's margin --- */
+/* --- what's drawn around the writing: tag colors in the Dochub, and the days in the Dochub's margin --- */
 let nDecT = 0;
 const nDecor = () => { clearTimeout(nDecT); nDecT = setTimeout(() => { nIndent(); nDaysNow(); nGrips(); }, 120); };
-function nIndent() { const st = $('nLvStyle'); if (st) st.textContent = ''; }   // (no indentation: a passage's level shows when you hover over it)
+function nIndent() {   // in the Dochub, tagged words get a faint wash in the color of the smallest tag they're in
+  const st = $('nLvStyle') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nLvStyle'}));
+  if (!nQ || nView || nHist) { st.textContent = ''; return; }
+  const seen = new Set(), css = [];
+  nQ.getContents().ops.forEach(o => { const v = o.attributes && o.attributes.snip; if (!v || seen.has(v)) return; seen.add(v);
+    let best = null; v.split(' ').forEach(id => { const sn = all.find(x => x.id === id); if (sn && !sn.gone) (sn.tags || []).forEach(tid => { const t = all.find(x => x.id === tid); if (t && (!best || nLevel(t) < nLevel(best))) best = t; }); });
+    if (best) css.push(`#nEditor .nsnip[data-s="${v}"]{background:color-mix(in srgb, ${nTagColor(best)} 16%, transparent)}`); });
+  st.textContent = css.join('\n');
+}
 function nDaysNow() {
   const box = $('nDays'); if (!box || !nQ) return;
   if (nId !== N_HUB || nHist) { box.innerHTML = ''; return; }
