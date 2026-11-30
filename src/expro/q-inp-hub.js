@@ -1,15 +1,18 @@
 /* ===== INP: THE DOCHUB, A TAG'S PAGE AS A VIEW OF IT, INDENTATION, THE SIDEBAR, DRAGGING.
    - THE DOCHUB is level 0 and holds every word, in the order written. INP opens on it, at the end. Each new day is marked
      in the margin (and the time, after a break of a few hours), when there's room beside the writing.
-   - INDENTATION shows levels. In the Dochub, untagged writing sits at the left edge and anything that has become part of
-     an idea steps right, one step per level. On a tag's page, writing at the tag's own level (one below the tag) sits at
-     the left and anything smaller steps right, like an outline. (On both: how far a line is from the page's own level.)
+   - INDENTATION shows levels, the same way everywhere: the biggest thing on the page sits at the left edge and each level
+     smaller steps further in (on a tag's page, the biggest is the tag's own level, one below the tag; in the Dochub, the
+     biggest level written so far). Small, raw writing drifts inward; that's fine, it gets rewritten into bigger ideas.
    - A TAG'S PAGE is its passages and the tags inside it (as names you can expand), in the order they were written or in
      your own order (Option + up/down moves the line you're on). It's plain text you edit like any page:
-       typing inside a passage, or on the same line at its end, edits those words where they are in the Dochub;
        writing on a new line is new writing: it goes to the end of the Dochub, tagged with this tag (and stays where you
-       wrote it on this page). Tab on a line makes it smaller; Shift+Tab bigger again (Tab on an empty line first sets
-       the level of what you're about to write).
+       wrote it on this page), and while you're still on the page it keeps going into the Dochub as you write;
+       changing a passage that was already there makes an EDITED VERSION of it, kept with the passage: the Dochub keeps
+       the words as first written. Hovering shows the edit history and the original (and, in the Dochub, the edited version).
+       Tab on a line makes it smaller; Shift+Tab bigger again (Tab on an empty line first sets the level of what you're
+       about to write). Drag the handle at a line's left (or Option + up/down) to move it.
+   Saved on a passage when edited: cur (its edited words), edits [{t, d}], forked (when first edited).
    - Sidebar: the Dochub, then tags by level (highest first), most recent, or A to Z. Drag words onto a tag to tag them,
      a tag onto a tag to put it inside, a tag onto a level to set it. --- */
 
@@ -61,7 +64,7 @@ function nLand() {
 
 /* --- what's drawn around the writing: indentation for levels, and the days in the Dochub's margin --- */
 let nDecT = 0;
-const nDecor = () => { clearTimeout(nDecT); nDecT = setTimeout(() => { nIndent(); nDaysNow(); }, 120); };
+const nDecor = () => { clearTimeout(nDecT); nDecT = setTimeout(() => { nIndent(); nDaysNow(); nGrips(); }, 120); };
 function nIndent() {
   if (!nQ) return;
   const st = $('nLvStyle') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nLvStyle'}));
@@ -71,7 +74,7 @@ function nIndent() {
     const L = o.attributes && o.attributes.snip ? nCharLevel(o.attributes.snip) : 0;
     o.insert.split('\n').forEach((p, k, l) => { if (p) cur = Math.max(cur, L); if (k < l.length - 1) { lv.push({l: cur}); cur = -1; } });
   });
-  const base = nView ? nViewBase() : 0, r = nQ.getSelection(), here = r ? nQ.getLine(r.index)[0] : null, idx = new Map();
+  const base = nView ? nViewBase() : Math.max(0, ...lv.filter(x => !x.kid && x.l >= 0).map(x => x.l)), r = nQ.getSelection(), here = r ? nQ.getLine(r.index)[0] : null, idx = new Map();
   [...nQ.root.children].forEach((c, i) => { idx.set(c, i + 1); if (/^(OL|UL)$/.test(c.tagName)) [...c.children].forEach((li, j) => idx.set(li, j + 1)); });
   const sel = n => n.parentNode === nQ.root ? `#nEditor .ql-editor > :nth-child(${idx.get(n)})` : `#nEditor .ql-editor > :nth-child(${idx.get(n.parentNode)}) > :nth-child(${idx.get(n)})`;
   const css = [];
@@ -79,9 +82,9 @@ function nIndent() {
     const x = lv[i]; if (!x || !idx.has(line.domNode)) return;
     let d;
     if (x.kid) { const k = all.find(y => y.id === x.kid); d = k ? base - nLevel(k) : 0; }
-    else if (x.l < 0) d = nView && line === here && nView.nextLvl != null ? base - nView.nextLvl : 0;
-    else d = nView ? base - x.l : x.l;
-    if (d > 0) css.push(`${sel(line.domNode)}{margin-left:${d * N_STEP}px}`);
+    else if (x.l < 0) d = !nView ? base : line === here && nView.nextLvl != null ? base - nView.nextLvl : 0;   // (an empty line: where what you write there will go)
+    else d = base - x.l;
+    d = Math.min(8, d); if (d > 0) css.push(`${sel(line.domNode)}{margin-left:${d * N_STEP}px}`);
   });
   st.textContent = css.join('\n');
 }
@@ -103,14 +106,14 @@ function nDaysNow() {
 addEventListener('resize', () => { if (page === 'inp') nDecor(); });
 
 /* --- a tag's page as a view of the Dochub --- */
-let nView = null;   // {tag, segs: [{snip, vs (where it starts on this page), len, a (where it starts in the Dochub)} | {kid, vs, len: 1}], nextLvl}
+let nView = null, nFresh = new Set(), nOwnDirty = new Set();   // nFresh: passages written new on this visit to the page   // {tag, segs: [{snip, vs (where it starts on this page), len, a (where it starts in the Dochub)} | {kid, vs, len: 1}], nextLvl}
 const nViewBase = () => { const t = nView && all.find(x => x.id === nView.tag); return t ? nLevel(t) - 1 : 0; };
 const nSegId = x => x.kid || x.snip;
 function nItems(t, mode) {
   mode = mode || (t.sort === 'custom' ? 'custom' : 'chrono');
   const pos = nSnipPos({cur: nDoc.ops}), when = s => { const p = pos.get(s.id); return (p && nTimes[p[0]]) || +new Date(s.created); };
-  const first = k => Math.min(+new Date(k.created) || Infinity, ...[...nUnderTag(k.id)].flatMap(id => nSnips().filter(s => s.tags.includes(id) && pos.has(s.id)).map(when)));
-  const l = [...nSnips().filter(s => s.tags.includes(t.id) && pos.has(s.id)).map(s => ({id: s.id, s, t: when(s)})), ...nKids(t.id).map(k => ({id: k.id, k, t: first(k)}))];
+  const first = k => Math.min(+new Date(k.created) || Infinity, ...[...nUnderTag(k.id)].flatMap(id => nSnips().filter(s => s.tags.includes(id) && (pos.has(s.id) || s.cur)).map(when)));
+  const l = [...nSnips().filter(s => s.tags.includes(t.id) && (pos.has(s.id) || s.cur)).map(s => ({id: s.id, s, t: when(s)})), ...nKids(t.id).map(k => ({id: k.id, k, t: first(k)}))];
   l.sort((a, b) => a.t - b.t);
   if (mode === 'custom') { const ord = t.order || [], at = id => { const i = ord.indexOf(id); return i < 0 ? 1e9 : i; }; l.sort((a, b) => at(a.id) - at(b.id)); }
   return l;
@@ -119,8 +122,13 @@ function nViewBuild() {
   const t = all.find(x => x.id === nId), pos = nSnipPos({cur: nDoc.ops}), segs = []; let d = new (nDelta())();
   nItems(t).forEach(it => {
     if (it.k) { segs.push({kid: it.k.id, vs: d.length(), len: 1}); d = d.insert({ntag: it.k.id}); return; }
+    if (it.s.cur) {   // an edited version: its own words
+      const c = new (nDelta())(it.s.cur);
+      segs.push({snip: it.s.id, vs: d.length(), len: c.length(), own: true});
+      d = d.concat(c.compose(nSnipDelta(c, 0, c.length(), it.s.id))).insert('\n'); return;
+    }
     const [a, b] = pos.get(it.s.id);
-    segs.push({snip: it.s.id, vs: d.length(), len: b - a, a});
+    segs.push({snip: it.s.id, vs: d.length(), len: b - a, a, fresh: nFresh.has(it.s.id) || undefined});
     d = d.concat(nDoc.slice(a, b)).insert('\n');
   });
   if (segs.length) d = d.insert('\n');   // (an empty line at the end, for new writing)
@@ -133,24 +141,31 @@ function nRebuild() {
   nViewBuild();
   const ns = id && nView.segs.find(x => nSegId(x) === id); if (r) nQ.setSelection(ns ? ns.vs + Math.min(off, ns.len) : Math.min(r.index, nQ.getLength() - 1), 0, 'silent');
 }
-const nViewToHub = i => { const s = nSegAt(i); return s ? s.a + i - s.vs : null; };
-function nViewRange(i, len) { const s = nView.segs.find(x => !x.kid && x.vs <= i && i < x.vs + x.len); if (!s) return null; const e = Math.min(i + len, s.vs + s.len); return [s.a + i - s.vs, s.a + e - s.vs]; }
-// an edit on a tag's page, made to the Dochub too (returns the Dochub's change, already applied to it)
+const nViewToHub = i => { const s = nSegAt(i); return s && !s.own ? s.a + i - s.vs : null; };
+function nViewRange(i, len) { const s = nView.segs.find(x => !x.kid && x.vs <= i && i < x.vs + x.len); if (!s || s.own) return null; const e = Math.min(i + len, s.vs + s.len); return [s.a + i - s.vs, s.a + e - s.vs]; }
+// an edit on a tag's page: new writing goes into the Dochub (returns the Dochub's change, already applied to it);
+// a change to a passage that was already there goes into its edited version instead
 function nViewChange(d) {
   const V = nView; if (!V) return null;
-  const D = nDelta(), fresh = []; let p = 0, total = new D();
-  const hub = (hd, cur) => { if (!hd.ops.length) return; nDoc = nDoc.compose(hd); total = total.compose(hd); V.segs.forEach(s => { if (!s.kid && s !== cur) s.a = hd.transformPosition(s.a); }); };
+  const D = nDelta(), touched = new Set(); let p = 0, total = new D(), own = false;
+  const hub = (hd, cur) => { if (!hd.ops.length) return; nDoc = nDoc.compose(hd); total = total.compose(hd); V.segs.forEach(s => { if (!s.kid && !s.own && s !== cur) s.a = hd.transformPosition(s.a); }); };
+  const edit = (s, local) => {   // a change to one passage, counted from its start
+    if (!local.ops.length) return;
+    if (s.fresh) hub(new D().retain(s.a).concat(local), s);
+    else { if (!s.own) nFork(s); nOwnApply(s, local); own = true; }
+    touched.add(s);
+  };
   for (const op of d.ops) {
     if (op.retain != null) {
       const n = typeof op.retain === 'number' ? op.retain : 1;
       if (op.attributes) V.segs.forEach(s => {   // formatting (bold and so on) on words in passages
         if (s.kid) return; const from = Math.max(p, s.vs), to = Math.min(p + n, s.vs + s.len); if (to <= from) return;
-        const at = {...op.attributes}; delete at.snip; if (Object.keys(at).length) hub(new D().retain(s.a + from - s.vs).retain(to - from, at), s); });
+        const at = {...op.attributes}; delete at.snip; if (Object.keys(at).length) edit(s, new D().retain(from - s.vs).retain(to - from, at)); });
       p += n;
     } else if (op.delete != null) {
       const end = p + op.delete;
       V.segs = V.segs.filter(s => !(s.kid && s.vs >= p && s.vs < end));   // (a tag inside, deleted from this page: it comes back next time)
-      V.segs.forEach(s => { if (s.kid) return; const from = Math.max(p, s.vs), to = Math.min(end, s.vs + s.len); if (to > from) hub(new D().retain(s.a + from - s.vs).delete(to - from), s); });
+      V.segs.forEach(s => { if (s.kid) return; const from = Math.max(p, s.vs), to = Math.min(end, s.vs + s.len); if (to > from) edit(s, new D().retain(from - s.vs).delete(to - from)); });
       V.segs.forEach(s => { const from = Math.max(p, s.vs), to = Math.min(end, s.vs + s.len); s.len -= Math.max(0, to - from); s.vs -= Math.max(0, Math.min(end, s.vs) - p); });
     } else if (op.insert != null) {
       const str = typeof op.insert === 'string' ? op.insert : null, len = str ? str.length : 1, words = str && /[^\n]/.test(str);
@@ -162,18 +177,32 @@ function nViewChange(d) {
         if (!s && words) s = nNewSeg(p, hub);   // a line of its own: new writing
       }
       if (s) {
-        const at = s.a + (p - s.vs), near = nDoc.slice(Math.max(s.a, at - 1), Math.max(s.a, at - 1) + 1).ops[0], had = near && near.attributes && near.attributes.snip;
-        const mark = had && had.split(' ').includes(s.snip) ? had : s.snip, attrs = {...(op.attributes || {})}; delete attrs.snip;
-        let hd = new D().retain(at);
-        str.split('\n').forEach((part, k, l) => { if (part) hd = hd.insert(part, {...attrs, snip: mark}); if (k < l.length - 1) hd = hd.insert('\n', Object.fromEntries(Object.entries(attrs).filter(([key]) => ['header', 'list', 'blockquote', 'code-block'].includes(key)))); });
-        hub(hd, s); s.len += len; if (s.fresh) fresh.push(s);
+        const off = p - s.vs, attrs = {...(op.attributes || {})}; delete attrs.snip;
+        const blk = Object.fromEntries(Object.entries(attrs).filter(([k]) => ['header', 'list', 'blockquote', 'code-block'].includes(k)));
+        const ins = mark => { let x = new D().retain(off); str.split('\n').forEach((part, k, l) => { if (part) x = x.insert(part, mark ? {...attrs, snip: mark} : attrs); if (k < l.length - 1) x = x.insert('\n', blk); }); return x; };
+        if (s.fresh) {
+          const at = s.a + off, near = nDoc.slice(Math.max(s.a, at - 1), Math.max(s.a, at - 1) + 1).ops[0], had = near && near.attributes && near.attributes.snip;
+          hub(new D().retain(s.a).concat(ins(had && had.split(' ').includes(s.snip) ? had : s.snip)), s); touched.add(s);
+        } else edit(s, ins(null));
+        s.len += len;
       }
       V.segs.forEach(x => { if (x !== s && x.vs >= p) x.vs += len; });
       p += len;
     }
   }
-  if (fresh.length) setTimeout(() => fresh.forEach(s => nQ.formatText(s.vs, s.len, 'snip', s.snip, 'silent')));   // (so it can be hovered too)
+  if (touched.size) setTimeout(() => touched.forEach(s => nQ.formatText(s.vs, s.len, 'snip', s.snip, 'silent')));   // (so it can be hovered too)
+  if (own) { nDirty = true; nSoon(); }
   return total.ops.length ? total : null;
+}
+// the first change to a passage on a tag's page: it gets its own copy of its words (the Dochub keeps the original)
+function nFork(s) {
+  const sn = all.find(x => x.id === s.snip); let c = new (nDelta())();
+  nDoc.slice(s.a, s.a + s.len).ops.forEach(o => { const a = {...(o.attributes || {})}; delete a.snip; c = c.insert(o.insert, Object.keys(a).length ? a : undefined); });
+  sn.cur = c.ops; sn.edits = []; sn.forked = new Date().toISOString(); s.own = true;
+}
+function nOwnApply(s, local) {
+  const sn = all.find(x => x.id === s.snip);
+  sn.cur = new (nDelta())(sn.cur).compose(local).ops; sn.edits = [...(sn.edits || []), {t: Date.now(), d: local.ops}]; nOwnDirty.add(sn.id);
 }
 // new writing on a tag's page: a new passage at the end of the Dochub, tagged with this tag, kept where you wrote it here
 function nNewSeg(p, hub) {
@@ -184,7 +213,7 @@ function nNewSeg(p, hub) {
   all.push(s); nUpsert([s]);
   const order = [...V.segs].sort((x, y) => x.vs - y.vs), before = order.filter(x => x.vs < p), after = order.filter(x => x.vs >= p);
   if (t.sort === 'custom' || after.length) nUpsert([{...t, sort: 'custom', order: [...before.map(nSegId), s.id, ...after.map(nSegId)]}]).then(nOrderBar);   // (not at the end: it's your order now)
-  const seg = {snip: s.id, vs: p, len: 0, a, fresh: true}; V.segs.push(seg); V.nextLvl = undefined;
+  const seg = {snip: s.id, vs: p, len: 0, a, fresh: true}; V.segs.push(seg); V.nextLvl = undefined; nFresh.add(s.id);
   return seg;
 }
 // Tab / Shift+Tab on a line of a tag's page: its passage one level smaller or bigger (never bigger than its tag allows)
@@ -220,6 +249,33 @@ function nTagHead() {
   head.innerHTML = `<span class="nlvn">Level ${lvl}</span><button data-act="nlvd" aria-label="Smaller">-</button><button data-act="nlvu" aria-label="Bigger">+</button>${t.level ? '<button data-act="nlva">automatic</button>' : ''}
     ${over.length ? `<small class="nwarn">${over.map(k => esc(nTagName(k))).join(', ')} inside it ${over.length > 1 ? 'are' : 'is'} level ${Math.max(...over.map(k => nLevel(k)))}</small>` : ''}`;
 }
+
+/* --- moving lines on a tag's page by dragging the handle at their left --- */
+function nGrips() {
+  const box = $('nGrips'); if (!box) return;
+  if (!nView || nHist) { box.innerHTML = ''; return; }
+  box.innerHTML = [...nView.segs].sort((a, b) => a.vs - b.vs).map(s => `<div class="ngrip" draggable="true" data-v="${nSegId(s)}" style="top:${nQ.getBounds(Math.min(s.vs, nQ.getLength() - 1)).top}px"></div>`).join('');
+}
+function nGripAt(y) {   // where a dragged line would land: before item i
+  const order = [...nView.segs].sort((a, b) => a.vs - b.vs), top0 = nQ.container.getBoundingClientRect().top, tops = order.map(s => nQ.getBounds(Math.min(s.vs, nQ.getLength() - 1)).top);
+  let i = 0; while (i < order.length && (i + 1 < order.length ? (tops[i] + tops[i + 1]) / 2 : tops[i] + 14) < y - top0) i++;
+  return {order, i, at: i < order.length ? tops[i] : (tops[order.length - 1] || 0) + 28};
+}
+document.addEventListener('dragover', ev => {
+  if (!nDrag || nDrag.kind !== 'item' || !ev.target.closest || !ev.target.closest('#nEdWrap')) return;
+  ev.preventDefault(); ev.stopPropagation(); ev.dataTransfer.dropEffect = 'move';
+  const ln = $('nGripLine'); ln.hidden = false; ln.style.top = (nGripAt(ev.clientY).at - 3) + 'px';
+}, true);
+document.addEventListener('drop', async ev => {
+  if (!nDrag || nDrag.kind !== 'item') return;
+  ev.preventDefault(); ev.stopPropagation();
+  const d = nDrag; nDrag = null; $('nGripLine').hidden = true; document.body.classList.remove('ndragging');
+  if (!ev.target.closest || !ev.target.closest('#nEdWrap') || !nView) return;
+  const {order, i} = nGripAt(ev.clientY), ids = order.map(nSegId), from = ids.indexOf(d.id), t = all.find(x => x.id === nView.tag);
+  if (from < 0 || i === from || i === from + 1) return;
+  ids.splice(from, 1); ids.splice(i > from ? i - 1 : i, 0, d.id);
+  await nUpsert([{...t, sort: 'custom', order: ids}]); nViewBuild(); nOrderBar();
+}, true);
 
 /* --- the sidebar --- */
 let nSort = (() => { try { return localStorage.getItem('nSort') || 'level'; } catch (e) { return 'level'; } })();
@@ -263,12 +319,14 @@ const nDropOk = (el, d) => d && (el.dataset.drop === 'tag' ? d.kind === 'words' 
 document.addEventListener('dragstart', ev => {
   if (page !== 'inp') return;
   const el = ev.target.nodeType === 1 ? ev.target : ev.target.parentElement, tr = el && el.closest('.ntrow');
-  if (tr) { nDrag = {kind: 'tag', id: tr.dataset.v}; ev.dataTransfer.setData('text/plain', tr.textContent.trim()); ev.dataTransfer.effectAllowed = 'move'; }
+  const gr = el && el.closest('.ngrip');
+  if (gr) { nDrag = {kind: 'item', id: gr.dataset.v}; ev.dataTransfer.setData('text/plain', ''); ev.dataTransfer.effectAllowed = 'move'; }
+  else if (tr) { nDrag = {kind: 'tag', id: tr.dataset.v}; ev.dataTransfer.setData('text/plain', tr.textContent.trim()); ev.dataTransfer.effectAllowed = 'move'; }
   else if (nQ && el && nQ.root.contains(el)) { const r = nQ.getSelection(); nDrag = r && r.length ? {kind: 'words', r} : null; }
   else return;
   document.body.classList.add('ndragging');
 }, true);
-document.addEventListener('dragend', () => { nDrag = null; document.body.classList.remove('ndragging'); document.querySelectorAll('.ndrop').forEach(x => x.classList.remove('ndrop')); });
+document.addEventListener('dragend', () => { nDrag = null; if ($('nGripLine')) $('nGripLine').hidden = true; document.body.classList.remove('ndragging'); document.querySelectorAll('.ndrop').forEach(x => x.classList.remove('ndrop')); });
 document.addEventListener('dragover', ev => {
   if (!nDrag || page !== 'inp') return;
   const el = ev.target.nodeType === 1 && ev.target.closest('[data-drop]');
@@ -298,6 +356,9 @@ document.addEventListener('click', async ev => {
     const next = a === 'nlva' ? null : Math.max(1, nLevel(t) + (a === 'nlvu' ? 1 : -1));
     await nUpsert([{...t, level: next == null || (!t.level && next === nLevelAuto(t)) ? undefined : next}]);
     nTagHead(); nSide(); nInfo(); nQ.root.querySelectorAll(':scope > .ntref').forEach(nRefDraw); nDecor();
+  }
+  else if (a === 'nedv') {   // from the Dochub: to the edited version, on its tag's page
+    const sn = all.find(x => x.id === v); nJump = {snip: v}; nHovHide(); await nFlush(); nav('/inp/' + (b.dataset.k || sn.tags[0]));
   }
   else if (a === 'njump' || a === 'nsrc') {
     nJump = a === 'nsrc' ? {snip: v} : {i: +v, len: +b.dataset.k}; nHovHide();

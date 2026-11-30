@@ -106,7 +106,7 @@ function nTBDraw() {
 // some words become a passage with these tags (on a tag's page: the same words in the Dochub)
 async function nTagSel(index, length, tags) {
   let a = index, b = index + length;
-  if (nView) { const r = nViewRange(index, length); if (!r) { flash('Only words you have written can be tagged'); return null; } [a, b] = r; }
+  if (nView) { const r = nViewRange(index, length); if (!r) { flash('Edited words can\'t be tagged yet: tag them in the Dochub'); return null; } [a, b] = r; }
   const text = (nView ? nDocText({cur: nDoc.ops}) : nQ.getText()).slice(a, b);
   const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, tags, created: new Date().toISOString(), text, versions: [{t: Date.now(), text}]};
   if (!await nUpsert([s])) return null;
@@ -169,13 +169,17 @@ function nSnipSync() {
       const gap = end.has(id) ? all1.slice(end.get(id), pos) : ''; found.set(id, (found.get(id) || '') + (/^\n+$/.test(gap) ? gap : '') + op.insert); end.set(id, pos + len); });
     pos += len; });
   return nSnips().map(s => {
+    if (s.cur) {   // an edited version: its own words are what count
+      const text = nDocText({cur: s.cur}); if (text === s.text && !nOwnDirty.has(s.id)) return null;
+      nOwnDirty.delete(s.id); return {...s, text, gone: undefined, versions: text === s.text ? s.versions : [...(s.versions || []), {t: Date.now(), text}]};
+    }
     const text = found.get(s.id) || '', gone = !found.has(s.id);
     if (text === s.text && !!s.gone === gone) return null;
     return {...s, text: gone ? s.text : text, gone: gone || undefined, versions: gone ? s.versions : [...(s.versions || []), {t: Date.now(), text}]};
   }).filter(Boolean);
 }
 // a passage's words, as a document of their own
-const nSnipDoc = s => { const p = nSnipPos({cur: nDoc.ops}).get(s.id); return p ? nDoc.slice(p[0], p[1]) : new (nDelta())(); };
+const nSnipDoc = s => { if (s.cur) return new (nDelta())(s.cur); const p = nSnipPos({cur: nDoc.ops}).get(s.id); return p ? nDoc.slice(p[0], p[1]) : new (nDelta())(); };
 // taking a passage's mark off its words
 function nSnipOffDelta(doc, id) {
   let d = new (nDelta())();
@@ -203,33 +207,47 @@ function nTagGone(id) {
     ...nTags().filter(x => (x.parents || []).includes(id)).map(x => ({...x, parents: x.parents.filter(p => p !== id)}))];
 }
 
-/* --- hovering over tagged words: they light up, and a card says where they come from --- */
-let nHovT = 0, nHovKey = '';
-function nHovShow(sp) {
+/* --- hovering over tagged words: they light up, and a card says where they come from.
+       On a tag's page: the edit history (from the words as first tagged to now) and the original in the Dochub.
+       In the Dochub: where it was edited, and the edited version. --- */
+let nHovT = 0, nHovKey = '', nHovSpan = null;
+const nHovOpen = new Set();
+function nHovCard(id) {
+  const s = all.find(x => x.id === id), p = nSnipPos({cur: nDoc.ops}).get(id), t = p ? nTimes[p[0]] : null;
+  const tags = s.tags.filter(x => x !== nId).map(x => all.find(y => y.id === x)).filter(Boolean), v = (s.versions || []).filter((x, i, l) => i === 0 || x.text !== l[i - 1].text);
+  let h = `<small>Level ${nSnipLevel(s)} · written ${nWhen(t || s.created)}${s.cur ? ' · edited' : ''}</small>${tags.length ? `<p class="qchips">${tags.map(nTagChip).join('')}</p>` : ''}`;
+  if (nView) {
+    if (v.length > 1) h += `<button class="link" data-act="nhver" data-v="${id}">${nHovOpen.has(id) ? 'Hide the edit history' : `Edit history (${v.length - 1} change${v.length > 2 ? 's' : ''})`}</button>`
+      + (nHovOpen.has(id) ? `<ol class="nvers">${v.map((x, i) => `<li class="${i < v.length - 1 ? 'old' : ''}"><small>${i === 0 ? 'When tagged' : i === v.length - 1 ? 'Now' : 'Edited'} · ${nWhen(x.t)}</small><span>${esc(x.text)}</span></li>`).join('')}</ol>` : '');
+    h += p ? `<button class="link" data-act="nsrc" data-v="${id}">${s.cur ? 'See the original in the Dochub' : 'See it in the Dochub'}</button>` : '<small>Its original words were deleted from the Dochub.</small>';
+  } else if (s.cur) {
+    const home = s.tags.map(x => all.find(y => y.id === x)).filter(Boolean)[0];
+    h += `<small>Edited${home ? ' in ' + esc(nTagName(home)) : ''}${s.forked ? ' since ' + nWhen(s.forked) : ''}:</small><p class="nhovq">${esc((s.text || '').slice(0, 220))}${(s.text || '').length > 220 ? '...' : ''}</p>
+      <button class="link" data-act="nedv" data-v="${id}" data-k="${home ? home.id : ''}">See the edited version</button>`;
+  }
+  return `<div class="nhovs">${h}</div>`;
+}
+function nHovShow(sp, force) {
   const ids = sp.dataset.s.split(' ').filter(id => all.some(x => x.id === id)); if (!ids.length) return;
+  nHovSpan = sp;
   const st = $('nHovStyle') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nHovStyle'}));
   st.textContent = ids.map(id => `#nEditor .nsnip[data-s~="${id}"]`).join(',') + '{background:rgba(232,181,46,.16);box-shadow:0 1px 0 rgba(232,181,46,.6)}';
   const card = $('nHov'), r = sp.getClientRects()[0] || sp.getBoundingClientRect();
-  if (nHovKey !== ids.join(' ')) {
-    nHovKey = ids.join(' ');
-    card.innerHTML = ids.map(id => { const s = all.find(x => x.id === id), p = nSnipPos({cur: nDoc.ops}).get(id), t = p ? nTimes[p[0]] : null;
-      const tags = s.tags.filter(x => x !== nId).map(x => all.find(y => y.id === x)).filter(Boolean), v = (s.versions || []).filter((x, i, l) => i === 0 || x.text !== l[i - 1].text);
-      return `<div class="nhovs"><small>Level ${nSnipLevel(s)} · written ${nWhen(t || s.created)}${v.length > 1 ? ` · changed ${v.length - 1} time${v.length > 2 ? 's' : ''}` : ''}</small>
-        ${tags.length ? `<p class="qchips">${tags.map(nTagChip).join('')}</p>` : ''}${nView ? `<button class="link" data-act="nsrc" data-v="${id}">See it in the Dochub</button>` : ''}</div>`; }).join('');
-  }
+  if (force || nHovKey !== ids.join(' ')) { nHovKey = ids.join(' '); card.innerHTML = ids.map(nHovCard).join(''); }
+  if (force) return;
   card.hidden = false;
-  card.style.left = Math.max(8, Math.min(innerWidth - 300, r.left)) + 'px';
-  card.style.top = (r.bottom + 8 + 120 > innerHeight ? r.top - card.offsetHeight - 8 : r.bottom + 8) + 'px';
+  card.style.left = Math.max(8, Math.min(innerWidth - 340, r.left)) + 'px';
+  card.style.top = (r.bottom + 8 + 160 > innerHeight ? Math.max(8, r.top - card.offsetHeight - 8) : r.bottom + 8) + 'px';
 }
-function nHovHide() { clearTimeout(nHovT); const c = $('nHov'); if (c) c.hidden = true; nHovKey = ''; const st = $('nHovStyle'); if (st) st.textContent = ''; }
+function nHovHide() { clearTimeout(nHovT); const c = $('nHov'); if (c) c.hidden = true; nHovKey = ''; nHovSpan = null; const st = $('nHovStyle'); if (st) st.textContent = ''; }
 document.addEventListener('mouseover', ev => {
   if (page !== 'inp' || !nQ || !ev.target.closest) return;
   if (ev.target.closest('#nHov')) { clearTimeout(nHovT); return; }
-  const sp = ev.target.closest('#nEditor .nsnip'); if (!sp || nHist) return;
+  const sp = ev.target.closest('#nEditor .nsnip'); if (!sp || nHist || nDrag) return;
   clearTimeout(nHovT); nHovShow(sp);
 });
-document.addEventListener('mouseout', ev => { if (page === 'inp' && ev.target.closest && ev.target.closest('#nEditor .nsnip, #nHov')) { clearTimeout(nHovT); nHovT = setTimeout(nHovHide, 300); } });
-document.addEventListener('keydown', () => { if (page === 'inp' && nHovKey) nHovHide(); });
+document.addEventListener('mouseout', ev => { if (page === 'inp' && ev.target.closest && ev.target.closest('#nEditor .nsnip, #nHov')) { clearTimeout(nHovT); nHovT = setTimeout(nHovHide, 350); } });
+document.addEventListener('keydown', ev => { if (page === 'inp' && nHovKey && !ev.target.closest('#nHov')) nHovHide(); });
 
 /* --- a tag inside a tag: its name; Expand shows everything in it (and the tags inside it the same way) --- */
 const nRefOpen = new Set();
@@ -244,7 +262,8 @@ function nRefDraw(n) { const k = all.find(x => x.id === n.dataset.v); n.innerHTM
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b || page !== 'inp') return;
   const a = b.dataset.act, v = b.dataset.v, k = b.dataset.k;
-  if (a === 'nrefx') { nRefOpen.has(v) ? nRefOpen.delete(v) : nRefOpen.add(v); nQ.root.querySelectorAll(':scope > .ntref').forEach(nRefDraw); nDecor(); }
+  if (a === 'nhver') { nHovOpen.has(v) ? nHovOpen.delete(v) : nHovOpen.add(v); if (nHovSpan) nHovShow(nHovSpan, true); }
+  else if (a === 'nrefx') { nRefOpen.has(v) ? nRefOpen.delete(v) : nRefOpen.add(v); nQ.root.querySelectorAll(':scope > .ntref').forEach(nRefDraw); nDecor(); }
   else if (a === 'nunpage') { const p = all.find(x => x.id === nId); await nUpsert([{...p, parents: (p.parents || []).filter(x => x !== v)}]); nSide(); nInfo(); nTagHead(); }
   else if (a === 'nuntag') {
     const s = all.find(x => x.id === v); if (!s) return;

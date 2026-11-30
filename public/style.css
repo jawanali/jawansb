@@ -1290,3 +1290,12 @@ textarea{
 .nhovs{display:grid;gap:4px}.nhovs small{color:#8a8a8a;font-size:11px}.nhovs .qchips{margin:0}.nhovs .link{padding:0;font-size:12px;color:#bdbdbd;text-align:left}
 .nhovs + .nhovs{border-top:1px solid #333;padding-top:6px}
 .ntref,.ntref *{white-space:normal}
+#nGrips{position:absolute;top:0;left:0;width:0}
+.ngrip{position:absolute;left:-30px;width:12px;height:20px;margin-top:4px;cursor:grab;opacity:0;transition:opacity .15s;background:radial-gradient(circle,#8a8a8a 1.3px,transparent 1.7px) 0 0/6px 6px}
+#nEdWrap:hover .ngrip{opacity:.45}.ngrip:hover{opacity:1!important}
+#nGripLine{position:absolute;left:0;right:0;height:2px;background:#8a8a8a;pointer-events:none}
+#nGripLine[hidden]{display:none}
+#nHov{max-height:60vh;overflow-y:auto;max-width:330px}
+.nhovq{margin:0;font-family:Georgia,serif;font-size:14px;line-height:1.5;color:#cfcfcf}
+#nHov .nvers{margin:0;padding-left:16px;display:grid;gap:6px;font-size:13px}
+#nHov .nvers li{display:grid;gap:1px}#nHov .nvers li span{font-family:Georgia,serif;color:#d0d0d0}#nHov .nvers li.old span{color:#7a7a7a}

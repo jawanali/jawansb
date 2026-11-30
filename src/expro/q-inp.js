@@ -76,7 +76,7 @@ function renderInp() {
         <input id="nFind" placeholder="Search" autocomplete="off"><div id="nList"></div>
         <button class="nsb nfoot" data-act="nexpall">Export everything</button></aside>
       <section class="nmain"><div class="nbar"><span id="nStat"></span><span id="nOrder"></span><button class="nsb" data-act="ninfo">Details</button></div>
-        <div class="ncol"><input id="nTitle" placeholder="Name this tag" autocomplete="off" hidden><div id="nTagHead"></div><div id="nEdWrap"><div id="nDays"></div><div id="nEditor"></div></div></div></section>
+        <div class="ncol"><input id="nTitle" placeholder="Name this tag" autocomplete="off" hidden><div id="nTagHead"></div><div id="nEdWrap"><div id="nDays"></div><div id="nGrips"></div><div id="nGripLine" hidden></div><div id="nEditor"></div></div></div></section>
       <aside class="ninfo" id="nInfo" hidden></aside></div><div id="nTagBox" hidden></div><div id="nHov" hidden></div>`;
     if (!document.querySelector('link[href*="quill.bubble"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.bubble.css'; document.head.appendChild(l); }
     // the formatting bar only appears over words you select (Quill's "bubble" look), so the page stays clean
@@ -113,6 +113,7 @@ function nOpen(id) {
   const n = all.find(x => x.id === id);
   $('nTitle').hidden = !n.tag; $('nTitle').value = n.tag ? n.title || '' : '';
   nQ.enable(true);
+  nFresh = new Set();
   if (n.hub) { nView = null; nQ.setContents(nDoc, 'silent'); nDoc = nQ.getContents(); }
   else nViewBuild();
   nQ.history.clear(); nTagHead(); nDecor();
