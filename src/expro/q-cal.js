@@ -18,11 +18,11 @@ const qLate = l => qStateOf(l) === 'due' && !l.dateOnly && +new Date(l.start) <=
 
 function qCalHtml() {
   qCur = qCur || qToday();
-  const zoom = [['year', 'Year'], ['month', 'Month'], ['week', 'Week'], ['day', 'Day']];
-  const step = {year: 'y', month: 'm', week: qAcross(), day: 1}[qView];
+  const zoom = [['year', 'Year'], ['month', 'Month'], ['week', 'Week'], ['day', 'Day'], ['list', 'List']];
+  const step = {year: 'y', month: 'm', week: qAcross(), day: 1, list: 1}[qView];
   const label = qView === 'year' ? qCur.slice(0, 4) : qView === 'month' ? qFmt(qCur, {month: 'long', year: 'numeric'})
-    : qView === 'day' ? qFmt(qCur, {weekday: 'long', month: 'long', day: 'numeric'}) : `${qFmt(qWeekStart(), {month: 'short', day: 'numeric'})} - ${qFmt(qShift(qWeekStart(), qAcross() - 1), {month: 'short', day: 'numeric'})}`;
-  const body = {year: qYearHtml, month: qMonthHtml, week: qWeekHtml, day: qDayHtml}[qView]();
+    : qView === 'day' || qView === 'list' ? qFmt(qCur, {weekday: 'long', month: 'long', day: 'numeric'}) : `${qFmt(qWeekStart(), {month: 'short', day: 'numeric'})} - ${qFmt(qShift(qWeekStart(), qAcross() - 1), {month: 'short', day: 'numeric'})}`;
+  const body = {year: qYearHtml, month: qMonthHtml, week: () => qWeekHtml(), day: () => qWeekHtml(true), list: qDayHtml}[qView]();
   return `<div class="qcal"><div class="qcalbar"><div class="qzoom">${zoom.map(([v, l]) => `<button class="tag${qView === v ? ' on' : ''}" data-act="qczoom" data-v="${v}">${l}</button>`).join('')}</div>
       <div class="qnav"><button class="ib" data-act="qcstep" data-v="-${step}" aria-label="Back">&larr;</button><b>${esc(label)}</b><button class="ib" data-act="qcstep" data-v="${step}" aria-label="Forward">&rarr;</button><button class="link" data-act="qctoday">Today</button></div></div>
     ${body}</div>`;
@@ -49,9 +49,9 @@ function qMonthHtml() {
 const qOrder = (a, b) => (b.dateOnly ? 1 : 0) - (a.dateOnly ? 1 : 0) || (a.start || '').localeCompare(b.start || '');
 const qChipHtml = l => `<button class="qchip ${l.g ? 'gev' : qStateOf(l)}" style="--c:${qColorOfLog(l)}" data-act="qcopen" data-v="${esc(l.id)}"${l.g ? '' : ` draggable="true" data-qlog="${l.id}"`}>${l.dateOnly ? '' : `<small>${qClock(qLogMin(l))}</small> `}${esc(l.title)}</button>`;
 
-/* --- the week: a top row (no time) and the hours --- */
-function qWeekHtml() {
-  const days = [...Array(qAcross())].map((_, i) => qShift(qWeekStart(), i)), t = qToday(), nowM = qMin(new Date().toISOString());
+/* --- the week (and the day, one column of it): a top row (no time) and the hours. Drag things around here. --- */
+function qWeekHtml(oneDay) {
+  const days = oneDay ? [qCur] : [...Array(qAcross())].map((_, i) => qShift(qWeekStart(), i)), t = qToday(), nowM = qMin(new Date().toISOString());
   const head = days.map(k => `<button class="qwh${k === t ? ' now' : ''}" data-act="qcgo" data-v="${k}" data-z="day"><small>${qFmt(k, {weekday: 'short'}).toUpperCase()}</small><b>${+k.slice(8)}</b>${(x => x ? `<em>${x > 0 ? '+' : ''}${x}</em>` : '')(qDayExp(k))}</button>`).join('');
   const top = days.map(k => `<div class="qwt" data-qdrop="${k}">${[...qGOnDay(k), ...qLogsOn(k)].filter(l => l.dateOnly).map(l => `<div class="qtopi">${qChipHtml(l)}</div>`).join('')}</div>`).join('');
   const cols = days.map(k => {
@@ -68,13 +68,13 @@ function qWeekHtml() {
     <div class="qwscroll" id="qWScroll"><div class="qwrow qwgrid" style="height:${24 * Q_HOUR}px"><div class="qhrs">${hours}</div>${cols}</div></div></div>`;
 }
 
-/* --- the day: a list --- */
+/* --- the list: one day, every thing big enough to read and open (moving things in time happens on the calendar) --- */
 function qDayHtml() {
   const k = qCur, l = [...qLogsOn(k), ...qGOnDay(k), ...qMoodsOn(k)].sort(qOrder), subs = qLogs().filter(x => x.day === k && x.parentLog && qStateOf(x) !== 'archived');
   const q = qDayQol(k), x = qDayExp(k);
   const row = qDayRow;
   const band = l.filter(i => i.dateOnly), rest = l.filter(i => !i.dateOnly);
-  return `<div class="qday" data-qdrop="${k}"><p class="mute qsmall">${[x ? `${x > 0 ? '+' : ''}${x} EXP` : '', q != null ? `quality of life ${q.toFixed(2)}` : ''].filter(Boolean).join(', ') || 'Nothing logged yet.'}</p>
+  return `<div class="qday"><p class="mute qsmall">${[x ? `${x > 0 ? '+' : ''}${x} EXP` : '', q != null ? `quality of life ${q.toFixed(2)}` : ''].filter(Boolean).join(', ') || 'Nothing logged yet.'}</p>
     ${band.length ? `<div class="qdband">${band.map(row).join('')}</div>` : ''}${rest.map(row).join('')}
     <button class="qdayadd" data-act="qcnew" data-v="${k}">+ Log something on ${qFmt(k, {weekday: 'long'})}</button></div>`;
 }
@@ -83,7 +83,7 @@ function qDayHtml() {
 function qDayRow(it, inside) {   // inside = shown within its quest (so it doesn't say which quest again)
   const subs = qLogs().filter(x => x.parentLog === it.id && qStateOf(x) !== 'archived');
   if (it.mood) return qMoodRow(it); const st = it.g ? 'gev' : qStateOf(it), mine = subs, open = qIsOpen(it.id);
-    const attrs = `data-qrow="${esc(it.id)}" class="qrow ${st}${qLate(it) ? ' late' : ''}${open ? ' open' : ''}${it.dateOnly ? ' notime' : ''}" style="--c:${qColorOfLog(it)}"${it.g ? '' : ` draggable="true" data-qlog="${it.id}"`}`;
+    const attrs = `data-qrow="${esc(it.id)}" class="qrow ${st}${qLate(it) ? ' late' : ''}${open ? ' open' : ''}${it.dateOnly ? ' notime' : ''}" style="--c:${qColorOfLog(it)}"`;
     if (open) return `<div ${attrs}>${qCardHtml(it)}</div>`;
     return `<div ${attrs}><button class="qrh" data-act="qcopen" data-v="${esc(it.id)}">
         ${it.dateOnly ? '' : `<span class="qrt">${qClock(qLogMin(it))}${it.end ? '<br>' + qClock(qMin(it.end)) : ''}</span>`}
@@ -129,8 +129,8 @@ function qCalClick(a, v, b) {
   else if (a === 'qcgo') { qCur = v; qView = b.dataset.z || 'day'; }
   else if (a === 'qcopen') {
     const it = l || qGEvents.find(x => x.id === v); qMove = null;
-    if (qView !== 'day' && it) { qView = 'day'; qCur = it.day; qOpened.add(v); qZoomTo = v; }
-    else qIsOpen(v) ? qOpened.delete(v) : qOpened.add(v);   // the week and month zoom into its day, with it open there
+    if (qView !== 'list' && it) { qView = 'list'; qCur = it.day; qOpened.add(v); qZoomTo = v; }   // anywhere on the calendar: its day's list, with it open there
+    else qIsOpen(v) ? qOpened.delete(v) : qOpened.add(v);
   }
   else if (a === 'qcclose') { qOpened.delete(v); qMove = null; }
   else if (a === 'qcglog') return qGLogIt(qGEvents.find(x => x.id === v));
