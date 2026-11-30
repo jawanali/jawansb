@@ -74,7 +74,9 @@ function nIndent() {   // in the Dochub, tagged words get a faint wash in the co
   if (!nQ || nView || nHist) { st.textContent = ''; return; }
   const seen = new Set(), css = [];
   nQ.getContents().ops.forEach(o => { const v = o.attributes && o.attributes.snip; if (!v || seen.has(v)) return; seen.add(v);
-    let best = null; v.split(' ').forEach(id => { const sn = all.find(x => x.id === id); if (sn && !sn.gone) (sn.tags || []).forEach(tid => { const t = all.find(x => x.id === tid); if (t && (!best || nLevel(t) < nLevel(best))) best = t; }); });
+    const c = [];   // every tag on these words, with when it was put on (a tie between levels goes to the one tagged first)
+    v.split(' ').forEach(id => { const sn = all.find(x => x.id === id); if (sn && !sn.gone) (sn.tags || []).forEach((tid, k) => { const t = all.find(x => x.id === tid); if (t) c.push({t, l: nLevel(t), w: sn.created || '', k}); }); });
+    c.sort((a, b) => a.l - b.l || a.w.localeCompare(b.w) || a.k - b.k); const best = c[0] && c[0].t;
     if (best) css.push(`#nEditor .nsnip[data-s="${v}"]{background:color-mix(in srgb, ${nTagColor(best)} 16%, transparent)}`); });
   st.textContent = css.join('\n');
 }
