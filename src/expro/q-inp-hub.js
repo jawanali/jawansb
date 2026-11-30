@@ -1,28 +1,22 @@
-/* ===== INP, step 3: THE DOCHUB and LEVELS (docs/JAWANSB.COM V_0.0.5.md, "Rethink" and "Decided").
-   - THE DOCHUB: one endless page that every word goes into. INP opens on it, at the end, so you just keep writing.
-     Each new day is marked in the margin (and the time, after a break of a few hours).
-     The pages written before it poured into it once, in the order they were started, each under its title, with every
-     character keeping the time it was written (their whole history comes along, so playback still works).
-     The old pages are kept, hidden ({poured: "nhub"}), so nothing is ever lost.
-   - LEVELS: level 1 is untagged writing in the Dochub; a tag is level 2; a tag holding level 2s is level 3, and so on.
-     That's only the suggestion: any tag's level can be set by hand (a new idea can be level 5 straight away). A level set
-     by hand stays; if something inside catches up with it, its page points that out. Levels can be given names
-     (Details on the Dochub, or double-click a level in the sidebar). Saved: tag.level (by hand), hub.levels {n: name}.
-   - DRAGGING: select words and drag them onto a tag in the sidebar to tag them. Drag a tag onto another tag to put it
-     inside, or onto a level to set its level.
-   - A TAG'S PAGE: each tag inside it is a section that folds (folded: a clean list; unfolded: everything in it).
-     Two orders: when each was written (the default) or your own (drag things into place). Your order is kept while you
-     look at the other one. Saved: tag.sort ("custom"), tag.order [snippet and tag ids]. --- */
+/* ===== INP: THE DOCHUB, A TAG'S PAGE AS A VIEW OF IT, INDENTATION, THE SIDEBAR, DRAGGING.
+   - THE DOCHUB is level 0 and holds every word, in the order written. INP opens on it, at the end. Each new day is marked
+     in the margin (and the time, after a break of a few hours), when there's room beside the writing.
+   - INDENTATION shows levels. In the Dochub, untagged writing sits at the left edge and anything that has become part of
+     an idea steps right, one step per level. On a tag's page, writing at the tag's own level (one below the tag) sits at
+     the left and anything smaller steps right, like an outline. (On both: how far a line is from the page's own level.)
+   - A TAG'S PAGE is its passages and the tags inside it (as names you can expand), in the order they were written or in
+     your own order (Option + up/down moves the line you're on). It's plain text you edit like any page:
+       typing inside a passage, or on the same line at its end, edits those words where they are in the Dochub;
+       writing on a new line is new writing: it goes to the end of the Dochub, tagged with this tag (and stays where you
+       wrote it on this page). Tab on a line makes it smaller; Shift+Tab bigger again (Tab on an empty line first sets
+       the level of what you're about to write).
+   - Sidebar: the Dochub, then tags by level (highest first), most recent, or A to Z. Drag words onto a tag to tag them,
+     a tag onto a tag to put it inside, a tag onto a level to set it. --- */
 
-const N_HUB = 'nhub';
+const N_HUB = 'nhub', N_STEP = 28;
 const nHub = () => all.find(x => x.id === N_HUB);
-const N_LVL_DEF = {1: 'id', 2: 'stanzas'};
-const nLvlName = n => { const h = nHub(); return ((h && h.levels) || N_LVL_DEF)[n] || ''; };
-const nLvlLabel = n => `Level ${n}${nLvlName(n) ? ' · ' + nLvlName(n) : ''}`;
-function nLevelAuto(t, seen = new Set()) { if (seen.has(t.id)) return 2; seen.add(t.id); const ks = nKids(t.id); return ks.length ? 1 + Math.max(...ks.map(k => nLevel(k, new Set(seen)))) : 2; }
-const nLevel = (t, seen) => t.level || nLevelAuto(t, seen);
 
-/* --- a document's plain text and where each snippet sits in it (worked out from the saved document, kept until it changes) --- */
+/* --- a document's plain text and where each passage sits in it (worked out once per version of the document) --- */
 const nTextMemo = new WeakMap(), nPosMemo = new WeakMap();
 function nDocText(n) {
   const c = n.cur || []; if (nTextMemo.has(c)) return nTextMemo.get(c);
@@ -35,66 +29,22 @@ function nSnipPos(n) {
     if (s) s.split(' ').forEach(id => { const r = p.get(id); if (r) r[1] = i + len; else p.set(id, [i, i + len]); }); i += len; });
   nPosMemo.set(c, p); return p;
 }
-// two documents with the same content (however their parts happen to be written down)
-const nSame = (a, b) => { const f = ops => JSON.stringify(ops.map(o => [o.insert, o.attributes ? Object.keys(o.attributes).sort().map(k => [k, o.attributes[k]]) : 0])); return f(a) === f(b); };
-const nOpsLen = ops => ops.reduce((s, o) => s + (o.insert != null ? (typeof o.insert === 'string' ? o.insert.length : 1) : o.delete != null ? -o.delete : 0), 0);
-// the change that marks some words as a snippet (keeping any snippet already on them: overlaps carry both ids)
+// the change that marks some words as a passage (keeping any passage already on them: overlaps carry both ids; line breaks stay unmarked)
 function nSnipDelta(doc, at, len, id) {
-  const D = nDelta(); let d = new D().retain(at);
-  doc.slice(at, at + len).ops.forEach(o => { const l = typeof o.insert === 'string' ? o.insert.length : 1, had = o.attributes && o.attributes.snip; d = d.retain(l, {snip: had ? had + ' ' + id : id}); });
+  let d = new (nDelta())().retain(at);
+  doc.slice(at, at + len).ops.forEach(o => {
+    if (typeof o.insert !== 'string') { d = d.retain(1); return; }
+    const had = o.attributes && o.attributes.snip, v = had ? (had.split(' ').includes(id) ? had : had + ' ' + id) : id;
+    o.insert.split('\n').forEach((p, k, l) => { if (p) d = d.retain(p.length, {snip: v}); if (k < l.length - 1) d = d.retain(1); });
+  });
   return d;
 }
 
-/* --- making the Dochub (once): the pages written so far pour into it --- */
+/* --- making the Dochub (the first time INP opens) --- */
 let nHubBusy = null;
-const nHubEnsure = () => nHub() ? Promise.resolve() : nHubBusy || (nHubBusy = nHubMake().finally(() => { nHubBusy = null; }));
-async function nHubMake() {
-  const D = nDelta(), now = Date.now(), NL = () => new D([{insert: '\n'}]);
-  const pages = all.filter(x => x.kind === 'note' && !x.tag && !x.hub && !x.poured).sort((a, b) => (a.created || '').localeCompare(b.created || ''));
-  // each page's own changes, checked against the page as it is now; if they don't add up, it comes in whole, at the time it was started
-  const blocks = pages.map(p => {
-    const fin = new D(p.cur || [{insert: (p.text || '') + '\n'}]); let ops = nChanges(p.id).map(c => ({t: c.t, d: c.d}));
-    let d = NL(); ops.forEach(c => { d = d.compose(new D(c.d)); });
-    const t0 = +new Date(p.created) || now;
-    if (!nSame(d.ops, fin.ops)) ops = [{t: t0, d: NL().diff(fin).ops}];
-    const head = p.title ? [{insert: p.title}, {insert: '\n', attributes: {header: 2}}] : [];
-    return {p, fin, ops, head, hl: p.title ? p.title.length + 1 : 0, len: 0, made: false, t0: Math.min(t0, ...ops.map(c => c.t))};
-  });
-  const want = blocks.reduce((w, b) => w.concat(new D(b.head)).concat(b.fin), new D()).insert('\n');
-  // every change from every page, in the order they happened, moved to where its page sits in the Dochub
-  const ev = []; blocks.forEach((b, k) => { ev.push({t: b.t0, k, o: -1}); b.ops.forEach((c, o) => ev.push({t: c.t, k, o, d: c.d})); });
-  ev.sort((a, b) => a.t - b.t || a.k - b.k || a.o - b.o);
-  const start = k => blocks.slice(0, k).reduce((s, b) => s + (b.made ? b.hl + b.len + 1 : 0), 0);
-  let hist = [], doc = NL();
-  const push = (t, d) => { hist.push({t, d: d.ops}); doc = doc.compose(d); };
-  for (const e of ev) { const b = blocks[e.k], at = start(e.k);
-    if (e.o < 0) { b.made = true; push(e.t, new D().retain(at).concat(new D([...b.head, {insert: '\n'}]))); }
-    else { push(e.t, new D().retain(at + b.hl).concat(new D(e.d))); b.len += nOpsLen(e.d); } }
-  if (!nSame(doc.ops, want.ops)) {   // (if the replay doesn't come out exactly right: each page comes in whole, at its start time)
-    hist = []; doc = NL(); let at = 0;
-    blocks.forEach(b => { push(b.t0, new D().retain(at).concat(new D(b.head)).concat(b.fin)); at += b.hl + b.fin.length(); });
-    doc = want;
-  }
-  // a page that was tagged as a whole: its words become a snippet with those tags
-  const rows = [], snipRows = []; let at = 0;
-  blocks.forEach(b => {
-    const L = b.hl + b.fin.length();
-    if ((b.p.tags || []).length && L > 1) {
-      const text = doc.slice(at, at + L - 1).ops.map(o => typeof o.insert === 'string' ? o.insert : '').join('');
-      const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, tags: [...b.p.tags], created: b.p.created || new Date(now).toISOString(), text, versions: [{t: now, text}]};
-      push(now, nSnipDelta(doc, at, L - 1, s.id)); snipRows.push(s);
-    }
-    at += L;
-  });
-  for (let i = 0; i < hist.length; i += N_CHUNK) rows.push({id: `nc-${N_HUB}-${i / N_CHUNK}`, kind: 'notechg', is_public: false, note: N_HUB, seq: i / N_CHUNK, ops: hist.slice(i, i + N_CHUNK)});
-  const text = nDocText({cur: doc.ops}).trim(), ids = new Set(pages.map(p => p.id));
-  rows.push({id: N_HUB, kind: 'note', hub: true, is_public: false, cur: doc.ops, text, words: text ? text.split(/\s+/).length : 0, mins: pages.reduce((s, p) => s + (p.mins || 0), 0),
-    created: pages.length ? pages[0].created : new Date(now).toISOString(), updated: new Date(now).toISOString(), levels: {...N_LVL_DEF}});
-  rows.push(...snipRows, ...nSnips().filter(s => ids.has(s.note)).map(s => ({...s, note: N_HUB})), ...pages.map(p => ({...p, poured: N_HUB})));
-  if (await nUpsert(rows) && pages.length) flash(`Your ${pages.length} page${pages.length > 1 ? 's are' : ' is'} now in the Dochub`);
-}
+const nHubEnsure = () => nHub() ? Promise.resolve() : nHubBusy || (nHubBusy = nUpsert([{id: N_HUB, kind: 'note', hub: true, is_public: false, cur: [{insert: '\n'}], text: '', words: 0, mins: 0, created: new Date().toISOString(), updated: new Date().toISOString()}]).finally(() => { nHubBusy = null; }));
 
-/* --- landing: the end of the Dochub, or a passage you asked for (a search result, a snippet's source) --- */
+/* --- landing: the end of the Dochub, or a passage you asked for (a search result, "See it in the Dochub") --- */
 let nJump = null;
 function nLand() {
   if (!nQ || nHist) return;
@@ -102,17 +52,39 @@ function nLand() {
   let at = null, len = 0;
   if (j && j.snip) { const p = nSnipPos({cur: nQ.getContents().ops}).get(j.snip); if (p) { at = p[0]; len = p[1] - p[0]; } }
   else if (j && j.i != null) { at = j.i; len = j.len || 0; }
-  if (at == null && nId !== N_HUB) return;
-  if (at == null) { at = nQ.getLength() - 1; }
+  if (at == null) at = nQ.getLength() - 1;
   nQ.setSelection(at, len, 'silent'); nQ.focus();
-  const b = nQ.getBounds(at), top = nQ.container.getBoundingClientRect().top + scrollY + b.top;
-  scrollTo(0, j ? top - innerHeight / 3 : document.documentElement.scrollHeight);
+  if (j || !nView) { const b = nQ.getBounds(at), top = nQ.container.getBoundingClientRect().top + scrollY + b.top; scrollTo(0, j ? top - innerHeight / 3 : document.documentElement.scrollHeight); }
+  else scrollTo(0, 0);
   nCursor(at); nHere(at);
 }
 
-/* --- the days in the margin --- */
-let nDayT = 0;
-const nDays = () => { clearTimeout(nDayT); nDayT = setTimeout(nDaysNow, 250); };
+/* --- what's drawn around the writing: indentation for levels, and the days in the Dochub's margin --- */
+let nDecT = 0;
+const nDecor = () => { clearTimeout(nDecT); nDecT = setTimeout(() => { nIndent(); nDaysNow(); }, 120); };
+function nIndent() {
+  if (!nQ) return;
+  const st = $('nLvStyle') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nLvStyle'}));
+  const lv = []; let cur = -1;   // each line's level: the biggest of the words on it (-1: nothing on it)
+  nQ.getContents().ops.forEach(o => {
+    if (typeof o.insert !== 'string') { if (o.insert.ntag) lv.push({kid: o.insert.ntag}); else cur = Math.max(cur, 0); return; }
+    const L = o.attributes && o.attributes.snip ? nCharLevel(o.attributes.snip) : 0;
+    o.insert.split('\n').forEach((p, k, l) => { if (p) cur = Math.max(cur, L); if (k < l.length - 1) { lv.push({l: cur}); cur = -1; } });
+  });
+  const base = nView ? nViewBase() : 0, r = nQ.getSelection(), here = r ? nQ.getLine(r.index)[0] : null, idx = new Map();
+  [...nQ.root.children].forEach((c, i) => { idx.set(c, i + 1); if (/^(OL|UL)$/.test(c.tagName)) [...c.children].forEach((li, j) => idx.set(li, j + 1)); });
+  const sel = n => n.parentNode === nQ.root ? `#nEditor .ql-editor > :nth-child(${idx.get(n)})` : `#nEditor .ql-editor > :nth-child(${idx.get(n.parentNode)}) > :nth-child(${idx.get(n)})`;
+  const css = [];
+  nQ.getLines().forEach((line, i) => {
+    const x = lv[i]; if (!x || !idx.has(line.domNode)) return;
+    let d;
+    if (x.kid) { const k = all.find(y => y.id === x.kid); d = k ? base - nLevel(k) : 0; }
+    else if (x.l < 0) d = nView && line === here && nView.nextLvl != null ? base - nView.nextLvl : 0;
+    else d = nView ? base - x.l : x.l;
+    if (d > 0) css.push(`${sel(line.domNode)}{margin-left:${d * N_STEP}px}`);
+  });
+  st.textContent = css.join('\n');
+}
 function nDaysNow() {
   const box = $('nDays'); if (!box || !nQ) return;
   if (nId !== N_HUB || nHist) { box.innerHTML = ''; return; }
@@ -121,18 +93,141 @@ function nDaysNow() {
   const yr = new Date().getFullYear(); let last = '', lastT = 0, html = '';
   nQ.getLines().forEach(line => {
     const i = nQ.getIndex(line), t = nTimes[i]; if (!t) return;
-    const d = qDay(new Date(t)), when = new Date(t);
-    if (d !== last) html += `<div class="nday" style="top:${nQ.getBounds(i).top}px">${when.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', year: when.getFullYear() === yr ? undefined : 'numeric'})}<small>${when.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}</small></div>`;
-    else if (t - lastT > 3 * 36e5) html += `<div class="nday ntime" style="top:${nQ.getBounds(i).top}px"><small>${when.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}</small></div>`;
+    const d = qDay(new Date(t)), when = new Date(t), clock = when.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+    if (d !== last) html += `<div class="nday" style="top:${nQ.getBounds(i).top}px">${when.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', year: when.getFullYear() === yr ? undefined : 'numeric'})}<small>${clock}</small></div>`;
+    else if (t - lastT > 3 * 36e5) html += `<div class="nday" style="top:${nQ.getBounds(i).top}px"><small>${clock}</small></div>`;
     if (d !== last || t > lastT) { last = d; lastT = t; }
   });
   box.innerHTML = html;
 }
-addEventListener('resize', () => { if (page === 'inp') nDays(); });
+addEventListener('resize', () => { if (page === 'inp') nDecor(); });
 
-/* --- the sidebar's tags: by level (highest first), most recent, or A to Z (as a tree) --- */
+/* --- a tag's page as a view of the Dochub --- */
+let nView = null;   // {tag, segs: [{snip, vs (where it starts on this page), len, a (where it starts in the Dochub)} | {kid, vs, len: 1}], nextLvl}
+const nViewBase = () => { const t = nView && all.find(x => x.id === nView.tag); return t ? nLevel(t) - 1 : 0; };
+const nSegId = x => x.kid || x.snip;
+function nItems(t, mode) {
+  mode = mode || (t.sort === 'custom' ? 'custom' : 'chrono');
+  const pos = nSnipPos({cur: nDoc.ops}), when = s => { const p = pos.get(s.id); return (p && nTimes[p[0]]) || +new Date(s.created); };
+  const first = k => Math.min(+new Date(k.created) || Infinity, ...[...nUnderTag(k.id)].flatMap(id => nSnips().filter(s => s.tags.includes(id) && pos.has(s.id)).map(when)));
+  const l = [...nSnips().filter(s => s.tags.includes(t.id) && pos.has(s.id)).map(s => ({id: s.id, s, t: when(s)})), ...nKids(t.id).map(k => ({id: k.id, k, t: first(k)}))];
+  l.sort((a, b) => a.t - b.t);
+  if (mode === 'custom') { const ord = t.order || [], at = id => { const i = ord.indexOf(id); return i < 0 ? 1e9 : i; }; l.sort((a, b) => at(a.id) - at(b.id)); }
+  return l;
+}
+function nViewBuild() {
+  const t = all.find(x => x.id === nId), pos = nSnipPos({cur: nDoc.ops}), segs = []; let d = new (nDelta())();
+  nItems(t).forEach(it => {
+    if (it.k) { segs.push({kid: it.k.id, vs: d.length(), len: 1}); d = d.insert({ntag: it.k.id}); return; }
+    const [a, b] = pos.get(it.s.id);
+    segs.push({snip: it.s.id, vs: d.length(), len: b - a, a});
+    d = d.concat(nDoc.slice(a, b)).insert('\n');
+  });
+  if (segs.length) d = d.insert('\n');   // (an empty line at the end, for new writing)
+  nView = {tag: t.id, segs};
+  nQ.setContents(d, 'silent'); nDecor();
+}
+const nSegAt = i => nView && nView.segs.find(x => !x.kid && x.vs <= i && i <= x.vs + x.len);
+function nRebuild() {
+  const r = nQ.getSelection(), s = r && nSegAt(r.index), id = s && nSegId(s), off = s ? r.index - s.vs : 0;
+  nViewBuild();
+  const ns = id && nView.segs.find(x => nSegId(x) === id); if (r) nQ.setSelection(ns ? ns.vs + Math.min(off, ns.len) : Math.min(r.index, nQ.getLength() - 1), 0, 'silent');
+}
+const nViewToHub = i => { const s = nSegAt(i); return s ? s.a + i - s.vs : null; };
+function nViewRange(i, len) { const s = nView.segs.find(x => !x.kid && x.vs <= i && i < x.vs + x.len); if (!s) return null; const e = Math.min(i + len, s.vs + s.len); return [s.a + i - s.vs, s.a + e - s.vs]; }
+// an edit on a tag's page, made to the Dochub too (returns the Dochub's change, already applied to it)
+function nViewChange(d) {
+  const V = nView; if (!V) return null;
+  const D = nDelta(), fresh = []; let p = 0, total = new D();
+  const hub = (hd, cur) => { if (!hd.ops.length) return; nDoc = nDoc.compose(hd); total = total.compose(hd); V.segs.forEach(s => { if (!s.kid && s !== cur) s.a = hd.transformPosition(s.a); }); };
+  for (const op of d.ops) {
+    if (op.retain != null) {
+      const n = typeof op.retain === 'number' ? op.retain : 1;
+      if (op.attributes) V.segs.forEach(s => {   // formatting (bold and so on) on words in passages
+        if (s.kid) return; const from = Math.max(p, s.vs), to = Math.min(p + n, s.vs + s.len); if (to <= from) return;
+        const at = {...op.attributes}; delete at.snip; if (Object.keys(at).length) hub(new D().retain(s.a + from - s.vs).retain(to - from, at), s); });
+      p += n;
+    } else if (op.delete != null) {
+      const end = p + op.delete;
+      V.segs = V.segs.filter(s => !(s.kid && s.vs >= p && s.vs < end));   // (a tag inside, deleted from this page: it comes back next time)
+      V.segs.forEach(s => { if (s.kid) return; const from = Math.max(p, s.vs), to = Math.min(end, s.vs + s.len); if (to > from) hub(new D().retain(s.a + from - s.vs).delete(to - from), s); });
+      V.segs.forEach(s => { const from = Math.max(p, s.vs), to = Math.min(end, s.vs + s.len); s.len -= Math.max(0, to - from); s.vs -= Math.max(0, Math.min(end, s.vs) - p); });
+    } else if (op.insert != null) {
+      const str = typeof op.insert === 'string' ? op.insert : null, len = str ? str.length : 1, words = str && /[^\n]/.test(str);
+      let s = null;
+      if (str) {
+        s = V.segs.find(x => !x.kid && x.vs < p && p < x.vs + x.len)   // inside a passage
+          || (!str.startsWith('\n') && V.segs.find(x => !x.kid && p === x.vs + x.len))   // at its end, on the same line
+          || (words && V.segs.find(x => !x.kid && p === x.vs));   // at its start
+        if (!s && words) s = nNewSeg(p, hub);   // a line of its own: new writing
+      }
+      if (s) {
+        const at = s.a + (p - s.vs), near = nDoc.slice(Math.max(s.a, at - 1), Math.max(s.a, at - 1) + 1).ops[0], had = near && near.attributes && near.attributes.snip;
+        const mark = had && had.split(' ').includes(s.snip) ? had : s.snip, attrs = {...(op.attributes || {})}; delete attrs.snip;
+        let hd = new D().retain(at);
+        str.split('\n').forEach((part, k, l) => { if (part) hd = hd.insert(part, {...attrs, snip: mark}); if (k < l.length - 1) hd = hd.insert('\n', Object.fromEntries(Object.entries(attrs).filter(([key]) => ['header', 'list', 'blockquote', 'code-block'].includes(key)))); });
+        hub(hd, s); s.len += len; if (s.fresh) fresh.push(s);
+      }
+      V.segs.forEach(x => { if (x !== s && x.vs >= p) x.vs += len; });
+      p += len;
+    }
+  }
+  if (fresh.length) setTimeout(() => fresh.forEach(s => nQ.formatText(s.vs, s.len, 'snip', s.snip, 'silent')));   // (so it can be hovered too)
+  return total.ops.length ? total : null;
+}
+// new writing on a tag's page: a new passage at the end of the Dochub, tagged with this tag, kept where you wrote it here
+function nNewSeg(p, hub) {
+  const V = nView, t = all.find(x => x.id === V.tag), D = nDelta(), L = nDoc.length(), txt = nDocText({cur: nDoc.ops});
+  let a = L - 1;
+  if (L > 1 && txt[L - 2] !== '\n') { hub(new D().retain(L - 1).insert('\n')); a = L; }   // (a line of its own in the Dochub too)
+  const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, tags: [t.id], created: new Date().toISOString(), text: '', versions: [], lvl: V.nextLvl != null && V.nextLvl < nViewBase() ? V.nextLvl : undefined};
+  all.push(s); nUpsert([s]);
+  const order = [...V.segs].sort((x, y) => x.vs - y.vs), before = order.filter(x => x.vs < p), after = order.filter(x => x.vs >= p);
+  if (t.sort === 'custom' || after.length) nUpsert([{...t, sort: 'custom', order: [...before.map(nSegId), s.id, ...after.map(nSegId)]}]).then(nOrderBar);   // (not at the end: it's your order now)
+  const seg = {snip: s.id, vs: p, len: 0, a, fresh: true}; V.segs.push(seg); V.nextLvl = undefined;
+  return seg;
+}
+// Tab / Shift+Tab on a line of a tag's page: its passage one level smaller or bigger (never bigger than its tag allows)
+async function nLineLevel(i, dir) {
+  const V = nView, s = nSegAt(i), base = nViewBase();
+  if (!s) { V.nextLvl = Math.max(0, Math.min(base, (V.nextLvl != null ? V.nextLvl : base) + dir)); nDecor(); return; }
+  const sn = all.find(x => x.id === s.snip); if (!sn) return;
+  const auto = nSnipLevel({...sn, lvl: undefined}), now = nSnipLevel(sn), next = Math.max(0, Math.min(auto, now + dir));
+  if (next !== now) { await nUpsert([{...sn, lvl: next >= auto ? undefined : next}]); nDecor(); }
+}
+// Option + up/down: move the line's passage (or tag) one place on this page
+async function nMoveItem(i, dir) {
+  const V = nView, t = all.find(x => x.id === V.tag), order = [...V.segs].sort((x, y) => x.vs - y.vs);
+  const s = nSegAt(i) || order.find(x => x.kid && (x.vs === i || x.vs === i - 1)); if (!s) return;
+  const k = order.indexOf(s), j = k + dir; if (j < 0 || j >= order.length) return;
+  [order[k], order[j]] = [order[j], order[k]];
+  const off = i - s.vs, id = nSegId(s);
+  await nUpsert([{...t, sort: 'custom', order: order.map(nSegId)}]);
+  nViewBuild(); const ns = nView.segs.find(x => nSegId(x) === id); if (ns) nQ.setSelection(ns.vs + Math.min(off, ns.len), 0, 'silent');
+  nOrderBar();
+}
+// the order of a tag's page (top bar) and its level (under its name)
+function nOrderBar() {
+  const el = $('nOrder'); if (!el) return;
+  const t = nView && all.find(x => x.id === nView.tag);
+  el.innerHTML = t ? `<button class="${t.sort !== 'custom' ? 'on' : ''}" data-act="nmode" data-v="chrono">When written</button><button class="${t.sort === 'custom' ? 'on' : ''}" data-act="nmode" data-v="custom">Your order</button>` : '';
+}
+function nTagHead() {
+  const head = $('nTagHead'); if (!head) return;
+  const t = all.find(x => x.id === nId);
+  if (!t || !t.tag) { head.innerHTML = ''; return; }
+  const lvl = nLevel(t), over = t.level ? nKids(t.id).filter(k => nLevel(k) >= t.level) : [];
+  head.innerHTML = `<span class="nlvn">Level ${lvl}</span><button data-act="nlvd" aria-label="Smaller">-</button><button data-act="nlvu" aria-label="Bigger">+</button>${t.level ? '<button data-act="nlva">automatic</button>' : ''}
+    ${over.length ? `<small class="nwarn">${over.map(k => esc(nTagName(k))).join(', ')} inside it ${over.length > 1 ? 'are' : 'is'} level ${Math.max(...over.map(k => nLevel(k)))}</small>` : ''}`;
+}
+
+/* --- the sidebar --- */
 let nSort = (() => { try { return localStorage.getItem('nSort') || 'level'; } catch (e) { return 'level'; } })();
-const nCount = id => { const u = nUnderTag(id); return nSnips().filter(s => !s.gone && s.tags.some(x => u.has(x))).length; };
+function nSide() {
+  const box = $('nList'); if (!box) return;
+  const q = key(nQ0.trim());
+  box.innerHTML = `<button class="nrow nhubrow${nId === N_HUB ? ' on' : ''}" data-act="nopen" data-v="${N_HUB}"><span>Dochub</span><small>0</small></button>` + (q ? nFindHtml(q) : nTagsHtml());
+}
 const nTagRow = (t, pad = 10) => `<button class="nrow ntrow${t.id === nId ? ' on' : ''}" style="padding-left:${pad}px" draggable="true" data-act="nopen" data-v="${t.id}" data-drop="tag"><i style="background:${nTagColor(t)}"></i><span>${esc(nTagName(t))}</span><small>${nCount(t.id) || ''}</small></button>`;
 function nTagsHtml() {
   const ts = nTags();
@@ -141,8 +236,8 @@ function nTagsHtml() {
   if (nSort === 'level') {
     const by = new Map(); ts.forEach(t => { const l = nLevel(t); by.set(l, [...(by.get(l) || []), t]); });
     let html = '';
-    for (let l = Math.max(...by.keys()) + 1; l >= 2; l--) { const g = (by.get(l) || []).sort((a, b) => nTagName(a).localeCompare(nTagName(b)));
-      html += `<div class="nlvl${g.length ? '' : ' empty'}" data-drop="level" data-v="${l}"><span>Level ${l}</span><em>${esc(nLvlName(l))}</em></div>${g.map(t => nTagRow(t)).join('')}`; }
+    for (let l = Math.max(...by.keys()) + 1; l >= 1; l--) { const g = (by.get(l) || []).sort((a, b) => nTagName(a).localeCompare(nTagName(b)));
+      html += `<div class="nlvl${g.length ? '' : ' empty'}" data-drop="level" data-v="${l}">Level ${l}</div>${g.map(t => nTagRow(t)).join('')}`; }
     return bar + html;
   }
   if (nSort === 'recent') {
@@ -152,30 +247,23 @@ function nTagsHtml() {
   const tree = (t, d, seen) => seen.has(t.id) ? '' : nTagRow(t, 10 + d * 14) + nKids(t.id).sort((a, b) => nTagName(a).localeCompare(nTagName(b))).map(k => tree(k, d + 1, new Set([...seen, t.id]))).join('');
   return bar + ts.filter(t => !(t.parents || []).some(p => ts.some(x => x.id === p))).sort((a, b) => nTagName(a).localeCompare(nTagName(b))).map(t => tree(t, 0, new Set())).join('');
 }
-// searching: tags by name or their writing, and every place in the Dochub the words appear
+// searching: tags by name, and every place in the Dochub the words appear
 function nFindHtml(q) {
-  const ts = nTags().filter(t => key(nTagName(t)).includes(q) || key(t.text || '').includes(q));
-  const h = nHub(), txt = h ? (nId === N_HUB && nQ ? nQ.getText() : nDocText(h)) : '', low = key(txt), hits = [];
+  const ts = nTags().filter(t => key(nTagName(t)).includes(q));
+  const txt = nId === N_HUB && nQ ? nQ.getText() : nDoc ? nDocText({cur: nDoc.ops}) : '', low = key(txt), hits = [];
   for (let i = low.indexOf(q); i >= 0 && hits.length < 50; i = low.indexOf(q, i + q.length)) hits.push(i);
   return (ts.length ? `<p class="nsub">Tags</p>${ts.map(t => nTagRow(t)).join('')}` : '')
     + (hits.length ? `<p class="nsub">In the Dochub (${hits.length}${hits.length === 50 ? '+' : ''})</p>${hits.map(i => `<button class="nrow nhit" data-act="njump" data-v="${i}" data-k="${q.length}"><small>${esc(txt.slice(Math.max(0, i - 24), i))}<b>${esc(txt.slice(i, i + q.length))}</b>${esc(txt.slice(i + q.length, i + q.length + 40))}</small></button>`).join('')}` : '')
     || '<p class="nnone">Nothing found.</p>';
 }
 
-/* --- dragging: words onto a tag (tags them), a tag onto a tag (puts it inside), a tag onto a level (sets it),
-       and things on a tag's page into your own order --- */
+/* --- dragging: words onto a tag (tags them), a tag onto a tag (puts it inside), a tag onto a level (sets it) --- */
 let nDrag = null;
-async function nPutInside(t, into) {
-  if (t.id === into.id || nUnderTag(t.id).has(into.id)) return flash("A tag can't go inside itself or one of its own tags");
-  await nUpsert([{...t, parents: [...new Set([...(t.parents || []), into.id])]}]); flash(`${nTagName(t)} is now inside ${nTagName(into)}`);
-}
-const nDropOk = (el, d) => d && (el.dataset.drop === 'tag' ? d.kind === 'words' || (d.kind === 'tag' && d.id !== el.dataset.v) : el.dataset.drop === 'level' ? d.kind === 'tag' : el.dataset.drop === 'item' && d.kind === 'item' && d.owner === el.dataset.owner && d.id !== el.dataset.v);
+const nDropOk = (el, d) => d && (el.dataset.drop === 'tag' ? d.kind === 'words' || (d.kind === 'tag' && d.id !== el.dataset.v) : el.dataset.drop === 'level' && d.kind === 'tag');
 document.addEventListener('dragstart', ev => {
   if (page !== 'inp') return;
-  const el = ev.target.nodeType === 1 ? ev.target : ev.target.parentElement;
-  const tr = el && el.closest('.ntrow'), it = el && el.closest('[data-drop="item"][draggable="true"]');
+  const el = ev.target.nodeType === 1 ? ev.target : ev.target.parentElement, tr = el && el.closest('.ntrow');
   if (tr) { nDrag = {kind: 'tag', id: tr.dataset.v}; ev.dataTransfer.setData('text/plain', tr.textContent.trim()); ev.dataTransfer.effectAllowed = 'move'; }
-  else if (it) { ev.stopPropagation(); nDrag = {kind: 'item', owner: it.dataset.owner, id: it.dataset.v}; ev.dataTransfer.setData('text/plain', ''); ev.dataTransfer.effectAllowed = 'move'; }
   else if (nQ && el && nQ.root.contains(el)) { const r = nQ.getSelection(); nDrag = r && r.length ? {kind: 'words', r} : null; }
   else return;
   document.body.classList.add('ndragging');
@@ -194,92 +282,25 @@ document.addEventListener('drop', async ev => {
   if (!el || !nDropOk(el, d)) return;
   ev.preventDefault(); nDrag = null; document.body.classList.remove('ndragging'); el.classList.remove('ndrop');
   const v = el.dataset.v, t = all.find(x => x.id === (d.id || v));
-  if (el.dataset.drop === 'tag' && d.kind === 'words') { const to = all.find(x => x.id === v); await nTagRange(d.r.index, d.r.length, [v]); flash(`Tagged ${nTagName(to)}`); }
+  if (el.dataset.drop === 'tag' && d.kind === 'words') { if (await nTagSel(d.r.index, d.r.length, [v])) flash(`Tagged ${nTagName(all.find(x => x.id === v))}`); }
   else if (el.dataset.drop === 'tag') await nPutInside(t, all.find(x => x.id === v));
-  else if (el.dataset.drop === 'level') { await nUpsert([{...t, level: +v}]); flash(`${nTagName(t)} is now ${nLvlLabel(+v)}`); }
-  else if (el.dataset.drop === 'item') {
-    const o = all.find(x => x.id === d.owner), ids = nItems(o, 'custom').map(x => x.id).filter(x => x !== d.id), r = el.getBoundingClientRect();
-    ids.splice(ids.indexOf(v) + (ev.clientY > r.top + r.height / 2 ? 1 : 0), 0, d.id);
-    await nUpsert([{...o, order: ids}]);
-  }
-  nSide(); nInfo(); nTagView();
+  else if (el.dataset.drop === 'level') { await nUpsert([{...t, level: +v}]); flash(`${nTagName(t)} is now level ${v}`); }
+  nSide(); nInfo(); nTagHead(); nDecor();
 });
-// double-click a level in the sidebar to name it
-document.addEventListener('dblclick', ev => {
-  const h = page === 'inp' && ev.target.closest('.nlvl'); if (!h || h.querySelector('input')) return;
-  const l = h.dataset.v; h.querySelector('em').outerHTML = `<input value="${esc(nLvlName(l))}" placeholder="Name it" autocomplete="off">`;
-  const i = h.querySelector('input'); i.focus(); i.select();
-  const done = () => nLvlSave(l, i.value);
-  i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); if (e.key === 'Escape') { i.value = nLvlName(l); i.blur(); } });
-  i.addEventListener('blur', done, {once: true});
-});
-async function nLvlSave(l, name) {
-  const h = nHub(); if (!h) return;
-  const levels = {...(h.levels || N_LVL_DEF), [l]: name.trim() || undefined};
-  if (await nUpsert([{...h, levels}])) { nSide(); nInfo(); nTagView(); }
-}
 
-/* --- a tag's page: its level, then everything in it (its snippets, and each tag inside as a section that folds) --- */
-const nSecOpen = new Set();
-function nItems(t, mode) {
-  const first = k => [...nUnderTag(k.id)].flatMap(id => nSnips().filter(s => s.tags.includes(id)).map(s => s.created)).concat(k.created || '').filter(Boolean).sort()[0] || '';
-  const l = [...nSnips().filter(s => s.tags.includes(t.id)).map(s => ({id: s.id, s, t: s.created || ''})), ...nKids(t.id).map(k => ({id: k.id, k, t: first(k)}))];
-  l.sort((a, b) => a.t.localeCompare(b.t));
-  if (mode === 'custom') { const ord = t.order || []; l.sort((a, b) => { const i = ord.indexOf(a.id), j = ord.indexOf(b.id); return (i < 0 ? 1e9 : i) - (j < 0 ? 1e9 : j); }); }
-  return l;
-}
-function nSnipCard(s, owner, drag) {
-  const d = all.find(x => x.id === s.note), v = (s.versions || []).filter((x, i, l) => i === 0 || x.text !== l[i - 1].text), open = nOpenVer.has(s.id);
-  const also = s.tags.filter(x => x !== owner.id).map(x => all.find(y => y.id === x)).filter(Boolean);
-  let p = esc(s.text);
-  if (d && !s.gone) { const pos = (d.id === nId && nQ ? nSnipPos({cur: nQ.getContents().ops}) : nSnipPos(d)).get(s.id), txt = d.id === nId && nQ ? nQ.getText() : nDocText(d);
-    if (pos) { const [a, b] = pos; p = `<span class="nctx">${a > 60 ? '...' : ''}${esc(txt.slice(Math.max(0, a - 60), a))}</span><mark>${esc(txt.slice(a, b))}</mark><span class="nctx">${esc(txt.slice(b, b + 60))}${b + 60 < txt.length ? '...' : ''}</span>`; } }
-  return `<div class="nsn${s.gone ? ' gone' : ''}" data-drop="item" data-owner="${owner.id}" data-v="${s.id}"${drag ? ' draggable="true"' : ''}><p>${p}</p>
-    <small>${d ? `<button class="link" data-act="nsrc" data-v="${s.id}">${d.hub ? 'Dochub' : esc(nTagName(d))}</button> · ` : ''}${nWhen(s.created)}${also.length ? ' · also ' + also.map(x => esc(nTagName(x))).join(', ') : ''}${s.gone ? ' · its words were deleted' : ''}
-      ${v.length > 1 ? ` · <button class="link" data-act="nver" data-v="${s.id}">${open ? 'hide' : `changed ${v.length - 1} time${v.length > 2 ? 's' : ''}`}</button>` : ''}</small>
-    ${open ? `<ol class="nvers">${v.map((x, i) => `<li class="${i < v.length - 1 ? 'old' : ''}"><small>${nWhen(x.t)}</small> ${esc(x.text)}</li>`).join('')}</ol>` : ''}</div>`;
-}
-function nListHtml(t, mode, path, seen) {
-  const drag = mode === 'custom', s2 = new Set([...seen, t.id]);
-  return nItems(t, mode).map(it => {
-    if (it.s) return nSnipCard(it.s, t, drag);
-    const k = it.k, p = path + '>' + k.id, open = nSecOpen.has(p), n = nCount(k.id);
-    return `<div class="nsecn${open ? ' open' : ''}" data-drop="item" data-owner="${t.id}" data-v="${k.id}"${drag ? ' draggable="true"' : ''}>
-      <div class="nsech"><button class="nfoldb" data-act="nsec" data-v="${esc(p)}">${open ? '-' : '+'}</button><i style="background:${nTagColor(k)}"></i><button class="nsecname" data-act="nopen" data-v="${k.id}">${esc(nTagName(k))}</button>
-        <small>${nLvlLabel(nLevel(k))} · ${n} snippet${n === 1 ? '' : 's'}</small></div>
-      ${open ? `<div class="nsecb">${(k.text || '').trim() ? `<p class="nown">${esc(k.text)}</p>` : ''}${s2.has(k.id) ? '' : nListHtml(k, mode, p, s2) || '<p class="mute qsmall">Nothing in it yet.</p>'}</div>` : ''}</div>`;
-  }).join('');
-}
-const nPaths = (t, path, seen) => nKids(t.id).flatMap(k => seen.has(k.id) ? [] : [path + '>' + k.id, ...nPaths(k, path + '>' + k.id, new Set([...seen, t.id]))]);
-function nTagView() {
-  const box = $('nTagView'), head = $('nTagHead'); if (!box) return;
-  const t = all.find(x => x.id === nId);
-  if (!t || !t.tag) { box.innerHTML = ''; if (head) head.innerHTML = ''; return; }
-  const auto = nLevelAuto(t), lvl = nLevel(t), over = t.level ? nKids(t.id).filter(k => nLevel(k) >= t.level) : [];
-  if (head && !head.contains(document.activeElement)) head.innerHTML = `<select id="nLvl" aria-label="Level"><option value="">${esc(nLvlLabel(auto))} (automatic)</option>${Array.from({length: Math.max(9, lvl + 1) - 1}, (_, i) => i + 2).map(l => `<option value="${l}"${t.level === l ? ' selected' : ''}>${esc(nLvlLabel(l))}</option>`).join('')}</select>
-    ${over.length ? `<small class="nwarn">${over.map(k => esc(nTagName(k))).join(', ')} inside it ${over.length > 1 ? 'are' : 'is'} level ${Math.max(...over.map(k => nLevel(k)))}, as high as this</small>` : ''}`;
-  const mode = t.sort === 'custom' ? 'custom' : 'chrono', paths = nPaths(t, t.id, new Set()), n = nCount(t.id);
-  box.innerHTML = `<div class="ntv"><div class="ntvh"><h4 class="qh">INSIDE (${n} snippet${n === 1 ? '' : 's'})</h4>
-      <div class="nsorts"><button class="${mode === 'chrono' ? 'on' : ''}" data-act="nmode" data-v="chrono">When written</button><button class="${mode === 'custom' ? 'on' : ''}" data-act="nmode" data-v="custom">Your order</button>
-        ${paths.length ? `<button data-act="nfoldall" data-v="${paths.every(p => nSecOpen.has(p)) ? '0' : '1'}">${paths.every(p => nSecOpen.has(p)) ? 'Fold all' : 'Unfold all'}</button>` : ''}</div></div>
-    ${mode === 'custom' ? '<p class="mute qsmall">Drag anything into place.</p>' : ''}
-    ${nListHtml(t, mode, t.id, new Set()) || '<p class="mute qsmall">Nothing tagged with it yet. Select words anywhere and press Tab, or drag them onto it in the sidebar.</p>'}</div>`;
-}
-document.addEventListener('change', async ev => {
-  if (page !== 'inp') return;
-  if (ev.target.id === 'nLvl') { const t = all.find(x => x.id === nId), v = ev.target.value; ev.target.blur(); await nUpsert([{...t, level: v ? +v : undefined}]); nSide(); nTagView(); }
-  else if (ev.target.dataset.lvl) nLvlSave(ev.target.dataset.lvl, ev.target.value);
-});
+/* --- clicks --- */
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b || page !== 'inp') return;
-  const a = b.dataset.act, v = b.dataset.v;
+  const a = b.dataset.act, v = b.dataset.v, t = all.find(x => x.id === nId);
   if (a === 'nsort') { nSort = v; try { localStorage.setItem('nSort', v); } catch (e) {} nSide(); }
-  else if (a === 'nsec') { nSecOpen.has(v) ? nSecOpen.delete(v) : nSecOpen.add(v); nTagView(); }
-  else if (a === 'nfoldall') { const t = all.find(x => x.id === nId); nPaths(t, t.id, new Set()).forEach(p => v === '1' ? nSecOpen.add(p) : nSecOpen.delete(p)); nTagView(); }
-  else if (a === 'nmode') { const t = all.find(x => x.id === nId); await nUpsert([{...t, sort: v === 'custom' ? 'custom' : undefined}]); nTagView(); }
+  else if (a === 'nmode' && nView) { await nUpsert([{...t, sort: v === 'custom' ? 'custom' : undefined, order: v === 'custom' && !t.order ? nItems(t).map(x => x.id) : t.order}]); nRebuild(); nOrderBar(); }
+  else if ((a === 'nlvd' || a === 'nlvu' || a === 'nlva') && t && t.tag) {
+    const next = a === 'nlva' ? null : Math.max(1, nLevel(t) + (a === 'nlvu' ? 1 : -1));
+    await nUpsert([{...t, level: next == null || (!t.level && next === nLevelAuto(t)) ? undefined : next}]);
+    nTagHead(); nSide(); nInfo(); nQ.root.querySelectorAll(':scope > .ntref').forEach(nRefDraw); nDecor();
+  }
   else if (a === 'njump' || a === 'nsrc') {
-    const s = a === 'nsrc' && all.find(x => x.id === v), to = s ? s.note : N_HUB;
-    nJump = s ? {snip: s.id} : {i: +v, len: +b.dataset.k};
-    if (to === nId) nLand(); else { await nFlush(); nav(to === N_HUB ? '/inp' : '/inp/' + to); }
+    nJump = a === 'nsrc' ? {snip: v} : {i: +v, len: +b.dataset.k}; nHovHide();
+    if (nId === N_HUB) nLand(); else { await nFlush(); nav('/inp'); }
   }
 });

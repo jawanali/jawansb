@@ -1,15 +1,17 @@
-/* ===== INP, step 2: TAGGING.
-   - A TAG is a page you can write in, like a document (same editor, same history). Its title is its name.
-   - Select words (Shift + Option + arrows) and press TAB: the tag box opens. Type a tag and Enter (a new name makes the tag);
-     Tab or Enter again adds another; Escape closes. The tagged words are a SNIPPET.
-   - A snippet stays on its words as you write around it or rewrite inside it, and keeps every version of its wording,
-     so a tag page can show how each idea changed. Snippets can overlap.
-   - On a tag's own page, select part of its name and press Tab: that puts the tag inside the other one ("Moiz and Nyla"
-     inside "my movies"), and everything in it counts for the bigger tag too. (Or drag it there in the sidebar.)
-   Saved: a tag {kind "note", tag: true, title, parents: [tag ids]}; a snippet {kind "snip", note (its page), tags: [ids],
-   text (its wording now), versions: [{t, text}], gone (its words were deleted)}; a page's own tags: note.tags. --- */
+/* ===== INP: TAGGING, LEVELS, HOVERING.
+   - Select words and press TAB: the tag box opens. Type a tag and Enter (a new name makes the tag); Tab or Enter again
+     adds another; Escape closes. The tagged words are a PASSAGE (saved as a "snip"). Or drag the words onto a tag.
+   - A passage stays on its words as you write around it or rewrite inside it, and keeps every version of its wording.
+     Passages can overlap. Tagged words look like any other words until you hover over them.
+   - LEVELS: the Dochub is level 0, and so is anything untagged. A tag is level 2 to start with, and one more than the
+     biggest tag inside it; or whatever you set by hand. Words in a tag are one level below it (in a level 3 tag they're
+     level 2), unless you make them smaller (Tab on a line on a tag's page; Shift+Tab makes it bigger again).
+   - On a tag's page, select part of its name and press Tab to put it inside another tag (or drag it there in the sidebar).
+     A tag inside shows on the bigger tag's page as just its name; hover and Expand to see everything in it right there.
+   Saved: a tag {kind "note", tag: true, title, parents: [tag ids], level (by hand), sort, order}; a passage {kind "snip",
+   note "nhub", tags: [ids], lvl (by hand), text (its wording now), versions: [{t, text}], gone (its words were deleted)}. --- */
 
-// the snippet mark in the editor: a span carrying its snippet ids ("a b" where two overlap)
+// the passage mark in the editor: a span carrying its passage ids ("a b" where two overlap)
 {
   const Inline = Quill.import('blots/inline');
   class NSnip extends Inline {
@@ -19,33 +21,58 @@
   }
   NSnip.blotName = 'snip'; NSnip.tagName = 'SPAN'; NSnip.className = 'nsnip';
   Quill.register(NSnip, true);
+  // a tag inside the tag whose page this is: just its name, until you expand it
+  const BlockEmbed = Quill.import('blots/block/embed');
+  class NTagRef extends BlockEmbed {
+    static create(v) { const n = super.create(); n.dataset.v = v; n.setAttribute('contenteditable', 'false'); nRefDraw(n); return n; }
+    static value(n) { return n.dataset.v; }
+  }
+  NTagRef.blotName = 'ntag'; NTagRef.tagName = 'DIV'; NTagRef.className = 'ntref';
+  Quill.register(NTagRef, true);
 }
 
 const nTags = () => all.filter(x => x.kind === 'note' && x.tag);
 const nTagName = t => (t && t.title) || 'Untitled tag';
-const nSnips = () => all.filter(x => x.kind === 'snip');
+const nSnips = () => all.filter(x => x.kind === 'snip' && x.note === N_HUB);
 const nTagColor = t => auto('ntag' + key(nTagName(t)));
 const nKids = id => nTags().filter(t => (t.parents || []).includes(id));
 function nUnderTag(id) { const out = new Set([id]); let grew = true; while (grew) { grew = false; nTags().forEach(t => { if (!out.has(t.id) && (t.parents || []).some(p => out.has(p))) { out.add(t.id); grew = true; } }); } return out; }   // a tag and every tag inside it
+const nCount = id => { const u = nUnderTag(id); return nSnips().filter(s => !s.gone && s.tags.some(x => u.has(x))).length; };
 async function nMakeTag(name) {
-  const t = {id: qId('ng'), kind: 'note', tag: true, is_public: false, title: name.trim() || undefined, created: new Date().toISOString(), updated: new Date().toISOString(), words: 0, mins: 0};
+  const t = {id: qId('ng'), kind: 'note', tag: true, is_public: false, title: name.trim() || undefined, created: new Date().toISOString(), updated: new Date().toISOString()};
   return await nUpsert([t]) ? t : null;
 }
-const nTagChip = (t, extra = '') => { const c = nTagColor(t); return `<button class="chip ntchip" style="background:${c};color:${ink(c)}" data-act="nopen" data-v="${t.id}">${esc(nTagName(t))}${extra}</button>`; };
+const nTagChip = t => { const c = nTagColor(t); return `<button class="chip ntchip" style="background:${c};color:${ink(c)}" data-act="nopen" data-v="${t.id}">${esc(nTagName(t))}</button>`; };
 
-/* --- TAB: open the tag box on the selected words (or the selected part of the title) --- */
+/* --- levels --- */
+function nLevelAuto(t, seen = new Set()) { if (seen.has(t.id)) return 2; seen.add(t.id); const ks = nKids(t.id); return ks.length ? Math.max(2, 1 + Math.max(...ks.map(k => nLevel(k, new Set(seen))))) : 2; }
+const nLevel = (t, seen) => t.level || nLevelAuto(t, seen);
+// a passage: one below its biggest tag, or what you set
+function nSnipLevel(s) {
+  const auto = Math.max(0, ...s.tags.map(id => { const t = all.find(x => x.id === id); return t ? nLevel(t) - 1 : 0; }));
+  return s.lvl != null ? Math.min(s.lvl, auto) : auto;
+}
+const nCharLevel = attr => Math.max(0, ...String(attr).split(' ').map(id => { const s = all.find(x => x.id === id); return s ? nSnipLevel(s) : 0; }));
+
+/* --- TAB: tag the selected words (or the selected part of a tag's name); on a tag's page with nothing selected,
+       make the line's passage smaller (Tab) or bigger (Shift+Tab). Option + up/down moves it on a tag's page. --- */
 let nTB = null;
 function nTabKey(ev) {
-  if (ev.key !== 'Tab' || ev.shiftKey || nHist) return;
+  if (nHist) return;
   if (ev.target.id === 'nTitle') {
+    if (ev.key !== 'Tab' || ev.shiftKey) return;
     const i = ev.target; if (i.selectionStart === i.selectionEnd) return;
     ev.preventDefault(); ev.stopPropagation(); nTBOpen({target: 'title'}, i.getBoundingClientRect());
     return;
   }
-  const r = nQ.getSelection(); if (!r || !r.length) return;   // nothing selected: Tab works as usual
-  ev.preventDefault(); ev.stopImmediatePropagation();
-  const b = nQ.getBounds(r.index, r.length), box = nQ.root.getBoundingClientRect();
-  nTBOpen({target: 'text', index: r.index, length: r.length}, {left: box.left + b.left, bottom: box.top + b.bottom, top: box.top + b.top});
+  const r = nQ.getSelection(); if (!r) return;
+  if (ev.altKey && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && nView) { ev.preventDefault(); ev.stopImmediatePropagation(); nMoveItem(r.index, ev.key === 'ArrowUp' ? -1 : 1); return; }
+  if (ev.key !== 'Tab') return;
+  if (r.length && !ev.shiftKey) {
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    const b = nQ.getBounds(r.index, r.length), box = nQ.root.getBoundingClientRect();
+    nTBOpen({target: 'text', index: r.index, length: r.length}, {left: box.left + b.left, bottom: box.top + b.bottom, top: box.top + b.top});
+  } else if (nView) { ev.preventDefault(); ev.stopImmediatePropagation(); nLineLevel(r.index, ev.shiftKey ? 1 : -1); }
 }
 function nTBOpen(o, at) {
   nTB = {...o, snip: null, added: [], q: '', hi: -1};
@@ -69,34 +96,37 @@ function nTBList() {
 function nTBDraw() {
   const el = $('nTagBox'); if (!nTB) return;
   const items = nTBList(), hi = nTB.hi < 0 || !items.length ? -1 : nTB.hi % items.length;
-  const what = nTB.target === 'title' ? (all.find(x => x.id === nId) || {}).tag ? 'Put this tag inside' : 'Tag this whole page' : 'Tag these words';
+  const what = nTB.target === 'title' ? 'Put this tag inside' : 'Tag these words';
   el.innerHTML = `<small class="ntbh">${what}${nTB.added.length ? ': ' + nTB.added.map(id => esc(nTagName(all.find(x => x.id === id)))).join(', ') : ''}</small>
     <input id="nTBIn" value="${esc(nTB.q)}" placeholder="Tag name, then Enter" autocomplete="off" spellcheck="false">
     <div class="ntbl">${items.map((it, i) => `<button class="${i === hi ? 'hi' : ''}" data-ntb="${it.id || ''}" data-new="${esc(it.fresh || '')}">${it.html}</button>`).join('') || '<small class="mute">Type a name for a new tag.</small>'}</div>
     <small class="ntbk">Enter adds · Tab adds and stays · Esc closes</small>`;
   const i = $('nTBIn'); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
 }
-// some words become a snippet with these tags (an overlap with another snippet gets both snippets' ids)
-async function nTagRange(index, length, tags) {
-  const text = nQ.getText(index, length), s = {id: qId('sn'), kind: 'snip', is_public: false, note: nId, tags, created: new Date().toISOString(), text, versions: [{t: Date.now(), text}]};
-  nQ.updateContents(nSnipDelta(nQ.getContents(), index, length, s.id), 'user');
-  await nUpsert([s]); return s.id;
+// some words become a passage with these tags (on a tag's page: the same words in the Dochub)
+async function nTagSel(index, length, tags) {
+  let a = index, b = index + length;
+  if (nView) { const r = nViewRange(index, length); if (!r) { flash('Only words you have written can be tagged'); return null; } [a, b] = r; }
+  const text = (nView ? nDocText({cur: nDoc.ops}) : nQ.getText()).slice(a, b);
+  const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, tags, created: new Date().toISOString(), text, versions: [{t: Date.now(), text}]};
+  if (!await nUpsert([s])) return null;
+  if (!nView) nQ.updateContents(nSnipDelta(nQ.getContents(), a, b - a, s.id), 'user');
+  else { nHubApply(nSnipDelta(nDoc, a, b - a, s.id)); nQ.updateContents(nSnipDelta(nQ.getContents(), index, b - a, s.id), 'silent'); nDecor(); }
+  return s.id;
+}
+async function nPutInside(t, into) {
+  if (t.id === into.id || nUnderTag(t.id).has(into.id)) return flash("A tag can't go inside itself or one of its own tags");
+  await nUpsert([{...t, parents: [...new Set([...(t.parents || []), into.id])]}]); flash(`${nTagName(t)} is now inside ${nTagName(into)}`);
 }
 async function nTBPick(id, fresh) {
   let t = id ? all.find(x => x.id === id) : null;
   if (!t && fresh) { t = all.find(x => x.kind === 'note' && x.tag && key(nTagName(x)) === key(fresh)) || await nMakeTag(fresh); }
   if (!t || !nTB) return;
-  if (nTB.target === 'title') {
-    const p = all.find(x => x.id === nId);
-    if (p.tag) { if (t.id === p.id || nUnderTag(p.id).has(t.id)) return flash("A tag can't go inside itself or one of its own tags");
-      await nUpsert([{...p, parents: [...new Set([...(p.parents || []), t.id])]}]); flash(`${nTagName(p)} is now inside ${nTagName(t)}`); }
-    else { await nUpsert([{...p, tags: [...new Set([...(p.tags || []), t.id])]}]); flash(`Tagged this page ${nTagName(t)}`); }
-  } else {
-    if (!nTB.snip) nTB.snip = await nTagRange(nTB.index, nTB.length, [t.id]);   // the first tag makes the snippet
-    else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: [...new Set([...s.tags, t.id])]}]); }
-  }
+  if (nTB.target === 'title') await nPutInside(all.find(x => x.id === nId), t);
+  else if (!nTB.snip) nTB.snip = await nTagSel(nTB.index, nTB.length, [t.id]);   // the first tag makes the passage
+  else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: [...new Set([...s.tags, t.id])]}]); }
   nTB.added.push(t.id); nTB.q = ''; nTB.hi = -1;
-  nSide(); nInfo(); nTagView(); nTBDraw();
+  nSide(); nInfo(); nTagHead(); nDecor(); nTBDraw();
 }
 document.addEventListener('keydown', ev => {
   if (!nTB || ev.target.id !== 'nTBIn') return;
@@ -118,8 +148,8 @@ document.addEventListener('mousedown', ev => {
   if (!ev.target.closest('#nTagBox')) nTBClose(false);
 });
 
-/* --- typing over tagged words: what you type takes over their tag (so rewriting a tagged phrase is a new version of it,
-       not the end of it) --- */
+/* --- typing over tagged words in the Dochub: what you type takes over their tag (so rewriting a tagged phrase is a new
+       version of it, not the end of it) --- */
 function nKeepSnips(d, old) {
   let oldPos = 0, newPos = 0; const ins = [], del = [];
   for (const op of d.ops) {
@@ -130,22 +160,31 @@ function nKeepSnips(d, old) {
   ins.forEach(i => { const m = del.find(x => x.at === i.at || x.at === i.at + i.len); if (m) setTimeout(() => nQ.formatText(i.at, i.len, 'snip', m.snip, 'user')); });
 }
 
-/* --- keeping snippets in step with the writing: their wording now, and a new version whenever it changed --- */
+/* --- keeping passages in step with the writing: their wording now, and a new version whenever it changed --- */
 function nSnipSync() {
-  if (!nId || !nQ) return [];
-  const found = new Map(), end = new Map(), all1 = nQ.getText(); let pos = 0;
-  nQ.getContents().ops.forEach(op => { const s = op.attributes && op.attributes.snip, len = typeof op.insert === 'string' ? op.insert.length : 1;
+  if (!nDoc) return [];
+  const all1 = nDocText({cur: nDoc.ops}), found = new Map(), end = new Map(); let pos = 0;
+  nDoc.ops.forEach(op => { const s = op.attributes && op.attributes.snip, len = typeof op.insert === 'string' ? op.insert.length : 1;
     if (s && typeof op.insert === 'string') s.split(' ').forEach(id => {   // (the line breaks between its paragraphs belong to it too)
       const gap = end.has(id) ? all1.slice(end.get(id), pos) : ''; found.set(id, (found.get(id) || '') + (/^\n+$/.test(gap) ? gap : '') + op.insert); end.set(id, pos + len); });
     pos += len; });
-  return nSnips().filter(s => s.note === nId).map(s => {
+  return nSnips().map(s => {
     const text = found.get(s.id) || '', gone = !found.has(s.id);
     if (text === s.text && !!s.gone === gone) return null;
     return {...s, text: gone ? s.text : text, gone: gone || undefined, versions: gone ? s.versions : [...(s.versions || []), {t: Date.now(), text}]};
   }).filter(Boolean);
 }
+// a passage's words, as a document of their own
+const nSnipDoc = s => { const p = nSnipPos({cur: nDoc.ops}).get(s.id); return p ? nDoc.slice(p[0], p[1]) : new (nDelta())(); };
+// taking a passage's mark off its words
+function nSnipOffDelta(doc, id) {
+  let d = new (nDelta())();
+  doc.ops.forEach(o => { const l = typeof o.insert === 'string' ? o.insert.length : 1, had = o.attributes && o.attributes.snip;
+    d = had && had.split(' ').includes(id) ? d.retain(l, {snip: had.split(' ').filter(x => x !== id).join(' ') || null}) : d.retain(l); });
+  return d;
+}
 
-/* --- the side panel: the tags on the passage your cursor is in, and on this page --- */
+/* --- Details: the tags on the passage your cursor is in, and the tags this tag is inside --- */
 function nHere(i) {
   const box = $('nHere'); if (!box) return;
   const f = nQ.getFormat(i, 0).snip || (i > 0 && nQ.getFormat(i - 1, 1).snip);
@@ -154,34 +193,69 @@ function nHere(i) {
 }
 function nDocTagsHtml(n) {
   if (n.hub) return '';
-  const ts = n.tag ? (n.parents || []) : (n.tags || []);
-  if (!ts.length) return `<p class="mute qsmall">${n.tag ? 'Select part of its name and press Tab to put it inside another tag.' : 'Select part of the title and press Tab to tag the whole page.'}</p>`;
-  return `<p class="qsmall mute">${n.tag ? 'Inside' : 'This page is tagged'}</p><p class="qchips">${ts.map(id => { const t = all.find(x => x.id === id); return t ? `<span class="nchipw">${nTagChip(t)}<button class="x" data-act="nunpage" data-v="${id}" aria-label="Take it off">x</button></span>` : ''; }).join('')}</p>`;
+  const ts = n.parents || [];
+  if (!ts.length) return '<p class="mute qsmall">Select part of its name and press Tab to put it inside another tag.</p>';
+  return `<p class="qsmall mute">Inside</p><p class="qchips">${ts.map(id => { const t = all.find(x => x.id === id); return t ? `<span class="nchipw">${nTagChip(t)}<button class="x" data-act="nunpage" data-v="${id}" aria-label="Take it out">x</button></span>` : ''; }).join('')}</p>`;
 }
-
-let nOpenVer = new Set();
 // a tag that's deleted comes off everything
 function nTagGone(id) {
   return [...nSnips().filter(s => s.tags.includes(id)).map(s => ({...s, tags: s.tags.filter(x => x !== id)})),
-    ...all.filter(x => x.kind === 'note' && ((x.parents || []).includes(id) || (x.tags || []).includes(id))).map(x => ({...x, parents: x.parents && x.parents.filter(p => p !== id), tags: x.tags && x.tags.filter(p => p !== id)}))];
+    ...nTags().filter(x => (x.parents || []).includes(id)).map(x => ({...x, parents: x.parents.filter(p => p !== id)}))];
 }
+
+/* --- hovering over tagged words: they light up, and a card says where they come from --- */
+let nHovT = 0, nHovKey = '';
+function nHovShow(sp) {
+  const ids = sp.dataset.s.split(' ').filter(id => all.some(x => x.id === id)); if (!ids.length) return;
+  const st = $('nHovStyle') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nHovStyle'}));
+  st.textContent = ids.map(id => `#nEditor .nsnip[data-s~="${id}"]`).join(',') + '{background:rgba(232,181,46,.16);box-shadow:0 1px 0 rgba(232,181,46,.6)}';
+  const card = $('nHov'), r = sp.getClientRects()[0] || sp.getBoundingClientRect();
+  if (nHovKey !== ids.join(' ')) {
+    nHovKey = ids.join(' ');
+    card.innerHTML = ids.map(id => { const s = all.find(x => x.id === id), p = nSnipPos({cur: nDoc.ops}).get(id), t = p ? nTimes[p[0]] : null;
+      const tags = s.tags.filter(x => x !== nId).map(x => all.find(y => y.id === x)).filter(Boolean), v = (s.versions || []).filter((x, i, l) => i === 0 || x.text !== l[i - 1].text);
+      return `<div class="nhovs"><small>Level ${nSnipLevel(s)} · written ${nWhen(t || s.created)}${v.length > 1 ? ` · changed ${v.length - 1} time${v.length > 2 ? 's' : ''}` : ''}</small>
+        ${tags.length ? `<p class="qchips">${tags.map(nTagChip).join('')}</p>` : ''}${nView ? `<button class="link" data-act="nsrc" data-v="${id}">See it in the Dochub</button>` : ''}</div>`; }).join('');
+  }
+  card.hidden = false;
+  card.style.left = Math.max(8, Math.min(innerWidth - 300, r.left)) + 'px';
+  card.style.top = (r.bottom + 8 + 120 > innerHeight ? r.top - card.offsetHeight - 8 : r.bottom + 8) + 'px';
+}
+function nHovHide() { clearTimeout(nHovT); const c = $('nHov'); if (c) c.hidden = true; nHovKey = ''; const st = $('nHovStyle'); if (st) st.textContent = ''; }
+document.addEventListener('mouseover', ev => {
+  if (page !== 'inp' || !nQ || !ev.target.closest) return;
+  if (ev.target.closest('#nHov')) { clearTimeout(nHovT); return; }
+  const sp = ev.target.closest('#nEditor .nsnip'); if (!sp || nHist) return;
+  clearTimeout(nHovT); nHovShow(sp);
+});
+document.addEventListener('mouseout', ev => { if (page === 'inp' && ev.target.closest && ev.target.closest('#nEditor .nsnip, #nHov')) { clearTimeout(nHovT); nHovT = setTimeout(nHovHide, 300); } });
+document.addEventListener('keydown', () => { if (page === 'inp' && nHovKey) nHovHide(); });
+
+/* --- a tag inside a tag: its name; Expand shows everything in it (and the tags inside it the same way) --- */
+const nRefOpen = new Set();
+function nRefInner(k, base, seen) {
+  const open = nRefOpen.has(k.id) && !seen.has(k.id), s2 = new Set([...seen, k.id]);
+  return `<div class="ntrh"><button class="ntrn" data-act="nopen" data-v="${k.id}">${esc(nTagName(k))}</button><button class="ntrx" data-act="nrefx" data-v="${k.id}">${open ? 'Collapse' : 'Expand'}</button></div>${open ? `<div class="ntrb">${nItems(k).map(it => it.k ? `<div class="ntref" data-v="${it.k.id}" style="margin-left:${Math.max(0, base - nLevel(it.k)) * N_STEP}px">${nRefInner(it.k, base, s2)}</div>`
+      : `<p class="nrp" style="margin-left:${Math.max(0, base - nSnipLevel(it.s)) * N_STEP}px">${esc(nDocText({cur: nSnipDoc(it.s).ops})).replace(/\n/g, '<br>')}</p>`).join('') || '<p class="nrp mute">Nothing in it yet.</p>'}</div>` : ''}`;
+}
+function nRefDraw(n) { const k = all.find(x => x.id === n.dataset.v); n.innerHTML = k && nView ? nRefInner(k, nViewBase(), new Set([nId])) : k ? `<div class="ntrh"><span class="ntrn">${esc(nTagName(k))}</span></div>` : ''; }
 
 /* --- clicks --- */
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b || page !== 'inp') return;
   const a = b.dataset.act, v = b.dataset.v, k = b.dataset.k;
-  if (a === 'nver') { nOpenVer.has(v) ? nOpenVer.delete(v) : nOpenVer.add(v); nTagView(); }
-  else if (a === 'nunpage') { const p = all.find(x => x.id === nId); await nUpsert([p.tag ? {...p, parents: (p.parents || []).filter(x => x !== v)} : {...p, tags: (p.tags || []).filter(x => x !== v)}]); nSide(); nInfo(); nTagView(); }
+  if (a === 'nrefx') { nRefOpen.has(v) ? nRefOpen.delete(v) : nRefOpen.add(v); nQ.root.querySelectorAll(':scope > .ntref').forEach(nRefDraw); nDecor(); }
+  else if (a === 'nunpage') { const p = all.find(x => x.id === nId); await nUpsert([{...p, parents: (p.parents || []).filter(x => x !== v)}]); nSide(); nInfo(); nTagHead(); }
   else if (a === 'nuntag') {
     const s = all.find(x => x.id === v); if (!s) return;
     const left = s.tags.filter(x => x !== k);
     if (left.length) await nUpsert([{...s, tags: left}]);
-    else {   // its last tag: the words aren't a snippet any more
-      let pos = 0;
-      for (const op of nQ.getContents().ops) { const len = typeof op.insert === 'string' ? op.insert.length : 1, had = op.attributes && op.attributes.snip;
-        if (had && had.split(' ').includes(v)) { const rest = had.split(' ').filter(x => x !== v).join(' '); nQ.formatText(pos, len, 'snip', rest || false, 'user'); } pos += len; }
-      await qDel([v], 'Took the tag off');
+    else {   // its last tag: the words aren't a passage any more
+      if (!nView) nQ.updateContents(nSnipOffDelta(nQ.getContents(), v), 'user');
+      else { nHubApply(nSnipOffDelta(nDoc, v)); nQ.updateContents(nSnipOffDelta(nQ.getContents(), v), 'silent'); }
+      await nFlush(); await qDel([v], 'Took the tag off');
     }
-    const r = nQ.getSelection(); nHere(r ? r.index : 0); nSide(); nTagView();
+    if (nView) nRebuild();
+    const r = nQ.getSelection(); nHere(r ? r.index : 0); nSide(); nDecor();
   }
 });
