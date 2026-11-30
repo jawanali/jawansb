@@ -203,3 +203,16 @@ function qCalAfter() {   // after drawing: the week opens around 7am (or now)
   const s = $('qWScroll'); if (!s || qScrolled) return;
   qScrolled = true; s.scrollTop = Math.max(0, (qCur === qToday() ? Math.min(qMin(new Date().toISOString()) / 60 - 2, 17) : 7) * Q_HOUR);
 }
+
+/* --- double-click an empty spot on the calendar: a new log starting there. In the hours: at that time (15-minute steps,
+       an hour long to start with). In the top row or on a month's day: that date, no time. --- */
+document.addEventListener('dblclick', ev => {
+  if (page !== 'expro' || !ev.target.closest) return;
+  if (ev.target.closest('.qblk, .qchip, .qcard2, button, a, input')) return;   // on something already there: not a new one
+  const t = ev.target.closest('[data-qdrop]'); if (!t) return;
+  const day = t.dataset.qdrop;
+  if (t.dataset.qhours) {
+    const m = Math.max(0, Math.min(1425, Math.floor((ev.clientY - t.getBoundingClientRect().top) / Q_HOUR * 4) * 15)), e = Math.min(1439, m + 60);
+    openModal('e', null, {day, s: qHM(qAt(day, m)), e: qHM(qAt(day, e))});
+  } else openModal('e', null, {day});
+});
