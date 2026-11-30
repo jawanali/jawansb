@@ -1179,3 +1179,16 @@ textarea{
 .qmat{margin:6px 0 0;display:flex;gap:8px;align-items:center}.qmat input{width:auto}
 .qmoodrow .qrh{cursor:default}.qmoodrow .qrs .link{display:block;padding:0;font-size:11px;margin-left:auto}
 @media (max-width:600px){.qmgrid{gap:2px;padding-left:13px}.qmw{font-size:9px;padding:11px 0}}
+/* Open: a quest's sidequests folded under it; the whole row opens the Log form */
+.qop{padding:4px 8px 4px 6px}.qop .qcar{align-self:stretch}
+.qopkids{display:grid;gap:4px;margin:-2px 0 4px 26px}
+.qop.kid{border-left-width:2px;padding-left:10px}.qop.kid .qopn b{font-weight:500}
+.qopn:hover b{text-decoration:underline}
+/* the top row (things with a date but no time): its own band above the hours */
+.qwtop{background:color-mix(in srgb,var(--ink) 6%,transparent);border-top:1px solid var(--line);border-bottom:2px solid color-mix(in srgb,var(--ink) 25%,transparent)}
+.qwt{min-height:40px;padding:4px 3px}
+.qdband{display:grid;gap:4px;padding:6px;background:color-mix(in srgb,var(--ink) 6%,transparent);border-bottom:2px solid color-mix(in srgb,var(--ink) 25%,transparent);margin-bottom:4px}
+.qrow.notime .qrh{grid-template-columns:minmax(0,1fr) auto}
+/* the day: an opened line becomes its details (no second copy of its title) */
+.qrow.open .qcard2{border-top:0;background:transparent}
+.qop.kid{padding:0 8px 0 10px;background:transparent}.qop.kid .qopn{padding:4px 0}.qop.kid .qopn b{font-size:14px}.qopkids{gap:2px}

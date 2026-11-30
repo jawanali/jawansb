@@ -63,7 +63,7 @@ function qWeekHtml() {
           ${qOpenId === x.id ? qCardHtml(x) : ''}</div>`; }).join('')}</div>`;
   }).join('');
   const hours = [...Array(24)].map((_, h) => `<span style="top:${h * Q_HOUR}px">${h ? qClock(h * 60) : ''}</span>`).join('');
-  return `<div class="qweek" style="--n:${days.length}"><div class="qwrow"><span></span>${head}</div><div class="qwrow qwtop"><span class="qlbl">No time</span>${top}</div>
+  return `<div class="qweek" style="--n:${days.length}"><div class="qwrow"><span></span>${head}</div><div class="qwrow qwtop"><span class="qlbl"></span>${top}</div>
     <div class="qwscroll" id="qWScroll"><div class="qwrow qwgrid" style="height:${24 * Q_HOUR}px"><div class="qhrs">${hours}</div>${cols}</div></div></div>`;
 }
 
@@ -71,13 +71,17 @@ function qWeekHtml() {
 function qDayHtml() {
   const k = qCur, l = [...qLogsOn(k), ...qGOnDay(k), ...qMoodsOn(k)].sort(qOrder), subs = qLogs().filter(x => x.day === k && x.parentLog && qStateOf(x) !== 'archived');
   const q = qDayQol(k), x = qDayExp(k);
+  // one line per thing; opening it turns that line itself into its details
+  const row = it => { if (it.mood) return qMoodRow(it); const st = it.g ? 'gev' : qStateOf(it), mine = subs.filter(s => s.parentLog === it.id), open = qOpenId === it.id;
+    const attrs = `class="qrow ${st}${qLate(it) ? ' late' : ''}${open ? ' open' : ''}${it.dateOnly ? ' notime' : ''}" style="--c:${qColorOfLog(it)}"${it.g ? '' : ` draggable="true" data-qlog="${it.id}"`}`;
+    if (open) return `<div ${attrs}>${qCardHtml(it)}</div>`;
+    return `<div ${attrs}><button class="qrh" data-act="qcopen" data-v="${esc(it.id)}">
+        ${it.dateOnly ? '' : `<span class="qrt">${qClock(qLogMin(it))}${it.end ? '<br>' + qClock(qMin(it.end)) : ''}</span>`}
+        <span class="qrb"><b>${esc(it.title)}</b><small>${[it.g ? 'Google: ' + qGName(it.cal) : st === 'done' ? '' : st === 'due' && qLate(it) ? 'started?' : st, it.parentTitle ? 'in ' + it.parentTitle : '', mine.length ? `${mine.filter(s => qStateOf(s) === 'done').length} of ${mine.length} sidequests done` : ''].filter(Boolean).join(' · ')}</small></span>
+        <span class="qrs">${it.rating ? stars(it.rating) : ''}${(e => e ? `<em>${e > 0 ? '+' : ''}${e}</em>` : '')(it.g ? 0 : expOf(it))}</span></button></div>`; };
+  const band = l.filter(i => i.dateOnly), rest = l.filter(i => !i.dateOnly);
   return `<div class="qday" data-qdrop="${k}"><p class="mute qsmall">${[x ? `${x > 0 ? '+' : ''}${x} EXP` : '', q != null ? `quality of life ${q.toFixed(2)}` : ''].filter(Boolean).join(', ') || 'Nothing logged yet.'}</p>
-    ${l.map(it => { if (it.mood) return qMoodRow(it); const st = it.g ? 'gev' : qStateOf(it), mine = subs.filter(s => s.parentLog === it.id);
-      return `<div class="qrow ${st}${qLate(it) ? ' late' : ''}" style="--c:${qColorOfLog(it)}"${it.g ? '' : ` draggable="true" data-qlog="${it.id}"`}><button class="qrh" data-act="qcopen" data-v="${esc(it.id)}">
-        <span class="qrt">${it.dateOnly ? 'No time' : qClock(qLogMin(it))}${!it.dateOnly && it.end ? '<br>' + qClock(qMin(it.end)) : ''}</span>
-        <span class="qrb"><b>${esc(it.title)}</b><small>${[it.g ? 'Google: ' + qGName(it.cal) : st === 'done' ? '' : st === 'due' && qLate(it) ? 'started?' : st, it.parentTitle ? 'in ' + it.parentTitle : '', mine.length ? mine.map(s => s.title + (qStateOf(s) === 'done' ? '' : ' (due)')).join(', ') : ''].filter(Boolean).join(' · ')}</small></span>
-        <span class="qrs">${it.rating ? stars(it.rating) : ''}${(e => e ? `<em>${e > 0 ? '+' : ''}${e}</em>` : '')(it.g ? 0 : expOf(it))}</span></button>
-        ${qOpenId === it.id ? qCardHtml(it) : ''}</div>`; }).join('') || ''}
+    ${band.length ? `<div class="qdband">${band.map(row).join('')}</div>` : ''}${rest.map(row).join('')}
     <button class="qdayadd" data-act="qcnew" data-v="${k}">+ Log something on ${qFmt(k, {weekday: 'long'})}</button></div>`;
 }
 

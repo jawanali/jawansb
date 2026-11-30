@@ -40,19 +40,25 @@ function qQuestRow(q, d, where) {
 
 /* --- open: due, running, and repeating ones not done yet --- */
 function qOpenHtml() {
-  const t = qToday(), l = qOpen(), reps = qQuests().filter(q => q.repeat && !q.archived).map(q => {
+  const t = qToday(), l = qOpen(), ids = new Set(l.map(x => x.id)), reps = qQuests().filter(q => q.repeat && !q.archived).map(q => {
     const from = q.repeat.per === 'd' ? t : qMon(t), n = qLogsOf(q.id).filter(x => qStateOf(x) === 'done' && x.day >= from && x.day <= t).length;
     return n < q.repeat.n ? {q, n} : null; }).filter(Boolean);
   if (!l.length && !reps.length) return '';
-  const subsOf = x => { const q = qGet(x.quest), s = q ? qSubs(q.id) : []; if (!s.length) return ''; const k = qLogs().filter(y => y.parentLog === x.id || (y.of === x.id)); const done = s.filter(sq => k.some(y => y.quest === sq.id && qStateOf(y) === 'done')).length; return `${done} of ${s.length} sidequests`; };
+  // a quest's open sidequests sit under it, folded away until you open them
+  const kidsOf = x => l.filter(y => y.parentLog === x.id), tops = l.filter(x => !(x.parentLog && ids.has(x.parentLog)));
+  const subsOf = x => { const q = qGet(x.quest), s = q ? qSubs(q.id) : []; if (!s.length) return ''; const k = qLogs().filter(y => y.parentLog === x.id || y.of === x.id); const done = s.filter(sq => k.some(y => y.quest === sq.id && qStateOf(y) === 'done')).length; return `${done} of ${s.length} sidequests done`; };
   const when = x => qStateOf(x) === 'running' ? 'running since ' + qClock(qLogMin(x)) : x.day < t ? 'overdue, ' + qFmt(x.day, {month: 'short', day: 'numeric'}) : x.day === t ? 'today' + (x.dateOnly ? '' : ', ' + qClock(qLogMin(x))) : 'due ' + qFmt(x.day, {weekday: 'short', month: 'short', day: 'numeric'});
   const work = x => { const m = qLogs().filter(y => y.of === x.id && qStateOf(y) === 'done').reduce((s, y) => s + (y.minutes || 0), 0); return m ? dur(m) + ' so far' : ''; };
-  return `<div class="qopen"><h4 class="qh">OPEN</h4><div class="qopl">${l.map(x => `<div class="qop ${qStateOf(x)}${x.day < t && qStateOf(x) === 'due' ? ' over' : ''}" style="--c:${qColorOfLog(x)}" draggable="true" data-qlog="${x.id}">
-      <button class="qopn" data-act="qcgoto" data-v="${x.id}"><b>${esc(x.title)}</b><small>${[when(x), subsOf(x), work(x)].filter(Boolean).join(' · ')}</small></button>
-      <span class="qopb">${qStateOf(x) === 'running' ? `<button class="go" data-act="qcdone" data-v="${x.id}">DONE</button>` : `<button class="go2" data-act="qcwork" data-v="${x.id}">WORK ON IT</button><button class="go2" data-act="qcdone" data-v="${x.id}">DONE</button>`}</span></div>`).join('')}
-    ${reps.map(({q, n}) => `<div class="qop rep" style="--c:${qTypesOf(q)[0] ? qColor(qTypesOf(q)[0]) : '#888'}"><button class="qopn" data-act="qlpick" data-v="${q.id}"><b>${esc(q.title)}</b><small>${n} of ${q.repeat.n} ${q.repeat.per === 'd' ? 'today' : 'this week'}</small></button>
-      <span class="qopb"><button class="go2" data-act="qllog" data-v="${q.id}">LOG</button></span></div>`).join('')}</div></div>`;
+  // clicking a row opens the Log form on it, ready to mark it done (or keep it due)
+  const row = (x, kid) => { const k = kid ? [] : kidsOf(x), open = qOpenKids.has(x.id);
+    return `<div class="qop ${qStateOf(x)}${x.day < t && qStateOf(x) === 'due' ? ' over' : ''}${kid ? ' kid' : ''}" style="--c:${qColorOfLog(x)}" draggable="true" data-qlog="${x.id}">
+      ${k.length ? `<button class="qcar" data-act="qotog" data-v="${x.id}" aria-label="${open ? 'Hide' : 'Show'} its sidequests">${open ? '-' : '+'}</button>` : kid ? '' : '<span class="qcar"></span>'}
+      <button class="qopn" data-act="qcdone" data-v="${x.id}" title="Log it"><b>${esc(x.title)}</b><small>${[kid ? '' : when(x), subsOf(x), work(x)].filter(Boolean).join(' · ')}</small></button></div>
+      ${k.length && open ? `<div class="qopkids">${k.map(y => row(y, true)).join('')}</div>` : ''}`; };
+  return `<div class="qopen"><h4 class="qh">OPEN</h4><div class="qopl">${tops.map(x => row(x)).join('')}
+    ${reps.map(({q, n}) => `<div class="qop rep" style="--c:${qTypesOf(q)[0] ? qColor(qTypesOf(q)[0]) : '#888'}"><span class="qcar"></span><button class="qopn" data-act="qllog" data-v="${q.id}" title="Log it"><b>${esc(q.title)}</b><small>${n} of ${q.repeat.n} ${q.repeat.per === 'd' ? 'today' : 'this week'}</small></button></div>`).join('')}</div></div>`;
 }
+let qOpenKids = new Set();
 
 /* --- numbers --- */
 function qNumsHtml() {
@@ -97,6 +103,7 @@ document.addEventListener('click', ev => {
     if (a === 'qcgoto') { const l = qGet(v); qCur = l.day; qView = qView === 'year' || qView === 'month' ? 'week' : qView; qOpenId = v; qScrolled = false; renderExpro(); return; }
     return qCalClick(a, v, b);
   }
+  if (a === 'qotog') { qOpenKids.has(v) ? qOpenKids.delete(v) : qOpenKids.add(v); return renderExpro(); }
   if (a === 'qlnew') return openModal('e');
   if (a === 'qpsetup') { qSetup = !qSetup; return renderExpro(); }
   if (a === 'qltog') { qLibOpen.has(v) ? qLibOpen.delete(v) : qLibOpen.add(v); return renderExpro(); }
