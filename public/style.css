@@ -1109,7 +1109,12 @@ textarea{
 .qqline{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.qqline .chip{margin:0;border:0;font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:3px 10px}
 .qqline select{width:auto;flex:1 1 160px;padding:5px 8px;font-size:13px}
 .qsubs{margin-top:10px}.qsub{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
-.qsub b{flex:1;font-weight:500;min-width:0}.qsub .tag{padding:4px 9px;font-size:12px}.qsub.done b{text-decoration:none}
+.qsub b{flex:1;font-weight:500;min-width:0}
+.qsubn{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;background:none;border:0;padding:0;margin:0;text-align:left;color:inherit;font:inherit;cursor:pointer;text-transform:none;letter-spacing:0}
+.qsubn b{flex:0 1 auto}.qsubn small{color:var(--mute,#888);font-size:12px}
+.qsubp{display:grid;gap:8px;padding:8px 0 10px 12px;margin-bottom:4px;border-left:2px solid var(--line);border-bottom:1px solid var(--line)}
+.qsubp textarea{width:100%;min-height:0;font:inherit;padding:7px 8px}.qsubp .link{justify-self:start}
+.qsubw.open > .qsub{border-bottom:0}.qsub .tag{padding:4px 9px;font-size:12px}.qsub.done b{text-decoration:none}
 .qmini{font-size:17px;cursor:pointer;touch-action:none}
 .qwhen{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:8px}
 .qwhen label{margin:0}.qwhen input{padding:7px 8px}

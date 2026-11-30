@@ -17,7 +17,10 @@ function qFormOpen(old, pre) {
     lh: 0, lm: 0, f: JSON.parse(JSON.stringify(o.f || {})), subs: {}, newSub: [], of: o.of || pre.of || null, gsrc: o.gsrc || pre.gsrc, gtitle: o.gtitle || pre.gtitle, pubSet: !!old, sug: -1};
   const len = o.len || (o.dateOnly ? o.minutes : 0) || pre.len || 0; qF.lh = Math.floor(len / 60); qF.lm = len % 60;
   if (q && !old) $('t').value = q.title;
-  if (old) qLogs().filter(l => l.parentLog === old.id).forEach(l => { qF.subs[l.quest] = {state: qStateOf(l), rating: l.rating || 0, id: l.id}; });
+  if (old) qLogs().filter(l => l.parentLog === old.id).forEach(l => { const ln = l.len || (l.dateOnly ? l.minutes : 0) || 0;
+    qF.subs[l.quest] = {state: qStateOf(l), rating: l.rating || 0, id: l.id, day: l.day, s: l.start && !l.dateOnly ? qHM(l.start) : '', e: l.end ? qHM(l.end) : '', lh: Math.floor(ln / 60), lm: ln % 60,
+      note: l.desc || (l.html ? qPlain(l.html) : ''), note0: l.desc || (l.html ? qPlain(l.html) : ''),
+      own: l.day !== old.day || l.start !== old.start || !l.dateOnly}; });   // (own: it has its own date or time, apart from the quest's)
   if (!old && q) { $('pub').checked = qPubDefault(q); qFillLast(q); }
   if (!old && pre.done) qF.mode = 'done';
   $('tl').textContent = 'Quest';
@@ -29,8 +32,8 @@ function qFillLast(q) {
 }
 
 /* --- what the times say this is --- */
-function qWhen() {
-  const f = qF, now = Date.now(), soon = now + 2 * 6e4, len = f.lh * 60 + f.lm;
+function qWhen(f = qF) {   // (f: the form, or one sidequest opened inside it)
+  const now = Date.now(), soon = now + 2 * 6e4, len = f.lh * 60 + f.lm;
   let start = null, end = null, dateOnly = false;
   if (f.mode === 'now') { start = new Date(); end = null; }
   else if (f.s) { start = new Date(qAt(f.day, qHMmin(f.s))); if (f.e) { end = new Date(qAt(f.day, qHMmin(f.e))); if (end <= start) end = new Date(+end + 864e5); } else if (len) end = new Date(+start + len * 6e4); }
@@ -78,16 +81,36 @@ const Q_GEAR = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stro
 const Q_CLOCK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>';
 
 // sidequests come first: each can be done (with stars) or due as part of this log
+const qPlain = h => { const d = document.createElement('div'); d.innerHTML = h.replace(/<\/p>/g, '</p>\n'); return d.textContent.trim(); };
+// a sidequest's own when, in a few words (only when it has one)
+function qSubWhenTxt(c) {
+  if (!c.own) return '';
+  const w = qWhen({...c, mode: c.state || 'auto'});
+  return qFmt(qDay(w.start), {month: 'short', day: 'numeric'}) + (w.dateOnly ? '' : ', ' + qClock(qMin(w.start.toISOString())) + (w.end ? '-' + qClock(qMin(w.end.toISOString())) : ''));
+}
+// sidequests come first: each can be done (with stars) or due as part of this log; tap its name to open it right here
+// (its own date, start, end, length and a note; untouched, it goes with the quest's date)
 function qSubsHtml(q) {
   const subs = q ? qSubs(q.id).filter(x => !x.archived) : [];
-  const row = (id, name, cur) => `<div class="qsub${cur.state ? ' ' + cur.state : ''}"><b>${esc(name)}</b>
+  const row = (id, name, cur) => `<div class="qsubw${cur.open ? ' open' : ''}"><div class="qsub${cur.state ? ' ' + cur.state : ''}"><button class="qsubn" data-act="qgsubo" data-v="${id}" aria-expanded="${!!cur.open}"><b>${esc(name)}</b>${cur.own ? `<small>${esc(qSubWhenTxt(cur))}</small>` : ''}</button>
       <span class="qmini" data-qstar="${id}">${stars(cur.rating || 0)}</span>
-      <button class="tag${cur.state === 'done' ? ' on' : ''}" data-act="qgsub" data-k="done" data-v="${id}">Done</button><button class="tag${cur.state === 'due' ? ' on' : ''}" data-act="qgsub" data-k="due" data-v="${id}">Due</button></div>`;
+      <button class="tag${cur.state === 'done' ? ' on' : ''}" data-act="qgsub" data-k="done" data-v="${id}">Done</button><button class="tag${cur.state === 'due' ? ' on' : ''}" data-act="qgsub" data-k="due" data-v="${id}">Due</button></div>
+      ${cur.open ? qSubPanel(id, cur) : ''}</div>`;
   if (!q && !$('t').value.trim()) return '';
   return `<div class="qsubs">${subs.length || qF.newSub.length ? '<h4 class="qh">SIDEQUESTS</h4>' : ''}
     ${subs.map(x => row(x.id, x.title, qF.subs[x.id] || {})).join('')}
     ${qF.newSub.map((n, i) => row('new:' + i, n, qF.subs['new:' + i] || {state: 'done'})).join('')}
     <div class="qrowin"><input id="qgSub" placeholder="Add sidequest" maxlength="80" autocomplete="off"><button class="go2" data-act="qgsubadd">ADD</button></div></div>`;
+}
+function qSubPanel(id, c) {
+  const f = k => `data-qsub="${id}" data-k="${k}"`, day = c.own ? c.day : qF.day;
+  return `<div class="qsubp"><div class="qwhen">
+      <label>Date<input type="date" ${f('day')} value="${day || ''}"></label>
+      <label>Start<span class="nowrow"><input type="time" ${f('s')} value="${c.own ? c.s || '' : ''}"><button type="button" class="nowb" data-act="qgsubnow" data-v="${id}" data-k="s" title="Right now" aria-label="Right now">${Q_CLOCK}</button></span></label>
+      <label>End<span class="nowrow"><input type="time" ${f('e')} value="${c.own ? c.e || '' : ''}"><button type="button" class="nowb" data-act="qgsubnow" data-v="${id}" data-k="e" title="Right now" aria-label="Right now">${Q_CLOCK}</button></span></label>
+      <label>Length<span class="qlen"><input type="number" min="0" max="48" ${f('lh')} value="${c.own && c.lh || ''}" placeholder="0">h<input type="number" min="0" max="59" ${f('lm')} value="${c.own && c.lm || ''}" placeholder="0">m</span></label></div>
+    <textarea ${f('note')} rows="2" placeholder="Notes">${esc(c.note || '')}</textarea>
+    ${c.own ? `<button class="link" data-act="qgsubsame" data-v="${id}">Same date as the quest</button>` : ''}</div>`;
 }
 
 // one field, by kind. Values live in qF.f[field id]
@@ -117,6 +140,10 @@ function qFormRead() {
   if (!qF || !$('qgDay')) return;
   qF.day = $('qgDay').value || qToday(); if (qF.mode !== 'now') { qF.s = $('qgS').value; qF.e = $('qgE').value; }
   qF.lh = Math.max(0, +$('qgLH').value || 0); qF.lm = Math.max(0, +$('qgLM').value || 0);
+  $('secs').querySelectorAll('[data-qsub]').forEach(x => { const c = qF.subs[x.dataset.qsub] || (qF.subs[x.dataset.qsub] = {}), k = x.dataset.k, v = k === 'lh' || k === 'lm' ? Math.max(0, +x.value || 0) : x.value;
+    if (k === 'note') { c.note = v; return; }
+    const was = c.own ? c[k] : k === 'day' ? qF.day : k === 'lh' || k === 'lm' ? 0 : '';
+    if (v !== was && !(k === 'day' && !v)) { if (!c.own) { c.day = qF.day; c.s = ''; c.e = ''; c.lh = 0; c.lm = 0; c.own = true; } c[k] = v; if (!c.state) c.state = qWhen({...c, mode: 'auto'}).state === 'due' ? 'due' : 'done'; } });
   $('secs').querySelectorAll('[data-qv]').forEach(x => { const v = x.value.trim(); qF.f[x.dataset.qv] = x.type === 'number' ? (v === '' ? undefined : +v) : v || undefined; });
   $('secs').querySelectorAll('[data-qs]').forEach(x => { const [id, i, k] = x.dataset.qs.split(':'); const l = qF.f[id] = qF.f[id] && qF.f[id].length ? qF.f[id] : [{w: '', r: ''}]; (l[+i] = l[+i] || {w: '', r: ''})[k] = x.value; });
 }
@@ -160,9 +187,11 @@ async function qFormSave(asDraft) {
       if (!v.state) { if (old) await qDel([old.id], `Took ${sq.title} off this log`); continue; }
       const st = qStamp(sq.parents ? sq : {...sq, parents: [qid]}), was = all.find(x => x.id === o.id);
       // a sidequest given its own date or time (in its own Log form) keeps it; otherwise it goes with its quest
-      const own = old && was && (old.day !== was.day || old.start !== was.start || !old.dateOnly);
-      const when = own ? {day: old.day, start: old.start, end: old.end, dateOnly: old.dateOnly, minutes: old.minutes} : {day: o.day, start: o.start, end: null, dateOnly: true, minutes: undefined};
-      saves.push({...(old || {id: qId('lg'), is_public: o.is_public, logged: new Date().toISOString()}), ...st, parentLog: o.id, parentTitle: o.title, ...when,
+      const sw = v.own && qWhen({...v, mode: v.state});
+      const when = sw ? {day: qDay(sw.start), start: sw.start.toISOString(), end: sw.end ? sw.end.toISOString() : null, dateOnly: sw.dateOnly || undefined, minutes: sw.minutes || undefined, len: sw.len || undefined}
+        : {day: o.day, start: o.start, end: null, dateOnly: true, minutes: undefined, len: undefined};
+      const note = (v.note || '').trim(), nt = note !== (v.note0 || '') ? {desc: note || undefined, html: note ? note.split('\n').map(x => `<p>${esc(x) || '<br>'}</p>`).join('') : undefined} : {};
+      saves.push({...(old || {id: qId('lg'), is_public: o.is_public, logged: new Date().toISOString()}), ...st, parentLog: o.id, parentTitle: o.title, ...when, ...nt,
         state: v.state, rating: v.rating || undefined, num: v.state === 'done' && o.is_public ? (old && old.num) || n++ : old && old.num});
     }
     if (saves.length) await qPut(saves);
@@ -176,6 +205,9 @@ document.addEventListener('click', ev => {
   if (a === 'qgmode') { qF.mode = qF.mode === v ? 'auto' : v; if (v === 'now') { qF.day = qToday(); qF.e = ''; } }
   else if (a === 'qgnow') { const hm = qHM(new Date().toISOString()); qF.day = qF.day || qToday(); if (v === 's') { qF.s = hm; qF.e = ''; qF.mode = 'auto'; qF.day = qToday(); } else { qF.e = hm; qF.day = qToday(); if (qF.mode === 'now') qF.mode = 'auto'; } }
   else if (a === 'qgsub') { const c = qF.subs[v] || (qF.subs[v] = {}); c.state = c.state === k ? null : k; }
+  else if (a === 'qgsubo') { const c = qF.subs[v] || (qF.subs[v] = {}); c.open = !c.open; }
+  else if (a === 'qgsubsame') { const c = qF.subs[v]; if (c) c.own = false; }
+  else if (a === 'qgsubnow') { const c = qF.subs[v] || (qF.subs[v] = {}); if (!c.own) { c.s = ''; c.e = ''; c.lh = 0; c.lm = 0; c.own = true; } c.day = qToday(); c[k] = qHM(new Date().toISOString()); if (k === 's') c.e = ''; if (!c.state || k === 'e') c.state = k === 'e' ? 'done' : c.state || 'done'; }
   else if (a === 'qgsubadd') { const n = $('qgSub').value.trim(); if (n) { qF.newSub.push(n); qF.subs['new:' + (qF.newSub.length - 1)] = {state: 'done'}; } }
   else if (a === 'qgtx') qF.types = qF.types.filter(x => x !== v);
   else if (a === 'qgquest') return qQuestOpen(qF.qid, () => { qFormDraw(); drawDraft(); });
@@ -211,7 +243,7 @@ $('secs').addEventListener('change', ev => {
   if (!qF || draft.kind !== 'e') return;
   const id = ev.target.id;
   if (id === 'qgParent') { qFormRead(); qF.parent = ev.target.value; qFormDraw(); }
-  else if (['qgDay', 'qgS', 'qgE', 'qgLH', 'qgLM'].includes(id)) { qFormRead(); qFormDraw(); }
+  else if (['qgDay', 'qgS', 'qgE', 'qgLH', 'qgLM'].includes(id) || (ev.target.dataset.qsub && ev.target.dataset.k !== 'note')) { qFormRead(); qFormDraw(); }
 });
 $('secs').addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' || !qF) return;
