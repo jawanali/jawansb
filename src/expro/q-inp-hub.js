@@ -66,32 +66,10 @@ function nLand() {
   nCursor(at); nHere(at);
 }
 
-/* --- what's drawn around the writing: indentation for levels, and the days in the Dochub's margin --- */
+/* --- what's drawn around the writing: the days in the Dochub's margin --- */
 let nDecT = 0;
 const nDecor = () => { clearTimeout(nDecT); nDecT = setTimeout(() => { nIndent(); nDaysNow(); nGrips(); }, 120); };
-function nIndent() {
-  if (!nQ) return;
-  const st = $('nLvStyle') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nLvStyle'}));
-  const lv = []; let cur = -1;   // each line's level: the biggest of the words on it (-1: nothing on it)
-  nQ.getContents().ops.forEach(o => {
-    if (typeof o.insert !== 'string') { if (o.insert.ntag) lv.push({kid: o.insert.ntag}); else cur = Math.max(cur, 0); return; }
-    const L = o.attributes && o.attributes.snip ? nCharLevel(o.attributes.snip) : 0;
-    o.insert.split('\n').forEach((p, k, l) => { if (p) cur = Math.max(cur, L); if (k < l.length - 1) { lv.push({l: cur}); cur = -1; } });
-  });
-  const base = nView ? nViewBase() : Math.max(0, ...lv.filter(x => !x.kid && x.l >= 0).map(x => x.l)), r = nQ.getSelection(), here = r ? nQ.getLine(r.index)[0] : null, idx = new Map();
-  [...nQ.root.children].forEach((c, i) => { idx.set(c, i + 1); if (/^(OL|UL)$/.test(c.tagName)) [...c.children].forEach((li, j) => idx.set(li, j + 1)); });
-  const sel = n => n.parentNode === nQ.root ? `#nEditor .ql-editor > :nth-child(${idx.get(n)})` : `#nEditor .ql-editor > :nth-child(${idx.get(n.parentNode)}) > :nth-child(${idx.get(n)})`;
-  const css = [];
-  nQ.getLines().forEach((line, i) => {
-    const x = lv[i]; if (!x || !idx.has(line.domNode)) return;
-    let d;
-    if (x.kid) { const k = all.find(y => y.id === x.kid); d = k ? base - nLevel(k) : 0; }
-    else if (x.l < 0) d = !nView ? base : line === here && nView.nextLvl != null ? base - nView.nextLvl : 0;   // (an empty line: where what you write there will go)
-    else d = base - x.l;
-    d = Math.min(8, d); if (d > 0) css.push(`${sel(line.domNode)}{margin-left:${d * N_STEP}px}`);
-  });
-  st.textContent = css.join('\n');
-}
+function nIndent() { const st = $('nLvStyle'); if (st) st.textContent = ''; }   // (no indentation: a passage's level shows when you hover over it)
 function nDaysNow() {
   const box = $('nDays'); if (!box || !nQ) return;
   if (nId !== N_HUB || nHist) { box.innerHTML = ''; return; }

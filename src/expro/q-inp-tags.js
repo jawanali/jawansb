@@ -264,8 +264,8 @@ document.addEventListener('keydown', ev => { if (page === 'inp' && nHovKey && !e
 const nRefOpen = new Set();
 function nRefInner(k, base, seen) {
   const open = nRefOpen.has(k.id) && !seen.has(k.id), s2 = new Set([...seen, k.id]);
-  return `<div class="ntrh"><button class="ntrn" data-act="nopen" data-v="${k.id}">${esc(nTagName(k))}</button><button class="ntrx" data-act="nrefx" data-v="${k.id}">${open ? 'Collapse' : 'Expand'}</button></div>${open ? `<div class="ntrb">${nItems(k).map(it => it.k ? `<div class="ntref" data-v="${it.k.id}" style="margin-left:${Math.max(0, base - nLevel(it.k)) * N_STEP}px">${nRefInner(it.k, base, s2)}</div>`
-      : `<p class="nrp" style="margin-left:${Math.max(0, base - nSnipLevel(it.s)) * N_STEP}px">${esc(nDocText({cur: nSnipDoc(it.s).ops})).replace(/\n/g, '<br>')}</p>`).join('') || '<p class="nrp mute">Nothing in it yet.</p>'}</div>` : ''}`;
+  return `<div class="ntrh"><button class="ntrn" data-act="nopen" data-v="${k.id}">${esc(nTagName(k))}</button><button class="ntrx" data-act="nrefx" data-v="${k.id}">${open ? 'Collapse' : 'Expand'}</button></div>${open ? `<div class="ntrb">${nItems(k).map(it => it.k ? `<div class="ntref" data-v="${it.k.id}">${nRefInner(it.k, base, s2)}</div>`
+      : `<p class="nrp">${esc(nDocText({cur: nSnipDoc(it.s).ops})).replace(/\n/g, '<br>')}</p>`).join('') || '<p class="nrp mute">Nothing in it yet.</p>'}</div>` : ''}`;
 }
 function nRefDraw(n) { const k = all.find(x => x.id === n.dataset.v); n.innerHTML = k && nView ? nRefInner(k, nViewBase(), new Set([nId])) : k ? `<div class="ntrh"><span class="ntrn">${esc(nTagName(k))}</span></div>` : ''; }
 
