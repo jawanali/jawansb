@@ -52,11 +52,12 @@ function qOpenHtml() {
   const when = x => qStateOf(x) === 'running' ? 'running since ' + qClock(qLogMin(x)) : x.day < t ? 'overdue, ' + qFmt(x.day, {month: 'short', day: 'numeric'}) : x.day === t ? 'today' + (x.dateOnly ? '' : ', ' + qClock(qLogMin(x))) : 'due ' + qFmt(x.day, {weekday: 'short', month: 'short', day: 'numeric'});
   const work = x => { const m = qLogs().filter(y => y.of === x.id && qStateOf(y) === 'done').reduce((s, y) => s + (y.minutes || 0), 0); return m ? dur(m) + ' so far' : ''; };
   // clicking a row opens it in the Log form as it is (Mark as done there when it's done)
-  const row = (x, kid) => { const k = kid ? [] : kidsOf(x), open = qOpenKids.has(x.id);
+  // sidequests are rows like any quest (due date, their own sidequests, time so far), just set in under their quest
+  const row = (x, kid, seen = new Set()) => { const k = seen.has(x.id) ? [] : kidsOf(x), open = qOpenKids.has(x.id), s2 = new Set([...seen, x.id]);
     return `<div class="qop ${qStateOf(x)}${x.day < t && qStateOf(x) === 'due' ? ' over' : ''}${kid ? ' kid' : ''}" style="--c:${qColorOfLog(x)}" draggable="true" data-qlog="${x.id}">
-      ${k.length ? `<button class="qcar" data-act="qotog" data-v="${x.id}" aria-label="${open ? 'Hide' : 'Show'} its sidequests">${open ? '-' : '+'}</button>` : kid ? '' : '<span class="qcar"></span>'}
-      <button class="qopn" data-act="qcedit" data-v="${x.id}" title="Open it in the Log form"><b>${esc(x.title)}</b><small>${[kid ? '' : qStateOf(x) === 'done' ? 'done' : when(x), subsOf(x), work(x)].filter(Boolean).join(' · ')}</small></button></div>
-      ${k.length && open ? `<div class="qopkids">${k.map(y => row(y, true)).join('')}</div>` : ''}`; };
+      ${k.length ? `<button class="qcar" data-act="qotog" data-v="${x.id}" aria-label="${open ? 'Hide' : 'Show'} its sidequests">${open ? '-' : '+'}</button>` : '<span class="qcar"></span>'}
+      <button class="qopn" data-act="qcedit" data-v="${x.id}" title="Open it in the Log form"><b>${esc(x.title)}</b><small>${[qStateOf(x) === 'done' ? 'done' : when(x), subsOf(x), work(x)].filter(Boolean).join(' · ')}</small></button></div>
+      ${k.length && open ? `<div class="qopkids">${k.map(y => row(y, true, s2)).join('')}</div>` : ''}`; };
   return `<div class="qopen"><h4 class="qh">OPEN</h4><div class="qopl">${tops.map(x => row(x)).join('')}
     ${reps.map(({q, n}) => `<div class="qop rep" style="--c:${qTypesOf(q)[0] ? qColor(qTypesOf(q)[0]) : '#888'}"><span class="qcar"></span><button class="qopn" data-act="qllog" data-v="${q.id}" title="Log it"><b>${esc(q.title)}</b><small>${n} of ${q.repeat.n} ${q.repeat.per === 'd' ? 'today' : 'this week'}</small></button></div>`).join('')}</div></div>`;
 }

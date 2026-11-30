@@ -105,12 +105,17 @@ function nTBDraw() {
 }
 // some words become a passage with these tags (on a tag's page: the same words in the Dochub)
 async function nTagSel(index, length, tags) {
-  let a = index, b = index + length;
-  if (nView) { const r = nViewRange(index, length); if (!r) { flash('Edited words can\'t be tagged yet: tag them in the Dochub'); return null; } [a, b] = r; }
-  const text = (nView ? nDocText({cur: nDoc.ops}) : nQ.getText()).slice(a, b);
-  const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, tags, created: new Date().toISOString(), text, versions: [{t: Date.now(), text}]};
+  let a = index, b = index + length, src = null;
+  if (nView) { const r = nViewRange(index, length); if (!r) { flash('Only words you have written can be tagged'); return null; } ({a, b, src} = r); }
+  const par = src && all.find(x => x.id === src), pd = par && new (nDelta())(par.cur || []);
+  const text = (pd ? nDocText({cur: pd.ops}) : nView ? nDocText({cur: nDoc.ops}) : nQ.getText()).slice(a, b);
+  const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, in: src || undefined, tags, created: new Date().toISOString(), text, versions: [{t: Date.now(), text}]};
   if (!await nUpsert([s])) return null;
   if (!nView) nQ.updateContents(nSnipDelta(nQ.getContents(), a, b - a, s.id), 'user');
+  else if (pd) {   // words in an edited version: the new passage lives there (marked in that version's words)
+    par.cur = pd.compose(nSnipDelta(pd, a, b - a, s.id)).ops; nOwnDirty.add(par.id); nDirty = true; nSoon();
+    nQ.updateContents(nSnipDelta(nQ.getContents(), index, b - a, s.id), 'silent'); nDecor();
+  }
   else { nHubApply(nSnipDelta(nDoc, a, b - a, s.id)); nQ.updateContents(nSnipDelta(nQ.getContents(), index, b - a, s.id), 'silent'); nDecor(); }
   return s.id;
 }
@@ -169,6 +174,11 @@ function nSnipSync() {
       const gap = end.has(id) ? all1.slice(end.get(id), pos) : ''; found.set(id, (found.get(id) || '') + (/^\n+$/.test(gap) ? gap : '') + op.insert); end.set(id, pos + len); });
     pos += len; });
   return nSnips().map(s => {
+    if (s.in && !s.cur) {   // tagged inside an edited version: its words there
+      const r = nSrcRange(s), gone = !r, text = r ? nDocText({cur: nSrcDoc(s).slice(r[0], r[1]).ops}) : s.text;
+      if (text === s.text && !!s.gone === gone) return null;
+      return {...s, text, gone: gone || undefined, versions: gone ? s.versions : [...(s.versions || []), {t: Date.now(), text}]};
+    }
     if (s.cur) {   // an edited version: its own words are what count
       const text = nDocText({cur: s.cur}); if (text === s.text && !nOwnDirty.has(s.id)) return null;
       nOwnDirty.delete(s.id); return {...s, text, gone: undefined, versions: text === s.text ? s.versions : [...(s.versions || []), {t: Date.now(), text}]};
@@ -179,7 +189,7 @@ function nSnipSync() {
   }).filter(Boolean);
 }
 // a passage's words, as a document of their own
-const nSnipDoc = s => { if (s.cur) return new (nDelta())(s.cur); const p = nSnipPos({cur: nDoc.ops}).get(s.id); return p ? nDoc.slice(p[0], p[1]) : new (nDelta())(); };
+const nSnipDoc = s => { if (s.cur) return new (nDelta())(s.cur); const p = nSrcRange(s); return p ? nSrcDoc(s).slice(p[0], p[1]) : new (nDelta())(); };
 // taking a passage's mark off its words
 function nSnipOffDelta(doc, id) {
   let d = new (nDelta())();
@@ -213,13 +223,14 @@ function nTagGone(id) {
 let nHovT = 0, nHovKey = '', nHovSpan = null;
 const nHovOpen = new Set();
 function nHovCard(id) {
-  const s = all.find(x => x.id === id), p = nSnipPos({cur: nDoc.ops}).get(id), t = p ? nTimes[p[0]] : null;
+  const s = all.find(x => x.id === id), p = s.in ? null : nSnipPos({cur: nDoc.ops}).get(id), t = p ? nTimes[p[0]] : null, from = s.in && all.find(x => x.id === s.in);
   const tags = s.tags.filter(x => x !== nId).map(x => all.find(y => y.id === x)).filter(Boolean), v = (s.versions || []).filter((x, i, l) => i === 0 || x.text !== l[i - 1].text);
   let h = `<small>Level ${nSnipLevel(s)} · written ${nWhen(t || s.created)}${s.cur ? ' · edited' : ''}</small>${tags.length ? `<p class="qchips">${tags.map(nTagChip).join('')}</p>` : ''}`;
   if (nView) {
     if (v.length > 1) h += `<button class="link" data-act="nhver" data-v="${id}">${nHovOpen.has(id) ? 'Hide the edit history' : `Edit history (${v.length - 1} change${v.length > 2 ? 's' : ''})`}</button>`
       + (nHovOpen.has(id) ? `<ol class="nvers">${v.map((x, i) => `<li class="${i < v.length - 1 ? 'old' : ''}"><small>${i === 0 ? 'When tagged' : i === v.length - 1 ? 'Now' : 'Edited'} · ${nWhen(x.t)}</small><span>${esc(x.text)}</span></li>`).join('')}</ol>` : '');
-    h += p ? `<button class="link" data-act="nsrc" data-v="${id}">${s.cur ? 'See the original in the Dochub' : 'See it in the Dochub'}</button>` : '<small>Its original words were deleted from the Dochub.</small>';
+    h += from ? `<button class="link" data-act="nedv" data-v="${from.id}" data-k="${from.tags[0] || ''}">See the edited passage it was tagged in</button>`
+      : p ? `<button class="link" data-act="nsrc" data-v="${id}">${s.cur ? 'See the original in the Dochub' : 'See it in the Dochub'}</button>` : '<small>Its original words were deleted from the Dochub.</small>';
   } else if (s.cur) {
     const home = s.tags.map(x => all.find(y => y.id === x)).filter(Boolean)[0];
     h += `<small>Edited${home ? ' in ' + esc(nTagName(home)) : ''}${s.forked ? ' since ' + nWhen(s.forked) : ''}:</small><p class="nhovq">${esc((s.text || '').slice(0, 220))}${(s.text || '').length > 220 ? '...' : ''}</p>
@@ -270,7 +281,8 @@ document.addEventListener('click', async ev => {
     const left = s.tags.filter(x => x !== k);
     if (left.length) await nUpsert([{...s, tags: left}]);
     else {   // its last tag: the words aren't a passage any more
-      if (!nView) nQ.updateContents(nSnipOffDelta(nQ.getContents(), v), 'user');
+      if (s.in) { const par = all.find(x => x.id === s.in); if (par && par.cur) { const pd = new (nDelta())(par.cur); par.cur = pd.compose(nSnipOffDelta(pd, v)).ops; nOwnDirty.add(par.id); nDirty = true; } if (nView) nQ.updateContents(nSnipOffDelta(nQ.getContents(), v), 'silent'); }
+      else if (!nView) nQ.updateContents(nSnipOffDelta(nQ.getContents(), v), 'user');
       else { nHubApply(nSnipOffDelta(nDoc, v)); nQ.updateContents(nSnipOffDelta(nQ.getContents(), v), 'silent'); }
       await nFlush(); await qDel([v], 'Took the tag off');
     }

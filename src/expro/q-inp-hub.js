@@ -43,6 +43,10 @@ function nSnipDelta(doc, at, len, id) {
   return d;
 }
 
+// where a passage's words are: the Dochub, or (if it was tagged inside an edited version) that edited version
+const nSrcDoc = s => { if (!s.in) return nDoc; const p = all.find(x => x.id === s.in); return new (nDelta())((p && p.cur) || []); };
+const nSrcRange = s => nSnipPos({cur: s.in ? ((all.find(x => x.id === s.in) || {}).cur || []) : nDoc.ops}).get(s.id) || null;
+
 /* --- making the Dochub (the first time INP opens) --- */
 let nHubBusy = null;
 const nHubEnsure = () => nHub() ? Promise.resolve() : nHubBusy || (nHubBusy = nUpsert([{id: N_HUB, kind: 'note', hub: true, is_public: false, cur: [{insert: '\n'}], text: '', words: 0, mins: 0, created: new Date().toISOString(), updated: new Date().toISOString()}]).finally(() => { nHubBusy = null; }));
@@ -111,9 +115,9 @@ const nViewBase = () => { const t = nView && all.find(x => x.id === nView.tag); 
 const nSegId = x => x.kid || x.snip;
 function nItems(t, mode) {
   mode = mode || (t.sort === 'custom' ? 'custom' : 'chrono');
-  const pos = nSnipPos({cur: nDoc.ops}), when = s => { const p = pos.get(s.id); return (p && nTimes[p[0]]) || +new Date(s.created); };
-  const first = k => Math.min(+new Date(k.created) || Infinity, ...[...nUnderTag(k.id)].flatMap(id => nSnips().filter(s => s.tags.includes(id) && (pos.has(s.id) || s.cur)).map(when)));
-  const l = [...nSnips().filter(s => s.tags.includes(t.id) && (pos.has(s.id) || s.cur)).map(s => ({id: s.id, s, t: when(s)})), ...nKids(t.id).map(k => ({id: k.id, k, t: first(k)}))];
+  const pos = nSnipPos({cur: nDoc.ops}), when = s => { const p = !s.in && pos.get(s.id); return (p && nTimes[p[0]]) || +new Date(s.created); }, has = s => s.cur || (s.in ? nSrcRange(s) : pos.has(s.id));
+  const first = k => Math.min(+new Date(k.created) || Infinity, ...[...nUnderTag(k.id)].flatMap(id => nSnips().filter(s => s.tags.includes(id) && has(s)).map(when)));
+  const l = [...nSnips().filter(s => s.tags.includes(t.id) && has(s)).map(s => ({id: s.id, s, t: when(s)})), ...nKids(t.id).map(k => ({id: k.id, k, t: first(k)}))];
   l.sort((a, b) => a.t - b.t);
   if (mode === 'custom') { const ord = t.order || [], at = id => { const i = ord.indexOf(id); return i < 0 ? 1e9 : i; }; l.sort((a, b) => at(a.id) - at(b.id)); }
   return l;
@@ -126,6 +130,11 @@ function nViewBuild() {
       const c = new (nDelta())(it.s.cur);
       segs.push({snip: it.s.id, vs: d.length(), len: c.length(), own: true});
       d = d.concat(c.compose(nSnipDelta(c, 0, c.length(), it.s.id))).insert('\n'); return;
+    }
+    if (it.s.in) {   // tagged inside an edited version: its words, from there
+      const r = nSrcRange(it.s); if (!r) return;
+      segs.push({snip: it.s.id, vs: d.length(), len: r[1] - r[0], a: r[0], inSrc: it.s.in});
+      d = d.concat(nSrcDoc(it.s).slice(r[0], r[1])).insert('\n'); return;
     }
     const [a, b] = pos.get(it.s.id);
     segs.push({snip: it.s.id, vs: d.length(), len: b - a, a, fresh: nFresh.has(it.s.id) || undefined});
@@ -141,14 +150,19 @@ function nRebuild() {
   nViewBuild();
   const ns = id && nView.segs.find(x => nSegId(x) === id); if (r) nQ.setSelection(ns ? ns.vs + Math.min(off, ns.len) : Math.min(r.index, nQ.getLength() - 1), 0, 'silent');
 }
-const nViewToHub = i => { const s = nSegAt(i); return s && !s.own ? s.a + i - s.vs : null; };
-function nViewRange(i, len) { const s = nView.segs.find(x => !x.kid && x.vs <= i && i < x.vs + x.len); if (!s || s.own) return null; const e = Math.min(i + len, s.vs + s.len); return [s.a + i - s.vs, s.a + e - s.vs]; }
+const nViewToHub = i => { const s = nSegAt(i); return s && !s.own && !s.inSrc ? s.a + i - s.vs : null; };
+// some words on a tag's page, where they really are: in the Dochub (src none) or in a passage's edited version (src: its id)
+function nViewRange(i, len) {
+  const s = nView.segs.find(x => !x.kid && x.vs <= i && i < x.vs + x.len); if (!s) return null;
+  const e = Math.min(i + len, s.vs + s.len), base = s.own ? 0 : s.a;
+  return {a: base + i - s.vs, b: base + e - s.vs, src: s.own ? s.snip : s.inSrc};
+}
 // an edit on a tag's page: new writing goes into the Dochub (returns the Dochub's change, already applied to it);
 // a change to a passage that was already there goes into its edited version instead
 function nViewChange(d) {
   const V = nView; if (!V) return null;
   const D = nDelta(), touched = new Set(); let p = 0, total = new D(), own = false;
-  const hub = (hd, cur) => { if (!hd.ops.length) return; nDoc = nDoc.compose(hd); total = total.compose(hd); V.segs.forEach(s => { if (!s.kid && !s.own && s !== cur) s.a = hd.transformPosition(s.a); }); };
+  const hub = (hd, cur) => { if (!hd.ops.length) return; nDoc = nDoc.compose(hd); total = total.compose(hd); V.segs.forEach(s => { if (!s.kid && !s.own && !s.inSrc && s !== cur) s.a = hd.transformPosition(s.a); }); };
   const edit = (s, local) => {   // a change to one passage, counted from its start
     if (!local.ops.length) return;
     if (s.fresh) hub(new D().retain(s.a).concat(local), s);
@@ -183,21 +197,22 @@ function nViewChange(d) {
         if (s.fresh) {
           const at = s.a + off, near = nDoc.slice(Math.max(s.a, at - 1), Math.max(s.a, at - 1) + 1).ops[0], had = near && near.attributes && near.attributes.snip;
           hub(new D().retain(s.a).concat(ins(had && had.split(' ').includes(s.snip) ? had : s.snip)), s); touched.add(s);
-        } else edit(s, ins(null));
+        } else { const c = s.own && all.find(x => x.id === s.snip).cur, nb = c && new D(c).slice(Math.max(0, off - 1), Math.max(0, off - 1) + 1).ops[0]; edit(s, ins((nb && nb.attributes && nb.attributes.snip) || null)); }   // (keeps any passage tagged inside it)
         s.len += len;
       }
       V.segs.forEach(x => { if (x !== s && x.vs >= p) x.vs += len; });
       p += len;
     }
   }
-  if (touched.size) setTimeout(() => touched.forEach(s => nQ.formatText(s.vs, s.len, 'snip', s.snip, 'silent')));   // (so it can be hovered too)
+  if (touched.size) setTimeout(() => touched.forEach(s => { let i = s.vs;   // (marks what was just typed, so it can be hovered too)
+    nQ.getContents(s.vs, s.len).ops.forEach(o => { const l = typeof o.insert === 'string' ? o.insert.length : 1; if (!(o.attributes && o.attributes.snip)) nQ.formatText(i, l, 'snip', s.snip, 'silent'); i += l; }); }));
   if (own) { nDirty = true; nSoon(); }
   return total.ops.length ? total : null;
 }
 // the first change to a passage on a tag's page: it gets its own copy of its words (the Dochub keeps the original)
 function nFork(s) {
   const sn = all.find(x => x.id === s.snip); let c = new (nDelta())();
-  nDoc.slice(s.a, s.a + s.len).ops.forEach(o => { const a = {...(o.attributes || {})}; delete a.snip; c = c.insert(o.insert, Object.keys(a).length ? a : undefined); });
+  (s.inSrc ? nSrcDoc({in: s.inSrc}) : nDoc).slice(s.a, s.a + s.len).ops.forEach(o => { const a = {...(o.attributes || {})}; delete a.snip; c = c.insert(o.insert, Object.keys(a).length ? a : undefined); });
   sn.cur = c.ops; sn.edits = []; sn.forked = new Date().toISOString(); s.own = true;
 }
 function nOwnApply(s, local) {

@@ -158,9 +158,12 @@ async function qFormSave(asDraft) {
       const sq = ids[id] || qGet(id); if (!sq) continue;
       const old = v.id && qGet(v.id);
       if (!v.state) { if (old) await qDel([old.id], `Took ${sq.title} off this log`); continue; }
-      const st = qStamp(sq.parents ? sq : {...sq, parents: [qid]});
-      saves.push({...(old || {id: qId('lg'), is_public: o.is_public, logged: new Date().toISOString()}), ...st, parentLog: o.id, parentTitle: o.title, day: o.day, start: o.start, end: null, dateOnly: true,
-        state: v.state, rating: v.rating || undefined, minutes: undefined, num: v.state === 'done' && o.is_public ? (old && old.num) || n++ : old && old.num});
+      const st = qStamp(sq.parents ? sq : {...sq, parents: [qid]}), was = all.find(x => x.id === o.id);
+      // a sidequest given its own date or time (in its own Log form) keeps it; otherwise it goes with its quest
+      const own = old && was && (old.day !== was.day || old.start !== was.start || !old.dateOnly);
+      const when = own ? {day: old.day, start: old.start, end: old.end, dateOnly: old.dateOnly, minutes: old.minutes} : {day: o.day, start: o.start, end: null, dateOnly: true, minutes: undefined};
+      saves.push({...(old || {id: qId('lg'), is_public: o.is_public, logged: new Date().toISOString()}), ...st, parentLog: o.id, parentTitle: o.title, ...when,
+        state: v.state, rating: v.rating || undefined, num: v.state === 'done' && o.is_public ? (old && old.num) || n++ : old && old.num});
     }
     if (saves.length) await qPut(saves);
   }};
