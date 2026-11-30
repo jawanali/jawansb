@@ -90,7 +90,7 @@ function renderExpro() {
       <div class="qladd"><button class="link" data-act="qlnewt" data-v="">+ Type</button><button class="link" data-act="qlnewq" data-v="">+ Quest</button></div></aside>
     <div class="qmid">${qOpenHtml()}${qCalHtml()}${qGLineHtml()}</div>
     <aside class="qright">${qNumsHtml()}${qMoodBoxHtml()}${qStreaksHtml()}</aside></div></div>${sheets}`;
-  if (qZoomTo) { const id = qZoomTo; qZoomTo = null; setTimeout(() => { const r = [...document.querySelectorAll('.qday .qcard2')][0]; if (r) r.closest('.qrow').scrollIntoView({block: 'center', behavior: 'smooth'}); }); }
+  if (qZoomTo) { const id = qZoomTo; qZoomTo = null; setTimeout(() => { const r = document.querySelector(`.qday [data-qrow="${CSS.escape(id)}"]`); if (r) r.scrollIntoView({block: 'center', behavior: 'smooth'}); }); }
   const s = $('qWScroll'); if (s) { if (qWTop != null && qScrolled) s.scrollTop = qWTop; else qCalAfter(); s.addEventListener('scroll', () => { qWTop = s.scrollTop; }); }
 }
 
@@ -100,7 +100,7 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act^="q"]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v;
   if (a.startsWith('qc')) {
-    if (a === 'qcgoto') { const l = qGet(v); qCur = l.day; qView = qView === 'year' || qView === 'month' ? 'week' : qView; qOpenId = v; qScrolled = false; renderExpro(); return; }
+    if (a === 'qcgoto') { const l = qGet(v); qCur = l.day; qView = qView === 'year' || qView === 'month' ? 'week' : qView; qOpened.add(v); qScrolled = false; renderExpro(); return; }
     return qCalClick(a, v, b);
   }
   if (a === 'qotog') { qOpenKids.has(v) ? qOpenKids.delete(v) : qOpenKids.add(v); return renderExpro(); }

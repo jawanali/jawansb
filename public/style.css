@@ -1192,3 +1192,6 @@ textarea{
 /* the day: an opened line becomes its details (no second copy of its title) */
 .qrow.open .qcard2{border-top:0;background:transparent}
 .qop.kid{padding:0 8px 0 10px;background:transparent}.qop.kid .qopn{padding:4px 0}.qop.kid .qopn b{font-size:14px}.qopkids{gap:2px}
+/* an opened thing's title closes it again; its sidequests are lines inside it that open the same way */
+.qch{display:block;background:none;border:0;padding:0;margin:0 24px 2px 0;color:inherit;font:inherit;text-align:left;cursor:pointer}.qch h4{margin:0}.qch:hover h4{text-decoration:underline}
+.qkids{display:grid;gap:4px;margin:10px 0 4px}.qkids .qrow{background:color-mix(in srgb,var(--c) 8%,var(--panel))}.qkids .qrh{padding:7px 10px}.qkids .qrb b{font-weight:500}
