@@ -391,7 +391,7 @@ function render() {
   const E = ents(), filtered = KINDS.some(([k]) => sel[k].size);
   const f = E.filter(e => KINDS.every(([k]) => !sel[k].size || tagsOf(e, k).some(t => sel[k].has(key(t))))).sort(cmp), sh = agg(f);
   // page switching + theme
-  document.documentElement.dataset.page = page === 'blog' ? 'blog' : page === 'port' ? 'port' : (page === 'expro' || page === 'inp') && xpReady() ? exproTheme() : 'exp';   // each page's colors
+  document.documentElement.dataset.page = page === 'blog' ? 'blog' : page === 'port' ? 'port' : page === 'inp' ? 'inp' : page === 'expro' && xpReady() ? exproTheme() : 'exp';   // INP is always dark   // each page's colors
   document.documentElement.dataset.view = page;   // which page is open (the newsletter design page uses it to take the right column's space)
   const list = page === 'exp' || page === 'blog';   // the two pages with a board
   $('pgList').hidden = !list; $('pgSet').hidden = page !== 'set'; $('pgPort').hidden = page !== 'port';
