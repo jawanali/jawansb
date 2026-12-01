@@ -68,6 +68,8 @@ function nTabKey(ev) {
   const r = nQ.getSelection(); if (!r) return;
   if (ev.altKey && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && nView) { ev.preventDefault(); ev.stopImmediatePropagation(); nMoveItem(r.index, ev.key === 'ArrowUp' ? -1 : 1); return; }
   if (ev.key !== 'Tab') return;
+  const tb = nQ.getModule('table'), [tt, , tc] = tb ? tb.getTable(r) : [];
+  if (tt && tc && !r.length) { ev.preventDefault(); ev.stopImmediatePropagation(); nTblTab(tt, tc, ev.shiftKey); return; }   // in a table: the next cell (or a new row)
   if (r.length && !ev.shiftKey) {
     ev.preventDefault(); ev.stopImmediatePropagation();
     const b = nQ.getBounds(r.index, r.length), box = nQ.root.getBoundingClientRect();

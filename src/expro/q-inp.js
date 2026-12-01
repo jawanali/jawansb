@@ -81,7 +81,7 @@ function renderInp() {
     if (!document.querySelector('link[href*="quill.bubble"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.bubble.css'; document.head.appendChild(l); }
     // the formatting bar only appears over words you select (Quill's "bubble" look), so the page stays clean
     nQ = new Quill('#nEditor', {theme: 'bubble', placeholder: 'Write.', modules: {toolbar: false, table: true}});   // (formatting: the bar above the writing, nTools)
-    nToolsInit();
+    nToolsInit(); nTblAddInit();
     nQ.on('text-change', (d, old, src) => {
       nDecor();
       if (src !== 'user' || nHist || !nId || !nDoc) return;
@@ -263,4 +263,45 @@ document.addEventListener('click', ev => {
   else if (v === 'tcol') k === 'left' ? tb.insertColumnLeft() : tb.insertColumnRight();
   else if (v === 'tdel') k === 'row' ? tb.deleteRow() : k === 'col' ? tb.deleteColumn() : tb.deleteTable();
   nQ.focus(); nToolsNow();
+});
+/* --- Tables, quickly: a faint + along a table's right edge adds a column at the end, one along its bottom adds a row;
+       Tab moves to the next cell (and from the last cell starts a new row), Shift+Tab goes back. --- */
+let nTblT = null, nTblHT = 0;
+function nTblAddInit() {
+  const h = document.createElement('div'); h.id = 'nTblAdd'; h.hidden = true;
+  h.innerHTML = '<button class="ntadd ntaddc" data-act="ntadd" data-k="col" title="Add a column" aria-label="Add a column">+</button><button class="ntadd ntaddr" data-act="ntadd" data-k="row" title="Add a row" aria-label="Add a row">+</button>';
+  document.body.appendChild(h);
+  h.addEventListener('mousedown', ev => ev.preventDefault());   // (keeps your place in the writing)
+  h.addEventListener('mouseenter', () => clearTimeout(nTblHT));
+  h.addEventListener('mouseleave', nTblHide);
+  nQ.root.addEventListener('mousemove', ev => { const t = ev.target.closest && ev.target.closest('table'); if (t && !nHist) nTblShow(t); else nTblHide(); });
+  nQ.root.addEventListener('mouseleave', nTblHide);
+  nQ.on('editor-change', () => { if (nTblT) { if (nTblT.isConnected) nTblShow(nTblT); else { nTblT = null; h.hidden = true; } } });
+}
+function nTblShow(t) {
+  clearTimeout(nTblHT); nTblT = t;
+  const h = $('nTblAdd'), b = t.getBoundingClientRect();
+  Object.assign(h.style, {left: b.left + scrollX + 'px', top: b.top + scrollY + 'px', width: b.width + 'px', height: b.height + 'px'}); h.hidden = false;
+}
+function nTblHide() { clearTimeout(nTblHT); nTblHT = setTimeout(() => { const h = $('nTblAdd'); if (h) h.hidden = true; nTblT = null; }, 300); }
+const nTblCellAt = td => { const c = Quill.find(td); return c ? nQ.getIndex(c) + c.length() - 1 : null; };   // the end of a cell's writing
+function nTblEnd(t, k) {   // a row at the bottom, or a column at the right; the cursor goes into the new cell
+  const tb = nQ.getModule('table'), rows = t.rows, last = rows[rows.length - 1], at = nTblCellAt(last.cells[last.cells.length - 1]);
+  if (at == null) return;
+  nQ.setSelection(at, 0, 'silent');
+  k === 'row' ? tb.insertRowBelow() : tb.insertColumnRight();
+  const [tbl] = tb.getTable(nQ.getSelection(true)); if (!tbl) return;
+  const R = tbl.domNode.rows, td = k === 'row' ? R[R.length - 1].cells[0] : R[0].cells[R[0].cells.length - 1];
+  const i = nTblCellAt(td); if (i != null) nQ.setSelection(i, 0, 'user');
+  nQ.focus(); nToolsNow();
+}
+function nTblTab(t, c, back) {
+  const tds = [...t.domNode.querySelectorAll('td')], j = tds.indexOf(c.domNode) + (back ? -1 : 1);
+  if (j < 0) return;
+  if (j >= tds.length) return nTblEnd(t.domNode, 'row');
+  const i = nTblCellAt(tds[j]); if (i != null) nQ.setSelection(i, 0, 'user');
+}
+document.addEventListener('click', ev => {
+  const x = ev.target.closest('[data-act="ntadd"]'); if (!x || page !== 'inp' || !nQ || !nTblT || nHist) return;
+  nTblEnd(nTblT, x.dataset.k);
 });
