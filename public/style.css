@@ -1303,3 +1303,17 @@ textarea{
 .nhovq{margin:0;font-family:Georgia,serif;font-size:14px;line-height:1.5;color:#cfcfcf}
 #nHov .nvers{margin:0;padding-left:16px;display:grid;gap:6px;font-size:13px}
 #nHov .nvers li{display:grid;gap:1px}#nHov .nvers li span{font-family:Georgia,serif;color:#d0d0d0}#nHov .nvers li.old span{color:#7a7a7a}
+
+/* INP: the end of your writing sits mid-screen; old days in the Calendar */
+#nEditor .ql-editor{padding-bottom:45vh;max-height:none}
+#nTop{position:fixed;right:22px;bottom:22px;z-index:20;background:#1d1d1d;color:#bdbdbd;border:1px solid #333;padding:7px 12px;font-size:12px;cursor:pointer}
+#nTop:hover{color:#fff;border-color:#555}
+.nwin{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 18px;color:#8a8a8a;font-size:13px}.nwin b{color:#d6d6d6;font-weight:500}
+.narch h3{font-size:13px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:#8a8a8a;margin:26px 0 8px}.narch h3:first-child{margin-top:0}
+.ncal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.ncalh{color:#5e5e5e;font-size:11px;padding:0 4px}
+.ncal0{min-height:86px;padding:6px;color:#3a3a3a;font-size:12px;border:1px solid #1c1c1c}
+.ncald{min-height:86px;padding:6px;text-align:left;display:flex;flex-direction:column;gap:3px;background:#181818;border:1px solid #2a2a2a;color:#bdbdbd;cursor:pointer;font:inherit;overflow:hidden;text-transform:none;letter-spacing:0}
+.ncald:hover{border-color:#555;background:#1f1f1f}
+.ncald b{font-size:12px;color:#e8e8e8;font-weight:600}.ncald span{font-size:11px;line-height:1.35;color:#9a9a9a;font-family:Georgia,serif;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.ncald small{margin-top:auto;font-size:10px;color:#5e5e5e}
+@media (max-width:700px){.ncal0,.ncald{min-height:58px}.ncald span{display:none}}

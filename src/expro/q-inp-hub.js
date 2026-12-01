@@ -57,11 +57,16 @@ function nLand() {
   if (!nQ || nHist) return;
   const j = nJump; nJump = null;
   let at = null, len = 0;
-  if (j && j.snip) { const p = nSnipPos({cur: nQ.getContents().ops}).get(j.snip); if (p) { at = p[0]; len = p[1] - p[0]; } }
-  else if (j && j.i != null) { at = j.i; len = j.len || 0; }
+  if (nArch && !j) return;
+  if (!nView) {   // the Dochub: places are counted in the whole Dochub; if one is tucked away, its day opens
+    nArchOff();
+    let h = null; if (j && j.snip) { const p = nSnipPos({cur: nDoc.ops}).get(j.snip); if (p) { h = p[0]; len = p[1] - p[0]; } } else if (j && j.i != null) { h = j.i; len = j.len || 0; }
+    if (h != null) { if (h < nWin.a || h >= nWinB()) { nWinShow(nWinAt(h)); nWinBar(); nDecor(); } at = h - nWin.a; }
+  }
+  else if (j && j.snip) { const p = nSnipPos({cur: nQ.getContents().ops}).get(j.snip); if (p) { at = p[0]; len = p[1] - p[0]; } }
   if (at == null) at = nQ.getLength() - 1;
   nQ.setSelection(at, len, 'silent'); nQ.focus();
-  if (j || !nView) { const b = nQ.getBounds(at), top = nQ.container.getBoundingClientRect().top + scrollY + b.top; scrollTo(0, j ? top - innerHeight / 3 : document.documentElement.scrollHeight); }
+  if (j || !nView) { const b = nQ.getBounds(at), top = nQ.container.getBoundingClientRect().top + scrollY + b.top; scrollTo(0, top - innerHeight * (j ? 1 / 3 : 0.55)); }   // (the end of your writing sits mid-screen, not at the very bottom)
   else scrollTo(0, 0);
   nCursor(at); nHere(at);
 }
@@ -82,12 +87,12 @@ function nIndent() {   // in the Dochub, tagged words get a faint wash in the co
 }
 function nDaysNow() {
   const box = $('nDays'); if (!box || !nQ) return;
-  if (nId !== N_HUB || nHist) { box.innerHTML = ''; return; }
+  if (nId !== N_HUB || nHist || nArch) { box.innerHTML = ''; return; }
   const side = document.querySelector('.nside'), room = nQ.container.getBoundingClientRect().left - (side ? side.getBoundingClientRect().right : 0);
   box.hidden = room < 130; if (box.hidden) return;   // (only when there's room for them beside the writing)
   const yr = new Date().getFullYear(); let last = '', lastT = 0, html = '';
   nQ.getLines().forEach(line => {
-    const i = nQ.getIndex(line), t = nTimes[i]; if (!t) return;
+    const i = nQ.getIndex(line), t = nTimes[i + nWin.a]; if (!t) return;
     const d = qDay(new Date(t)), when = new Date(t), clock = when.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
     if (d !== last) html += `<div class="nday" style="top:${nQ.getBounds(i).top}px">${when.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', year: when.getFullYear() === yr ? undefined : 'numeric'})}<small>${clock}</small></div>`;
     else if (t - lastT > 3 * 36e5) html += `<div class="nday" style="top:${nQ.getBounds(i).top}px"><small>${clock}</small></div>`;
@@ -314,7 +319,7 @@ let nSort = (() => { try { return localStorage.getItem('nSort') || 'level'; } ca
 function nSide() {
   const box = $('nList'); if (!box) return;
   const q = key(nQ0.trim());
-  box.innerHTML = `<button class="nrow nhubrow${nId === N_HUB ? ' on' : ''}" data-act="nopen" data-v="${N_HUB}"><span>Dochub</span><small>0</small></button>` + (q ? nFindHtml(q) : nTagsHtml());
+  box.innerHTML = `<button class="nrow nhubrow${nId === N_HUB ? ' on' : ''}" data-act="nopen" data-v="${N_HUB}"><span>Dochub</span><small>0</small></button><button class="nrow${nArch ? ' on' : ''}" data-act="narch"><span>Calendar</span></button>` + (q ? nFindHtml(q) : nTagsHtml());
 }
 const nTagRow = (t, pad = 10) => `<button class="nrow ntrow${t.id === nId ? ' on' : ''}" style="padding-left:${pad}px" draggable="true" data-act="nopen" data-v="${t.id}" data-drop="tag"><i style="background:${nTagColor(t)}"></i><span>${esc(nTagName(t))}</span><small>${nCount(t.id) || ''}</small></button>`;
 function nTagsHtml() {
@@ -338,7 +343,7 @@ function nTagsHtml() {
 // searching: tags by name, and every place in the Dochub the words appear
 function nFindHtml(q) {
   const ts = nTags().filter(t => key(nTagName(t)).includes(q));
-  const txt = nId === N_HUB && nQ ? nQ.getText() : nDoc ? nDocText({cur: nDoc.ops}) : '', low = key(txt), hits = [];
+  const txt = nDoc ? nDocText({cur: nDoc.ops}) : '', low = key(txt), hits = [];
   for (let i = low.indexOf(q); i >= 0 && hits.length < 50; i = low.indexOf(q, i + q.length)) hits.push(i);
   return (ts.length ? `<p class="nsub">Tags</p>${ts.map(t => nTagRow(t)).join('')}` : '')
     + (hits.length ? `<p class="nsub">In the Dochub (${hits.length}${hits.length === 50 ? '+' : ''})</p>${hits.map(i => `<button class="nrow nhit" data-act="njump" data-v="${i}" data-k="${q.length}"><small>${esc(txt.slice(Math.max(0, i - 24), i))}<b>${esc(txt.slice(i, i + q.length))}</b>${esc(txt.slice(i + q.length, i + q.length + 40))}</small></button>`).join('')}` : '')
@@ -397,3 +402,84 @@ document.addEventListener('click', async ev => {
     if (nId === N_HUB) nLand(); else { await nFlush(); nav('/inp'); }
   }
 });
+
+/* --- the Dochub opens with only its recent writing (about the last N_KEEP characters, whole days);
+       everything before is tucked away in the Calendar: every day you wrote, with a preview, opened a day at a time.
+       The editor holds the Dochub from nWin.a up to the last nWin.after characters; edits are shifted to their real place. --- */
+const N_KEEP = 20000;
+let nWin = {a: 0, after: 0}, nArch = false;
+const nWinB = () => nDoc.length() - nWin.after;
+function nRuns() {   // the Dochub's lines, grouped by the day they were written: [{day, a, b}]
+  const txt = nDocText({cur: nDoc.ops}), runs = []; let ls = 0, last = null;
+  while (ls < txt.length) {
+    let le = txt.indexOf('\n', ls); if (le < 0) le = txt.length - 1;
+    const t = nTimes[ls], day = le > ls && t ? qDay(new Date(t)) : last ? last.day : t ? qDay(new Date(t)) : qToday();
+    if (last && last.day === day) last.b = le + 1; else runs.push(last = {day, a: ls, b: le + 1});
+    ls = le + 1;
+  }
+  return runs;
+}
+function nWinTail() {
+  const L = nDoc.length(), runs = nRuns(); let a = L;
+  for (let k = runs.length - 1; k >= 0 && L - a < N_KEEP; k--) a = runs[k].a;
+  if (L - a > 3 * N_KEEP) { const i = nDocText({cur: nDoc.ops}).indexOf('\n', L - N_KEEP); if (i >= 0 && i + 1 < L) a = i + 1; }   // (one enormous day: cut it at a line)
+  return {a: Math.max(0, Math.min(a, L - 1)), after: 0, tail: true};
+}
+function nWinDay(day) {
+  const rs = nRuns().filter(r => r.day === day); if (!rs.length) return nWinTail();
+  const t = nWinTail(), a = rs[0].a, b = rs[rs.length - 1].b;
+  if (b > t.a) return t;   // (a day that's still in the recent part)
+  return {a, after: nDoc.length() - b, day};
+}
+function nWinAt(h) { const t = nWinTail(); if (h >= t.a) return t; const r = nRuns().find(x => h >= x.a && h < x.b); return r ? nWinDay(r.day) : t; }
+function nWinShow(w) {
+  nWin = w; const B = nWinB();
+  nQ.setContents(nDoc.slice(w.a, B), 'silent');
+  nDoc = nDoc.slice(0, w.a).concat(nQ.getContents()).concat(nDoc.slice(B));
+  nQ.history.clear();
+}
+// above the writing: a way to earlier days (from the recent part), or where you are (on an old day)
+function nWinBar() {
+  const box = $('nWinBar'); if (!box) return;
+  if (nId !== N_HUB || nArch || !nDoc || (!nWin.day && !nWin.a)) { box.innerHTML = ''; return; }
+  const days = [...new Set(nRuns().map(r => r.day))], tail = nWinTail(), past = days.filter(d => nWinDay(d).day), i = nWin.day ? past.indexOf(nWin.day) : past.length;
+  const prev = past[i - 1], next = nWin.day ? past[i + 1] : null;
+  box.innerHTML = `<div class="nwin">${nWin.day ? `<b>${qFmt(nWin.day, {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'})}</b>` : ''}
+    ${prev ? `<button class="nsb" data-act="nwday" data-v="${prev}">Earlier day</button>` : ''}${next ? `<button class="nsb" data-act="nwday" data-v="${next}">Later day</button>` : ''}
+    <button class="nsb" data-act="narch">Calendar</button>${nWin.day ? `<button class="nsb" data-act="nopen" data-v="${N_HUB}">Back to now</button>` : ''}</div>`;
+}
+function nArchOff() { if (!nArch) return; nArch = false; $('nArch').hidden = true; $('nArch').innerHTML = ''; $('nEdWrap').hidden = false; nSide(); }
+async function nArchOpen() {
+  await nFlush();
+  if (nId !== N_HUB) { nJump = null; nav('/inp'); }
+  nArch = true; nHovHide();
+  const runs = nRuns(), txt = nDocText({cur: nDoc.ops}), days = new Map();
+  runs.forEach(r => { const d = days.get(r.day) || {day: r.day, text: ''}; d.text += txt.slice(r.a, r.b); days.set(r.day, d); });
+  const months = [...new Set([...days.keys()].map(d => d.slice(0, 7)))].sort().reverse();
+  const cell = d => { const x = days.get(d), n = +d.slice(8); if (!x || !x.text.trim()) return `<div class="ncal0">${n}</div>`;
+    const t = x.text.replace(/\s+/g, ' ').trim(), w = t.split(' ').length;
+    return `<button class="ncald" data-act="nwday" data-v="${d}" title="${esc(t.slice(0, 600))}"><b>${n}</b><span>${esc(t.slice(0, 90))}</span><small>${w} word${w === 1 ? '' : 's'}</small></button>`; };
+  const month = m => { const [y, mo] = m.split('-').map(Number), first = new Date(y, mo - 1, 1), len = new Date(y, mo, 0).getDate(), pad = (first.getDay() + 6) % 7;
+    return `<h3>${first.toLocaleDateString(undefined, {month: 'long', year: 'numeric'})}</h3><div class="ncal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<small class="ncalh">${x}</small>`).join('')}${'<div></div>'.repeat(pad)}${Array.from({length: len}, (_, i) => cell(`${m}-${String(i + 1).padStart(2, '0')}`)).join('')}</div>`; };
+  $('nEdWrap').hidden = true; $('nWinBar').innerHTML = ''; $('nTagHead').innerHTML = '';
+  const a = $('nArch'); a.hidden = false; a.innerHTML = `<div class="narch">${months.map(month).join('') || '<p class="mute">Nothing written yet.</p>'}</div>`;
+  scrollTo(0, 0); nSide();
+}
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-act]'); if (!b || page !== 'inp') return;
+  const a = b.dataset.act;
+  if (a === 'narch') nArchOpen();
+  else if (a === 'nwday') {
+    await nFlush(); if (nId !== N_HUB) { nav('/inp'); }
+    nArchOff(); const w = nWinDay(b.dataset.v); nWinShow(w); nWinBar(); nDecor();
+    if (w.tail) { const h = nRuns().find(r => r.day === b.dataset.v); nJump = h ? {i: h.a, len: 0} : null; nLand(); } else { nQ.setSelection(0, 0, 'silent'); scrollTo(0, 0); }
+  }
+  else if (a === 'ntop') { if (b.dataset.v === 'end') nLand(); else scrollTo({top: 0, behavior: 'smooth'}); }
+});
+// a button to the top (or back to the end of your writing), when you've scrolled away
+addEventListener('scroll', () => {
+  const b = $('nTop'); if (!b || page !== 'inp') return;
+  const far = document.documentElement.scrollHeight - scrollY - innerHeight;
+  const v = scrollY > innerHeight * 0.8 ? 'top' : nId === N_HUB && !nArch && far > innerHeight ? 'end' : '';
+  b.hidden = !v; b.dataset.v = v; b.textContent = v === 'top' ? 'To the top' : 'To the end';
+}, {passive: true});

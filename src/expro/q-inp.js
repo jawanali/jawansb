@@ -38,7 +38,7 @@ function nHubApply(hd, t = Date.now()) {
 async function nFlush() {
   clearTimeout(nTimer); if (!nDoc || nHist) return;
   const h = nHub(); if (!h) return;
-  if (nId === N_HUB && nQ) nDoc = nQ.getContents();
+  if (nId === N_HUB && nQ && !nArch) { const B = nWinB(); nDoc = nDoc.slice(0, nWin.a).concat(nQ.getContents()).concat(nDoc.slice(B)); }
   const rows = [], t = all.find(x => x.id === nId);
   if (t && t.tag && !$('nTitle').hidden && ($('nTitle').value.trim() || undefined) !== t.title) rows.push({...t, title: $('nTitle').value.trim() || undefined, updated: new Date().toISOString()});
   if (nDirty || nPend.length) {
@@ -76,8 +76,8 @@ function renderInp() {
         <input id="nFind" placeholder="Search" autocomplete="off"><div id="nList"></div>
         <button class="nsb nfoot" data-act="nexpall">Export everything</button></aside>
       <section class="nmain"><div class="nbar"><span id="nStat"></span><span id="nOrder"></span><button class="nsb" data-act="ninfo">Details</button></div>
-        <div class="ncol"><input id="nTitle" placeholder="Name this tag" autocomplete="off" hidden><div id="nTagHead"></div><div id="nEdWrap"><div id="nDays"></div><div id="nGrips"></div><div id="nGripLine" hidden></div><div id="nEditor"></div></div></div></section>
-      <aside class="ninfo" id="nInfo" hidden></aside></div><div id="nTagBox" hidden></div><div id="nHov" hidden></div>`;
+        <div class="ncol"><div id="nWinBar"></div><div id="nArch" hidden></div><input id="nTitle" placeholder="Name this tag" autocomplete="off" hidden><div id="nTagHead"></div><div id="nEdWrap"><div id="nDays"></div><div id="nGrips"></div><div id="nGripLine" hidden></div><div id="nEditor"></div></div></div></section>
+      <aside class="ninfo" id="nInfo" hidden></aside></div><button id="nTop" data-act="ntop" hidden></button><div id="nTagBox" hidden></div><div id="nHov" hidden></div>`;
     if (!document.querySelector('link[href*="quill.bubble"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.bubble.css'; document.head.appendChild(l); }
     // the formatting bar only appears over words you select (Quill's "bubble" look), so the page stays clean
     nQ = new Quill('#nEditor', {theme: 'bubble', placeholder: 'Write.', modules: {toolbar: [['bold', 'italic', 'underline', 'strike'], [{header: 1}, {header: 2}], ['blockquote', 'link'], [{list: 'bullet'}, {list: 'ordered'}]]}});
@@ -85,7 +85,7 @@ function renderInp() {
       nDecor();
       if (src !== 'user' || nHist || !nId || !nDoc) return;
       const t = Date.now();
-      if (nId === N_HUB) { nDoc = nDoc.compose(d); nPend.push({t, d: d.ops}); nApplyTimes(nTimes, d.ops, t); nKeepSnips(d, old); }
+      if (nId === N_HUB) { const hd = nWin.a ? new (nDelta())().retain(nWin.a).concat(d) : d; nDoc = nDoc.compose(hd); nPend.push({t, d: hd.ops}); nApplyTimes(nTimes, hd.ops, t); nKeepSnips(d, old); }   // (the editor shows part of the Dochub, from nWin.a)
       else { const hd = nViewChange(d); if (!hd) return; nPend.push({t, d: hd.ops}); nApplyTimes(nTimes, hd.ops, t); }   // (a tag's page: the same change, made to the Dochub)
       nDirty = true;
       const m = Math.floor(t / 6e4); if (m !== nLastMin) { nLastMin = m; const h = nHub(); if (h) h.mins = (h.mins || 0) + 1; }   // a minute you were writing in
@@ -109,18 +109,18 @@ function renderInp() {
 function nOpen(id) {
   if (nHist) nHistOff();
   if (nId && nId !== id) nFlush();   // leaving a page: save it
-  nId = id; nDelArm = ''; nHovHide();
+  nId = id; nDelArm = ''; nHovHide(); nArchOff();
   const n = all.find(x => x.id === id);
   $('nTitle').hidden = !n.tag; $('nTitle').value = n.tag ? n.title || '' : '';
   nQ.enable(true);
   nFresh = new Set();
-  if (n.hub) { nView = null; nQ.setContents(nDoc, 'silent'); nDoc = nQ.getContents(); }
+  if (n.hub) { nView = null; nWinShow(nWinTail()); }
   else nViewBuild();
-  nQ.history.clear(); nTagHead(); nDecor();
+  nQ.history.clear(); nTagHead(); nWinBar(); nDecor();
 }
 function nCursor(i) {
   const c = $('nAt'); if (!c) return;
-  const h = nId === N_HUB ? i : nViewToHub(i), t = h == null ? null : nTimes[Math.max(0, h - 1)];
+  const h = nId === N_HUB ? i + nWin.a : nViewToHub(i), t = h == null ? null : nTimes[Math.max(0, h - 1)];
   c.textContent = t ? nWhen(t) : '';
 }
 // Details: the Dochub's numbers and history, or the tag's
@@ -190,11 +190,12 @@ document.addEventListener('click', async ev => {
   if (a === 'ninfo') { nShowInfo = !nShowInfo; return nInfo(); }
   if (!['nnewtag', 'nopen', 'nrestore', 'nnow', 'nexp', 'nexpall', 'ndel'].includes(a)) return;
   if (a === 'nnewtag') { await nFlush(); const t = await nMakeTag(''); if (t) { nav('/inp/' + t.id); setTimeout(() => $('nTitle').focus()); } }
+  else if (a === 'nopen' && v === N_HUB && nId === N_HUB) { await nFlush(); nArchOff(); nWinShow(nWinTail()); nWinBar(); nLand(); }
   else if (a === 'nopen') { await nFlush(); nav(v === N_HUB ? '/inp' : '/inp/' + v); }
   else if (a === 'nnow') nHistOff();
   else if (a === 'nrestore') {   // the old version comes back as a new change, so the history keeps everything
-    const back = nHist.d, now = nHist.now; nQ.setContents(now, 'silent'); nQ.enable(true); nHist = null;
-    nQ.updateContents(now.diff(back), 'user'); flash('Restored that version'); nFlush().then(nInfo);
+    const back = nHist.d; nQ.enable(true); nHist = null;
+    nHubApply(nDoc.diff(back)); nWinShow(nWinTail()); nWinBar(); flash('Restored that version'); nFlush().then(nInfo);
   }
   else if (a === 'nexp') { await nFlush(); const n = all.find(x => x.id === nId); if (n) nSaveFile(n.hub ? 'Dochub ' + qToday() : nTagName(n), n.hub ? nHubMd() : nTagMd(n)); }
   else if (a === 'nexpall') { await nFlush(); nSaveFile('INP ' + qToday(), [nHubMd(), ...nTags().map(t => nTagMd(t))].join('\n\n---\n\n')); }
