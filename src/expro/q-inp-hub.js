@@ -30,6 +30,12 @@ function nSnipPos(n) {
   const p = new Map(); let i = 0;
   c.forEach(o => { const len = typeof o.insert === 'string' ? o.insert.length : 1, s = o.attributes && o.attributes.snip;
     if (s) s.split(' ').forEach(id => { const r = p.get(id); if (r) r[1] = i + len; else p.set(id, [i, i + len]); }); i += len; });
+  // a passage that touches a table takes the whole table (all its cells, empty ones too, and its last line break)
+  const tb = []; let at = 0, ls = 0;
+  c.forEach(o => { const str = typeof o.insert === 'string' ? o.insert : null, len = str ? str.length : 1, tbl = o.attributes && o.attributes.table;
+    if (str) for (let k = 0; k < len; k++) if (str[k] === '\n') { const nl = at + k; if (tbl) { const l = tb[tb.length - 1]; if (l && l[1] === ls - 1) l[1] = nl; else tb.push([ls, nl]); } ls = nl + 1; }
+    at += len; });
+  if (tb.length) p.forEach(r => tb.forEach(([ts, te]) => { if (r[0] > ts && r[0] <= te) r[0] = ts; if (r[1] > ts && r[1] <= te + 1) r[1] = te + 1; }));
   nPosMemo.set(c, p); return p;
 }
 // the change that marks some words as a passage (keeping any passage already on them: overlaps carry both ids; line breaks stay unmarked)
@@ -73,7 +79,7 @@ function nLand() {
 
 /* --- what's drawn around the writing: tag colors in the Dochub, and the days in the Dochub's margin --- */
 let nDecT = 0;
-const nDecor = () => { clearTimeout(nDecT); nDecT = setTimeout(() => { nIndent(); nDaysNow(); nGrips(); }, 120); };
+const nDecor = () => { clearTimeout(nDecT); nDecT = setTimeout(() => { nIndent(); nDaysNow(); nGrips(); nToolsNow(); }, 120); };
 function nIndent() {   // in the Dochub, tagged words get a faint wash in the color of the smallest tag they're in
   const st = $('nLvStyle') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nLvStyle'}));
   if (!nQ || nView || nHist) { st.textContent = ''; return; }
@@ -116,7 +122,7 @@ function nItems(t, mode) {
   return l;
 }
 // a line's own formatting (numbered list, heading, quote...): it lives on the newline that ends the line
-const N_BLK = ['list', 'header', 'blockquote', 'code-block', 'indent', 'align'];
+const N_BLK = ['list', 'header', 'blockquote', 'code-block', 'indent', 'align', 'table'];
 const nBlk = at => { const o = {}; N_BLK.forEach(k => { if (at && at[k] != null) o[k] = at[k]; }); return o; };
 const nBlkSame = (x, y) => N_BLK.every(k => (x[k] == null ? null : x[k]) === (y[k] == null ? null : y[k]));
 function nNlAt(doc, i) {   // the first newline at or after i, and its formatting
@@ -129,29 +135,33 @@ function nNlAt(doc, i) {   // the first newline at or after i, and its formattin
 // the formatting of the line a passage ends on: its edited version's own, or its source's
 function nSegNl(s) {
   const sn = all.find(x => x.id === s.snip); if (!sn) return {};
+  if (s.len && (s.own ? nDocText({cur: sn.cur}) : nDocText({cur: (s.inSrc ? nSrcDoc({in: s.inSrc}) : nDoc).ops}).slice(s.a, s.a + s.len)).endsWith('\n')) return {};   // (ends with a table: the line after it is plain)
   if (s.own) return nBlk(sn.nl);
   if (s.inSrc) { const par = all.find(x => x.id === s.inSrc), n = nNlAt(nSrcDoc({in: s.inSrc}), s.a + s.len); return n ? n.a : nBlk(par && par.nl); }
   const n = nNlAt(nDoc, s.a + s.len); return n ? n.a : {};
 }
 const nNlFmt = sg => { const f = nSegNl(sg); return Object.keys(f).length ? f : undefined; };
 function nViewBuild() {
-  const t = all.find(x => x.id === nId), pos = nSnipPos({cur: nDoc.ops}), segs = []; let d = new (nDelta())();
+  const t = all.find(x => x.id === nId), pos = nSnipPos({cur: nDoc.ops}), segs = [], glue = t.glue || {}; let d = new (nDelta())(), nl = null, prev = null;
+  const lineEnd = () => { if (nl) d = d.insert('\n', nl.f); nl = null; };
+  const put = (sg, words) => {   // a passage; joined onto the line before it if you joined them on this page
+    if (nl && prev && glue[sg.snip] === prev) nl = null; else lineEnd();
+    sg.vs = d.length(); segs.push(sg); d = d.concat(words); nl = {f: nNlFmt(sg)}; prev = sg.snip;
+  };
   nItems(t).forEach(it => {
-    if (it.k) { segs.push({kid: it.k.id, vs: d.length(), len: 1}); d = d.insert({ntag: it.k.id}); return; }
+    if (it.k) { lineEnd(); prev = null; segs.push({kid: it.k.id, vs: d.length(), len: 1}); d = d.insert({ntag: it.k.id}); return; }
     if (it.s.cur) {   // an edited version: its own words
       const c = new (nDelta())(it.s.cur);
-      const sg = {snip: it.s.id, vs: d.length(), len: c.length(), own: true}; segs.push(sg);
-      d = d.concat(c.compose(nSnipDelta(c, 0, c.length(), it.s.id))).insert('\n', nNlFmt(sg)); return;
+      return put({snip: it.s.id, len: c.length(), own: true}, c.compose(nSnipDelta(c, 0, c.length(), it.s.id)));
     }
     if (it.s.in) {   // tagged inside an edited version: its words, from there
       const r = nSrcRange(it.s); if (!r) return;
-      const sg = {snip: it.s.id, vs: d.length(), len: r[1] - r[0], a: r[0], inSrc: it.s.in}; segs.push(sg);
-      d = d.concat(nSrcDoc(it.s).slice(r[0], r[1])).insert('\n', nNlFmt(sg)); return;
+      return put({snip: it.s.id, len: r[1] - r[0], a: r[0], inSrc: it.s.in}, nSrcDoc(it.s).slice(r[0], r[1]));
     }
     const [a, b] = pos.get(it.s.id);
-    const sg = {snip: it.s.id, vs: d.length(), len: b - a, a, fresh: nFresh.has(it.s.id) || undefined}; segs.push(sg);
-    d = d.concat(nDoc.slice(a, b)).insert('\n', nNlFmt(sg));
+    put({snip: it.s.id, len: b - a, a, fresh: nFresh.has(it.s.id) || undefined}, nDoc.slice(a, b));
   });
+  lineEnd();
   if (segs.length) d = d.insert('\n');   // (an empty line at the end, for new writing)
   nView = {tag: t.id, segs};
   nQ.setContents(d, 'silent'); nDecor();
@@ -189,18 +199,23 @@ function nViewChange(d) {
         const at = {...op.attributes}; delete at.snip; if (Object.keys(at).length) edit(s, new D().retain(from - s.vs).retain(to - from, at)); });
       p += n;
     } else if (op.delete != null) {
-      const end = p + op.delete;
+      const end = p + op.delete, joins = [];
+      for (let k = p; k < end; k++) { const X = V.segs.find(x => !x.kid && x.vs + x.len === k), Y = X && V.segs.find(y => !y.kid && y !== X && y.vs === k + 1); if (X && Y) joins.push([X, Y]); }   // (a line break between two passages)
       V.segs = V.segs.filter(s => !(s.kid && s.vs >= p && s.vs < end));   // (a tag inside, deleted from this page: it comes back next time)
       V.segs.forEach(s => { if (s.kid) return; const from = Math.max(p, s.vs), to = Math.min(end, s.vs + s.len); if (to > from) edit(s, new D().retain(from - s.vs).delete(to - from)); });
       V.segs.forEach(s => { const from = Math.max(p, s.vs), to = Math.min(end, s.vs + s.len); s.len -= Math.max(0, to - from); s.vs -= Math.max(0, Math.min(end, s.vs) - p); });
+      joins.forEach(([X, Y]) => { if (X.len > 0 && Y.len > 0 && X.vs + X.len === Y.vs) nGlue(Y.snip, X.snip); });
     } else if (op.insert != null) {
       const str = typeof op.insert === 'string' ? op.insert : null, len = str ? str.length : 1, words = str && /[^\n]/.test(str);
       let s = null;
+      if (str && str.includes('\n')) V.segs.forEach(Y => { const g = nView.tag && (all.find(x => x.id === V.tag).glue || {})[Y.snip]; if (g && Y.vs === p && V.segs.some(X => X.snip === g && X.vs + X.len === p)) nGlue(Y.snip, null); });
+      const tblNl = str && !words && op.attributes && op.attributes.table;   // (rows of a table, as Quill adds them)
       if (str) {
-        s = V.segs.find(x => !x.kid && x.vs < p && p < x.vs + x.len)   // inside a passage
+        s = (tblNl && V.segs.find(x => !x.kid && x.len && p === x.vs + x.len && nQ.getText(p - 1, 1) === '\n' && nQ.getFormat(p - 1, 1).table))   // more rows at a table's end
+          || V.segs.find(x => !x.kid && x.vs < p && p < x.vs + x.len)   // inside a passage
           || (!str.startsWith('\n') && V.segs.find(x => !x.kid && p === x.vs + x.len))   // at its end, on the same line
           || (words && V.segs.find(x => !x.kid && p === x.vs));   // at its start
-        if (!s && words) s = nNewSeg(p, hub);   // a line of its own: new writing
+        if (!s && (words || (op.attributes && op.attributes.table))) s = nNewSeg(p, hub);   // a line of its own (or a new table): new writing
       }
       if (s) {
         const off = p - s.vs, attrs = {...(op.attributes || {})}; delete attrs.snip;
@@ -245,7 +260,7 @@ function nOwnApply(s, local) {
 function nNewSeg(p, hub) {
   const V = nView, t = all.find(x => x.id === V.tag), D = nDelta(), L = nDoc.length(), txt = nDocText({cur: nDoc.ops});
   let a = L - 1;
-  if (L > 1 && txt[L - 2] !== '\n') { hub(new D().retain(L - 1).insert('\n')); a = L; }   // (a line of its own in the Dochub too)
+  if (L > 1 && txt[L - 2] !== '\n') { const f = nNlAt(nDoc, L - 1); hub(new D().retain(L - 1).insert('\n', f && Object.keys(f.a).length ? f.a : undefined)); a = L; }   // (the line before keeps its own look)   // (a line of its own in the Dochub too)
   const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, tags: [t.id], created: new Date().toISOString(), text: '', versions: [], lvl: V.nextLvl != null && V.nextLvl < nViewBase() ? V.nextLvl : undefined};
   all.push(s); nUpsert([s]);
   const order = [...V.segs].sort((x, y) => x.vs - y.vs), before = order.filter(x => x.vs < p), after = order.filter(x => x.vs >= p);
@@ -448,7 +463,7 @@ function nWinBar() {
     ${prev ? `<button class="nsb" data-act="nwday" data-v="${prev}">Earlier day</button>` : ''}${next ? `<button class="nsb" data-act="nwday" data-v="${next}">Later day</button>` : ''}
     <button class="nsb" data-act="narch">Calendar</button>${nWin.day ? `<button class="nsb" data-act="nopen" data-v="${N_HUB}">Back to now</button>` : ''}</div>`;
 }
-function nArchOff() { if (!nArch) return; nArch = false; $('nArch').hidden = true; $('nArch').innerHTML = ''; $('nEdWrap').hidden = false; nSide(); }
+function nArchOff() { if (!nArch) return; nArch = false; $('nArch').hidden = true; $('nArch').innerHTML = ''; $('nEdWrap').hidden = false; nSide(); nToolsNow(); }
 async function nArchOpen() {
   await nFlush();
   if (nId !== N_HUB) { nJump = null; nav('/inp'); }
@@ -463,7 +478,7 @@ async function nArchOpen() {
     return `<h3>${first.toLocaleDateString(undefined, {month: 'long', year: 'numeric'})}</h3><div class="ncal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<small class="ncalh">${x}</small>`).join('')}${'<div></div>'.repeat(pad)}${Array.from({length: len}, (_, i) => cell(`${m}-${String(i + 1).padStart(2, '0')}`)).join('')}</div>`; };
   $('nEdWrap').hidden = true; $('nWinBar').innerHTML = ''; $('nTagHead').innerHTML = '';
   const a = $('nArch'); a.hidden = false; a.innerHTML = `<div class="narch">${months.map(month).join('') || '<p class="mute">Nothing written yet.</p>'}</div>`;
-  scrollTo(0, 0); nSide();
+  scrollTo(0, 0); nSide(); nToolsNow();
 }
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b || page !== 'inp') return;
@@ -483,3 +498,10 @@ addEventListener('scroll', () => {
   const v = scrollY > innerHeight * 0.8 ? 'top' : nId === N_HUB && !nArch && far > innerHeight ? 'end' : '';
   b.hidden = !v; b.dataset.v = v; b.textContent = v === 'top' ? 'To the top' : 'To the end';
 }, {passive: true});
+
+// two passages joined onto one line on a tag's page (or split apart again): kept with the tag, so the page comes back the same
+function nGlue(y, x) {
+  const t = nView && all.find(z => z.id === nView.tag); if (!t) return;
+  const g = {...(t.glue || {})}; if (x) g[y] = x; else delete g[y];
+  t.glue = Object.keys(g).length ? g : undefined; nUpsert([{...t}]);
+}

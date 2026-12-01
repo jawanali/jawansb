@@ -1317,3 +1317,18 @@ textarea{
 .ncald:hover{border-color:#555;background:#1f1f1f}
 .ncald b{font-size:12px;color:#e8e8e8;font-weight:600}.ncald span{font-size:11px;line-height:1.35;color:#9a9a9a;font-family:Georgia,serif;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.ncald small{margin-top:auto;font-size:10px;color:#5e5e5e}
 @media (max-width:700px){.ncal0,.ncald{min-height:58px}.ncald span{display:none}}
+
+/* INP: the formatting bar */
+#nTools{position:sticky;top:0;z-index:15;background:#171717;border-bottom:1px solid #222;padding:4px 16px}
+#nTools[hidden]{display:none}
+.ntools{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
+.ntools.ntable{padding-top:4px;margin-top:4px;border-top:1px solid #222;gap:4px}.ntools.ntable small{color:#5e5e5e;font-size:11px;margin-right:4px}
+.ntb{background:none;border:1px solid transparent;color:#a8a8a8;min-width:28px;height:28px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font:14px Georgia,serif;text-transform:none;letter-spacing:0;margin:0}
+.ntable .ntb{font:12px system-ui,-apple-system,sans-serif;border-color:#2a2a2a}
+.ntb:hover{color:#fff;background:#222}.ntb.on{color:#fff;background:#2b2b2b;border-color:#3a3a3a}
+.ntsep{width:1px;height:18px;background:#2e2e2e;margin:0 6px}
+#nStyle{background:#1a1a1a;color:#cfcfcf;border:1px solid #2a2a2a;font-size:13px;padding:4px 6px;height:28px;width:auto}
+#nEditor .ql-editor h3{font-family:system-ui,-apple-system,sans-serif;color:#e8e8e8}
+#nEditor .ql-editor table{border-collapse:collapse;width:100%;table-layout:fixed;margin:6px 0}
+#nEditor .ql-editor td{border:1px solid #3a3a3a;padding:4px 8px;vertical-align:top}
+#nEditor .ql-editor li[data-list=checked]>.ql-ui,#nEditor .ql-editor li[data-list=unchecked]>.ql-ui{color:#a8a8a8}

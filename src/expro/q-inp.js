@@ -75,12 +75,13 @@ function renderInp() {
     el.innerHTML = `<div class="npage"><aside class="nside">
         <input id="nFind" placeholder="Search" autocomplete="off"><div id="nList"></div>
         <button class="nsb nfoot" data-act="nexpall">Export everything</button></aside>
-      <section class="nmain"><div class="nbar"><span id="nStat"></span><span id="nOrder"></span><button class="nsb" data-act="ninfo">Details</button></div>
+      <section class="nmain"><div class="nbar"><span id="nStat"></span><span id="nOrder"></span><button class="nsb" data-act="ninfo">Details</button></div><div id="nTools"></div>
         <div class="ncol"><div id="nWinBar"></div><div id="nArch" hidden></div><input id="nTitle" placeholder="Name this tag" autocomplete="off" hidden><div id="nTagHead"></div><div id="nEdWrap"><div id="nDays"></div><div id="nGrips"></div><div id="nGripLine" hidden></div><div id="nEditor"></div></div></div></section>
       <aside class="ninfo" id="nInfo" hidden></aside></div><button id="nTop" data-act="ntop" hidden></button><div id="nTagBox" hidden></div><div id="nHov" hidden></div>`;
     if (!document.querySelector('link[href*="quill.bubble"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.bubble.css'; document.head.appendChild(l); }
     // the formatting bar only appears over words you select (Quill's "bubble" look), so the page stays clean
-    nQ = new Quill('#nEditor', {theme: 'bubble', placeholder: 'Write.', modules: {toolbar: [['bold', 'italic', 'underline', 'strike'], [{header: 1}, {header: 2}], ['blockquote', 'link'], [{list: 'bullet'}, {list: 'ordered'}]]}});
+    nQ = new Quill('#nEditor', {theme: 'bubble', placeholder: 'Write.', modules: {toolbar: false, table: true}});   // (formatting: the bar above the writing, nTools)
+    nToolsInit();
     nQ.on('text-change', (d, old, src) => {
       nDecor();
       if (src !== 'user' || nHist || !nId || !nDoc) return;
@@ -209,3 +210,57 @@ document.addEventListener('click', async ev => {
 // leaving the page or the tab: save what's waiting
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && (nPend.length || nDirty)) nFlush(); });
 addEventListener('pagehide', () => { if (nPend.length || nDirty) nFlush(); });
+
+/* --- the formatting bar: always above the writing, like a word processor's (headings, bold..., lists, quote, link, tables) --- */
+const N_ICON = {
+  bullet: '<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="3" cy="4" r="1.3" fill="currentColor"/><circle cx="3" cy="8" r="1.3" fill="currentColor"/><circle cx="3" cy="12" r="1.3" fill="currentColor"/><path d="M6.5 4h7M6.5 8h7M6.5 12h7" stroke="currentColor" stroke-width="1.4"/></svg>',
+  ordered: '<svg width="16" height="16" viewBox="0 0 16 16"><text x="0.5" y="6" font-size="5.5" fill="currentColor" font-family="sans-serif">1</text><text x="0.5" y="13.5" font-size="5.5" fill="currentColor" font-family="sans-serif">2</text><path d="M6.5 4h7M6.5 11.5h7" stroke="currentColor" stroke-width="1.4"/></svg>',
+  check: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="2.5" width="4" height="4"/><path d="M2.3 11.2l1.2 1.2 2-2.4M8 4.5h6M8 11.5h6"/></svg>',
+  outdent: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12M7 6.5h7M7 10h7M2 13.5h12M4.5 6.5L2 8.3l2.5 1.7"/></svg>',
+  indent: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12M7 6.5h7M7 10h7M2 13.5h12M2 6.5l2.5 1.8L2 10"/></svg>',
+  quote: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M2 9.5C2 6.5 3.5 4.5 6 4v1.6C4.8 6 4.2 7 4.1 8H6v4H2zM9 9.5C9 6.5 10.5 4.5 13 4v1.6c-1.2.4-1.8 1.4-1.9 2.4H13v4H9z"/></svg>',
+  link: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6.8 9.2a2.8 2.8 0 004 0l2.3-2.3a2.8 2.8 0 00-4-4L8 4M9.2 6.8a2.8 2.8 0 00-4 0L2.9 9.1a2.8 2.8 0 004 4L8 12"/></svg>',
+  table: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="2.5" width="13" height="11"/><path d="M1.5 6.2h13M1.5 9.8h13M5.8 2.5v11M10.2 2.5v11"/></svg>',
+  clean: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h9M7.5 3.5L5.5 13M10 10l4 4M14 10l-4 4"/></svg>'
+};
+function nToolsInit() {
+  const b = (v, k, label, title) => `<button class="ntb" data-act="nfmt" data-v="${v}"${k != null ? ` data-k="${k}"` : ''} title="${title}" aria-label="${title}">${label}</button>`;
+  $('nTools').innerHTML = `<div class="ntools">
+    <select id="nStyle" title="Text style" aria-label="Text style"><option value="">Normal text</option><option value="1">Heading 1</option><option value="2">Heading 2</option><option value="3">Heading 3</option></select>
+    <i class="ntsep"></i>${b('bold', null, '<b>B</b>', 'Bold')}${b('italic', null, '<i>I</i>', 'Italic')}${b('underline', null, '<u>U</u>', 'Underline')}${b('strike', null, '<s>S</s>', 'Strikethrough')}
+    <i class="ntsep"></i>${b('list', 'bullet', N_ICON.bullet, 'Bulleted list')}${b('list', 'ordered', N_ICON.ordered, 'Numbered list')}${b('list', 'check', N_ICON.check, 'Checklist')}${b('indent', '-1', N_ICON.outdent, 'Less indent')}${b('indent', '+1', N_ICON.indent, 'More indent')}
+    <i class="ntsep"></i>${b('blockquote', null, N_ICON.quote, 'Quote')}${b('link', null, N_ICON.link, 'Link')}${b('table', null, N_ICON.table, 'Insert a table')}${b('clean', null, N_ICON.clean, 'Clear formatting')}
+  </div><div class="ntools ntable" id="nTblBar" hidden><small>Table</small>${b('trow', 'above', 'Row above', 'Add a row above')}${b('trow', 'below', 'Row below', 'Add a row below')}${b('tcol', 'left', 'Column left', 'Add a column to the left')}${b('tcol', 'right', 'Column right', 'Add a column to the right')}<i class="ntsep"></i>${b('tdel', 'row', 'Delete row', 'Delete this row')}${b('tdel', 'col', 'Delete column', 'Delete this column')}${b('tdel', 'table', 'Delete table', 'Delete the table')}</div>`;
+  $('nTools').addEventListener('mousedown', ev => { if (ev.target.closest('button')) ev.preventDefault(); });   // (keeps your place in the writing)
+  $('nStyle').addEventListener('change', ev => { const r = nQ.getSelection(true); nQ.formatLine(r.index, r.length, 'header', +ev.target.value || false, 'user'); nQ.focus(); nToolsNow(); });
+  nQ.on('editor-change', () => nToolsNow());
+}
+function nToolsNow() {
+  const box = $('nTools'); if (!box || !nQ) return;
+  box.hidden = !!(nHist || nArch);
+  const r = nQ.getSelection(); if (!r) return;
+  const f = nQ.getFormat(r);
+  box.querySelectorAll('.ntb[data-act="nfmt"]').forEach(x => { const v = x.dataset.v, k = x.dataset.k; x.classList.toggle('on', v === 'list' ? f.list === k : ['bold', 'italic', 'underline', 'strike', 'blockquote', 'link'].includes(v) && !!f[v]); });
+  $('nStyle').value = f.header ? String(f.header) : '';
+  const tb = nQ.getModule('table'), [t] = tb ? tb.getTable(r) : [null]; $('nTblBar').hidden = !t;
+}
+document.addEventListener('click', ev => {
+  const x = ev.target.closest('[data-act="nfmt"]'); if (!x || page !== 'inp' || !nQ || nHist) return;
+  const v = x.dataset.v, k = x.dataset.k, r = nQ.getSelection(true), f = nQ.getFormat(r), tb = nQ.getModule('table');
+  if (['bold', 'italic', 'underline', 'strike'].includes(v)) nQ.format(v, !f[v], 'user');
+  else if (v === 'list') nQ.format('list', f.list === k ? false : k, 'user');
+  else if (v === 'blockquote') nQ.format('blockquote', !f.blockquote, 'user');
+  else if (v === 'indent') nQ.format('indent', k, 'user');
+  else if (v === 'link') { if (f.link) nQ.format('link', false, 'user'); else { const u = prompt('Link to'); if (u) { if (!r.length) { nQ.insertText(r.index, u, {link: u}, 'user'); } else nQ.format('link', /^[a-z]+:/i.test(u) ? u : 'https://' + u, 'user'); } } }
+  else if (v === 'clean') { if (r.length) nQ.removeFormat(r.index, r.length, 'user'); else nQ.formatLine(r.index, 1, {header: false, list: false, blockquote: false, indent: false}, 'user'); }
+  else if (v === 'table') {   // a table on a line of its own (never swallowing the line you're on)
+    if (tb.getTable(r)[0]) return;
+    const [ln, off] = nQ.getLine(r.index); let at = r.index;
+    if (ln && ln.length() > 1) { at = r.index - off + ln.length() - 1; nQ.insertText(at, '\n', 'user'); at += 1; nQ.formatLine(at, 1, {list: false, header: false, blockquote: false, indent: false}, 'user'); }
+    nQ.setSelection(at, 0, 'silent'); tb.insertTable(3, 3); nQ.setSelection(at, 0, 'silent');
+  }
+  else if (v === 'trow') k === 'above' ? tb.insertRowAbove() : tb.insertRowBelow();
+  else if (v === 'tcol') k === 'left' ? tb.insertColumnLeft() : tb.insertColumnRight();
+  else if (v === 'tdel') k === 'row' ? tb.deleteRow() : k === 'col' ? tb.deleteColumn() : tb.deleteTable();
+  nQ.focus(); nToolsNow();
+});
