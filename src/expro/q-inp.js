@@ -29,7 +29,7 @@ function nLoadHub() {
   nTimes = []; ch.forEach(c => nApplyTimes(nTimes, c.d, c.t));
   if (nTimes.length !== nDoc.length() - 1) nTimes = Array(Math.max(0, nDoc.length() - 1)).fill(+new Date(h.created));   // (if they don't add up: everything counts from when it was made)
   nChunk = nChunks(N_HUB).pop() || null;
-  nFoldBack(); nFixTables();
+  nFoldBack(); nFixTables(); if (typeof nTblCss === "function") nTblCss();
 }
 // a change to the Dochub made from somewhere other than the Dochub's own editor (a tag's page)
 function nHubApply(hd, t = Date.now()) {
@@ -86,7 +86,7 @@ function renderInp() {
     // the formatting bar only appears over words you select (Quill's "bubble" look), so the page stays clean
     try { const TM = Quill.import('modules/table'); if (TM && !TM.nNoBal) { TM.prototype.listenBalanceCells = function () {}; TM.nNoBal = true; } } catch (e) {}   // (Quill would quietly add cells to rows it thinks are short; that edited tables on its own)
     nQ = new Quill('#nEditor', {theme: 'bubble', placeholder: 'Write.', modules: {toolbar: false, table: true}});   // (formatting: the bar above the writing, nTools)
-    nToolsInit(); nTblAddInit();
+    nToolsInit(); nTblAddInit(); nTblSizeInit();
     nQ.on('text-change', (d, old, src) => {
       nDecor();
       if (src !== 'user' || nHist || !nId || !nDoc) return;
@@ -305,6 +305,50 @@ function nTblTab(t, c, back) {
   if (j < 0) return;
   if (j >= tds.length) return nTblEnd(t.domNode, 'row');
   const i = nTblCellAt(tds[j]); if (i != null) nQ.setSelection(i, 0, 'user');
+}
+/* --- Tables: drag a line between columns to change their widths, or a row's bottom line to change its height.
+       Sizes are kept on the Dochub (tbl: {w: {row id: [% per column]}, h: {row id: px}}) and drawn with a style sheet,
+       so the writing itself never changes. Widths sit under every row id of the table, so they survive rows coming and going. --- */
+let nTD = null;
+const nTW = () => { const h = nHub(); return h ? (h.tbl = h.tbl || {w: {}, h: {}}) : {w: {}, h: {}}; };
+function nTblCss() {
+  const t = nTW(), st = $('nTblCss') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nTblCss'})), q = id => CSS.escape(id);
+  let css = '';
+  Object.entries(t.w).forEach(([id, ws]) => ws.forEach((w, j) => { css += `#nEditor tr:first-child>td[data-row="${q(id)}"]:nth-child(${j + 1}){width:${w.toFixed(2)}%}`; }));
+  Object.entries(t.h).forEach(([id, px]) => { css += `#nEditor td[data-row="${q(id)}"]{height:${px}px}`; });
+  st.textContent = css;
+}
+function nTblEdge(ev) {   // the mouse on a line between columns or under a row
+  const td = ev.target.closest && ev.target.closest('#nEditor td'); if (!td) return null;
+  const r = td.getBoundingClientRect(), tr = td.parentElement, tb = td.closest('table'), j = [...tr.children].indexOf(td), E = 6;
+  if (r.right - ev.clientX <= E && td.nextElementSibling) return {k: 'col', tb, j};
+  if (ev.clientX - r.left <= E && td.previousElementSibling) return {k: 'col', tb, j: j - 1};
+  if (r.bottom - ev.clientY <= E) return {k: 'row', tb, tr};
+  if (ev.clientY - r.top <= E && tr.previousElementSibling) return {k: 'row', tb, tr: tr.previousElementSibling};
+  return null;
+}
+const nTblCur = k => { document.documentElement.classList.toggle('ncolrs', k === 'col'); document.documentElement.classList.toggle('nrowrs', k === 'row'); };
+function nTblSizeInit() {
+  nTblCss();
+  nQ.root.addEventListener('mousemove', ev => { if (!nTD) { const e = nHist ? null : nTblEdge(ev); nTblCur(e && e.k); } });
+  nQ.root.addEventListener('mouseleave', () => { if (!nTD) nTblCur(null); });
+  nQ.root.addEventListener('mousedown', ev => {
+    const e = !nHist && ev.button === 0 && nTblEdge(ev); if (!e) return;
+    ev.preventDefault(); ev.stopPropagation();
+    if (e.k === 'col') nTD = {...e, x: ev.clientX, ws: [...e.tb.rows[0].cells].map(c => c.getBoundingClientRect().width)};
+    else nTD = {...e, y: ev.clientY, h0: e.tr.getBoundingClientRect().height};
+  }, true);
+  document.addEventListener('mousemove', ev => {
+    if (!nTD) return; ev.preventDefault();
+    const t = nTW();
+    if (nTD.k === 'col') {
+      const ws = [...nTD.ws], j = nTD.j, m = 48, dx = Math.max(m - ws[j], Math.min(ws[j + 1] - m, ev.clientX - nTD.x));
+      ws[j] += dx; ws[j + 1] -= dx; const sum = ws.reduce((a, b) => a + b, 0), pct = ws.map(w => w / sum * 100);
+      [...nTD.tb.rows].forEach(r => { const id = r.cells[0] && r.cells[0].dataset.row; if (id) t.w[id] = pct; });
+    } else { const id = nTD.tr.cells[0] && nTD.tr.cells[0].dataset.row; if (id) t.h[id] = Math.max(24, Math.round(nTD.h0 + ev.clientY - nTD.y)); }
+    nTblCss(); if (nTblT) nTblShow(nTblT);
+  });
+  document.addEventListener('mouseup', () => { if (!nTD) return; nTD = null; nTblCur(null); nDirty = true; nSoon(); });
 }
 document.addEventListener('click', ev => {
   const x = ev.target.closest('[data-act="ntadd"]'); if (!x || page !== 'inp' || !nQ || !nTblT || nHist) return;

@@ -1333,6 +1333,7 @@ textarea{
    into the background, so the lines are near-white on the dark page and never thinner than 2px. */
 #nEditor .ql-editor table{border-collapse:collapse;width:100%;table-layout:fixed;margin:10px 0;border:3px solid #e6e6e6}
 #nEditor .ql-editor td{border:2px solid #bdbdbd;padding:6px 10px;vertical-align:top}
+html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-resize!important}html.nrowrs #nEditor td,html.nrowrs #nEditor td *,html.nrowrs body{cursor:row-resize!important}
 #nTblAdd{position:absolute;pointer-events:none;z-index:12}#nTblAdd[hidden]{display:none}
 .ntadd{position:absolute;pointer-events:auto;background:none;border:0;margin:0;padding:0;color:transparent;font:14px system-ui,-apple-system,sans-serif;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .12s,color .12s}
 .ntaddc{top:0;right:-18px;width:18px;height:100%}.ntaddr{left:0;bottom:-18px;width:100%;height:18px}
