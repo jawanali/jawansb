@@ -475,7 +475,7 @@ function nWinAt(h) { const t = nWinTail(); if (h >= t.a) return t; const r = nRu
 function nWinShow(w) {
   nWin = w; const B = nWinB();
   nQ.setContents(nDoc.slice(w.a, B), 'silent');
-  nDoc = nDoc.slice(0, w.a).concat(nQ.getContents()).concat(nDoc.slice(B));
+  nHubSync();
   nQ.history.clear();
 }
 // above the writing: a way to earlier days (from the recent part), or where you are (on an old day)
@@ -585,4 +585,15 @@ function nTblSpans(doc) {
     if (str) for (let k = 0; k < len; k++) if (str[k] === '\n') { const nl = at + k; if (tb) { const l = r[r.length - 1]; if (l && l[1] === ls) l[1] = nl + 1; else r.push([ls, nl + 1]); } ls = nl + 1; }
     at += len; });
   return r;
+}
+
+// the editor (showing part of the Dochub) back into the Dochub. If the editor quietly changed anything (it tidies some
+// tables and lists on its own), that's recorded as a repair, so the history always ends in exactly the Dochub.
+function nHubSync() {
+  const B = nWinB(), was = nDoc.slice(nWin.a, B), now = nQ.getContents();
+  if (JSON.stringify(was.ops) === JSON.stringify(now.ops)) return;
+  let ch; try { ch = was.diff(now); } catch (e) { ch = null; }
+  if (!ch || !ch.ops.length) return;
+  const hd = nWin.a ? new (nDelta())().retain(nWin.a).concat(ch) : ch;
+  nDoc = nDoc.compose(hd); nPend.push({t: 0, d: hd.ops}); nApplyTimes(nTimes, hd.ops, 0); nDirty = true;
 }

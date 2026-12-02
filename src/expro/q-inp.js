@@ -11,6 +11,7 @@
 let nQ = null, nId = null, nPend = [], nChunk = null, nTimer = 0, nTimes = [], nHist = null, nLastMin = 0, nQ0 = '', nDelArm = '', nDoc = null, nDirty = false;
 const N_CHUNK = 500;
 const nChunks = id => all.filter(x => x.kind === 'notechg' && x.note === id).sort((a, b) => a.seq - b.seq);
+const nChT = (ch, i) => { for (let k = i - 1; k >= 0; k--) if (ch[k].t) return ch[k].t; return 0; };   // (a repair has no time of its own)
 const nChanges = id => nChunks(id).flatMap(c => c.ops || []);
 const nWhen = t => new Date(t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit'});
 const nDelta = () => Quill.import('delta');
@@ -25,9 +26,14 @@ async function nUpsert(rows) {
 // the Dochub in memory: its document (nDoc) and each character's time (nTimes), loaded once
 function nLoadHub() {
   const h = nHub(), ch = nChanges(N_HUB);
-  nDoc = new (nDelta())(h.cur || [{insert: '\n'}]);
-  nTimes = []; ch.forEach(c => nApplyTimes(nTimes, c.d, c.t));
-  if (nTimes.length !== nDoc.length() - 1) nTimes = Array(Math.max(0, nDoc.length() - 1)).fill(+new Date(h.created));   // (if they don't add up: everything counts from when it was made)
+  const D = nDelta(); nDoc = new D(h.cur || [{insert: '\n'}]);
+  // each character's time: the history played back. If the history doesn't end in exactly the saved Dochub (something
+  // changed it without being recorded), the difference is recorded now as a repair and everything else keeps its time.
+  nTimes = []; let past = new D([{insert: '\n'}]);
+  ch.forEach(c => { nApplyTimes(nTimes, c.d, c.t); try { past = past.compose(new D(c.d)); } catch (e) {} });
+  const fix = nDocText({cur: past.ops}) === nDocText({cur: nDoc.ops}) && nTimes.length === nDoc.length() - 1 ? null : (() => { try { return past.diff(nDoc); } catch (e) { return null; } })();
+  if (fix && fix.ops.length) { nApplyTimes(nTimes, fix.ops, 0); nPend.push({t: 0, d: fix.ops}); nDirty = true; }
+  if (nTimes.length !== nDoc.length() - 1) nTimes = Array(Math.max(0, nDoc.length() - 1)).fill(+new Date(h.created));   // (last resort)
   nChunk = nChunks(N_HUB).pop() || null;
   nFoldBack(); nFixTables(); if (typeof nTblCss === "function") nTblCss();
 }
@@ -39,7 +45,7 @@ function nHubApply(hd, t = Date.now()) {
 async function nFlush() {
   clearTimeout(nTimer); nTimer = 0; if (!nDoc || nHist) return;
   const h = nHub(); if (!h) return;
-  if (nId === N_HUB && nQ && !nArch) { const B = nWinB(); nDoc = nDoc.slice(0, nWin.a).concat(nQ.getContents()).concat(nDoc.slice(B)); }
+  if (nId === N_HUB && nQ && !nArch) nHubSync();
   const rows = [], t = all.find(x => x.id === nId);
   if (t && t.tag && !$('nTitle').hidden && ($('nTitle').value.trim() || undefined) !== t.title) rows.push({...t, title: $('nTitle').value.trim() || undefined, updated: new Date().toISOString()});
   if (nDirty || nPend.length) {
@@ -61,12 +67,12 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 addEventListener('beforeunload', ev => { if (page === 'inp' && (nPend.length || nDirty)) { nFlush(); ev.preventDefault(); ev.returnValue = ''; } });   // (unsaved words: the browser asks before leaving)
 
 /* --- every character's time: replay the changes, keeping a time for each character alongside the text --- */
-function nApplyTimes(times, ops, t) {
+function nApplyTimes(times, ops, t) {   // (t 0: a repair, not writing: its words take the time of the words beside them)
   let i = 0;
   for (const op of ops) {
-    if (op.retain != null) i += op.retain;
+    if (op.retain != null) i += typeof op.retain === 'number' ? op.retain : 1;
     else if (op.delete != null) times.splice(i, op.delete);
-    else if (op.insert != null) { const n = typeof op.insert === 'string' ? op.insert.length : 1; times.splice(i, 0, ...Array(n).fill(t)); i += n; }
+    else if (op.insert != null) { const n = typeof op.insert === 'string' ? op.insert.length : 1, v = t || times[i - 1] || times[i] || Date.now(); times.splice(i, 0, ...Array(n).fill(v)); i += n; }
   }
 }
 
@@ -146,7 +152,7 @@ function nInfo() {
     <p class="qsmall"><span class="mute">Where your cursor is, written</span><br><b id="nAt"></b></p><div id="nHere"></div>
     ${nDocTagsHtml(n)}
     ${n.hub ? `<h4 class="qh">HISTORY</h4>
-    ${ch.length ? `<input type="range" id="nHist" min="0" max="${ch.length}" value="${nHist ? nHist.i : ch.length}"><p class="qsmall" id="nHistAt">${nHist ? nWhen(ch[nHist.i - 1] ? ch[nHist.i - 1].t : n.created) : 'Now'}</p>
+    ${ch.length ? `<input type="range" id="nHist" min="0" max="${ch.length}" value="${nHist ? nHist.i : ch.length}"><p class="qsmall" id="nHistAt">${nHist ? nWhen(nChT(ch, nHist.i) || n.created) : 'Now'}</p>
       ${nHist ? `<div class="xlbtns"><button class="go" data-act="nrestore">RESTORE THIS VERSION</button><button class="go2" data-act="nnow">BACK TO NOW</button></div>` : '<p class="mute qsmall">Drag to play the Dochub back through time.</p>'}` : '<p class="mute qsmall">Its history starts with your first change.</p>'}` : ''}
     <div class="xlbtns qlinks"><button class="link" data-act="nexp">Export (.md)</button>${n.hub ? '' : `<button class="link qdel" data-act="ndel">${nDelArm === n.id ? 'Tap again to delete the tag' : 'Delete the tag'}</button>`}</div>`;
   const r = $('nHist'); if (r) r.addEventListener('input', () => nHistAt(+r.value));
@@ -160,7 +166,7 @@ async function nHistAt(i) {
   if (!nHist) nHist = {now: nQ.getContents()};
   nHist.i = i; nHist.d = d;
   nQ.setContents(d, 'silent'); nQ.disable(); nDecor();
-  $('nHistAt').textContent = i ? nWhen(ch[i - 1].t) : 'Before the first word';
+  $('nHistAt').textContent = i ? nWhen(nChT(ch, i) || nHub().created) : 'Before the first word';
   if (!document.querySelector('[data-act="nrestore"]')) nInfo();
 }
 function nHistOff() { if (!nHist) return; nQ.setContents(nHist.now, 'silent'); nQ.enable(true); nHist = null; nInfo(); nDecor(); }
