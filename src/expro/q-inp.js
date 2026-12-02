@@ -29,7 +29,7 @@ function nLoadHub() {
   nTimes = []; ch.forEach(c => nApplyTimes(nTimes, c.d, c.t));
   if (nTimes.length !== nDoc.length() - 1) nTimes = Array(Math.max(0, nDoc.length() - 1)).fill(+new Date(h.created));   // (if they don't add up: everything counts from when it was made)
   nChunk = nChunks(N_HUB).pop() || null;
-  nFoldBack();
+  nFoldBack(); nFixTables();
 }
 // a change to the Dochub made from somewhere other than the Dochub's own editor (a tag's page)
 function nHubApply(hd, t = Date.now()) {

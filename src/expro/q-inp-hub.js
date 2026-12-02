@@ -148,7 +148,12 @@ function nViewBuild() {
     if (nl && prev && glue[sg.snip] === prev && !nl.tbl && !(words.ops[0] && words.ops[0].attributes && words.ops[0].attributes.table)) nl = null; else lineEnd();   // (never two tables side by side: they'd merge)
     sg.vs = d.length(); segs.push(sg); d = d.concat(words); const lo = words.ops[words.ops.length - 1]; nl = {f: nNlFmt(sg), tbl: !!(lo && lo.attributes && lo.attributes.table)}; prev = sg.snip;
   };
-  nItems(t).forEach(it => {
+  // passages whose words overlap (two passages in one table, say) show once, as one stretch: never the same words twice
+  const its = nItems(t), cl = new Map();
+  its.filter(it => it.s && !it.s.cur && !it.s.in && pos.get(it.s.id)).map(it => ({id: it.s.id, a: pos.get(it.s.id)[0], b: pos.get(it.s.id)[1]})).sort((x, y) => x.a - y.a)
+    .reduce((g, r) => { const last = g[g.length - 1]; if (last && r.a < last.b) { last.b = Math.max(last.b, r.b); last.ids.push(r.id); } else g.push({a: r.a, b: r.b, ids: [r.id]}); return g; }, [])
+    .forEach(g => g.ids.forEach(id => cl.set(id, g)));
+  its.forEach(it => {
     if (it.k) { lineEnd(); prev = null; segs.push({kid: it.k.id, vs: d.length(), len: 1}); d = d.insert({ntag: it.k.id}); return; }
     if (it.s.cur) {   // an edited version: its own words
       const c = new (nDelta())(it.s.cur);
@@ -158,8 +163,8 @@ function nViewBuild() {
       const r = nSrcRange(it.s); if (!r) return;
       return put({snip: it.s.id, len: r[1] - r[0], a: r[0], inSrc: it.s.in}, nSrcDoc(it.s).slice(r[0], r[1]));
     }
-    const [a, b] = pos.get(it.s.id);
-    put({snip: it.s.id, len: b - a, a, fresh: nFresh.has(it.s.id) || undefined}, nDoc.slice(a, b));
+    const g = cl.get(it.s.id); if (!g || g.shown) return; g.shown = true;
+    put({snip: it.s.id, len: g.b - g.a, a: g.a, fresh: nFresh.has(it.s.id) || undefined}, nDoc.slice(g.a, g.b));
   });
   lineEnd();
   if (segs.length) d = d.insert('\n');   // (an empty line at the end, for new writing)
@@ -531,4 +536,23 @@ function nFoldBack() {
     });
   }
   if (rows.size) { nUpsert([...rows.values()]); nDirty = true; nSoon(); }
+}
+
+/* --- on load: a table row with fewer cells than the rest of its table gets empty cells at its end, so every table is a
+       full grid (rows had lost cells when a table showed twice on a tag page). --- */
+function nFixTables() {
+  const rows = []; let at = 0, prevTbl = false;   // rows: [{tbl, id, n, end}]   (end: just after the row's last line break)
+  nDoc.ops.forEach(o => {
+    const str = typeof o.insert === 'string' ? o.insert : null, id = o.attributes && o.attributes.table;
+    if (!str) { at += 1; prevTbl = false; return; }
+    for (let k = 0; k < str.length; k++) if (str[k] === '\n') {
+      if (id) { const r = rows[rows.length - 1]; if (prevTbl && r && r.id === id) { r.n++; r.end = at + k + 1; } else rows.push({tbl: prevTbl && r ? r.tbl : rows.length, id, n: 1, end: at + k + 1}); prevTbl = true; }
+      else prevTbl = false;
+    }
+    at += str.length;
+  });
+  const most = new Map(); rows.forEach(r => most.set(r.tbl, Math.max(most.get(r.tbl) || 0, r.n)));
+  const D = nDelta(); let d = new D(), cur = 0;
+  rows.forEach(r => { const miss = most.get(r.tbl) - r.n; if (miss > 0) { d = d.retain(r.end - cur); for (let i = 0; i < miss; i++) d = d.insert('\n', {table: r.id}); cur = r.end; } });
+  if (d.ops.length) nHubApply(d);
 }
