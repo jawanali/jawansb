@@ -37,7 +37,7 @@ function nHubApply(hd, t = Date.now()) {
   nDoc = nDoc.compose(hd); nPend.push({t, d: hd.ops}); nApplyTimes(nTimes, hd.ops, t); nDirty = true; nSoon();
 }
 async function nFlush() {
-  clearTimeout(nTimer); if (!nDoc || nHist) return;
+  clearTimeout(nTimer); nTimer = 0; if (!nDoc || nHist) return;
   const h = nHub(); if (!h) return;
   if (nId === N_HUB && nQ && !nArch) { const B = nWinB(); nDoc = nDoc.slice(0, nWin.a).concat(nQ.getContents()).concat(nDoc.slice(B)); }
   const rows = [], t = all.find(x => x.id === nId);
@@ -55,7 +55,10 @@ async function nFlush() {
   }
   if (rows.length && await nUpsert(rows)) { nSide(); nInfo(); }
 }
-const nSoon = () => { clearTimeout(nTimer); nTimer = setTimeout(nFlush, 1500); };
+// saving: one second after a change, even while you keep typing (Google Docs style), and right away when you leave or hide the tab
+const nSoon = () => { if (!nTimer) nTimer = setTimeout(() => { nTimer = 0; nFlush(); }, 1000); };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && page === 'inp' && (nPend.length || nDirty)) nFlush(); });
+addEventListener('beforeunload', ev => { if (page === 'inp' && (nPend.length || nDirty)) { nFlush(); ev.preventDefault(); ev.returnValue = ''; } });   // (unsaved words: the browser asks before leaving)
 
 /* --- every character's time: replay the changes, keeping a time for each character alongside the text --- */
 function nApplyTimes(times, ops, t) {
