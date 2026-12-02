@@ -1360,8 +1360,9 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 .nrech{display:flex;align-items:center;gap:10px;color:#e8e8e8;font-size:14px}.nrech button{margin:0;padding:6px 14px}.nrech .link{padding:0}
 .nrecdot{width:12px;height:12px;border-radius:50%;background:#ef4444;animation:nrecb 1.2s infinite}@keyframes nrecb{50%{opacity:.25}}
 .nreclive{margin:0;max-height:30vh;overflow-y:auto;font:16px/1.5 Georgia,serif;color:#e0e0e0}
-#nEditor .nmemo{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:12px;background:#d9d9d9;padding:10px 14px;margin:10px 0 6px;max-width:560px;user-select:none}
-.nmplay{background:none;border:0;margin:0;padding:0;width:56px;height:56px;color:#111;cursor:pointer;display:flex;align-items:center;justify-content:center}
-.nmwave{width:100%;height:64px;display:block;cursor:pointer;background:#000}
-.nmtime{font:12px system-ui,-apple-system,sans-serif;color:#333;min-width:34px;text-align:right}
+#nEditor .nmemo{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:14px;padding:6px 0;margin:12px 0 4px;max-width:520px;user-select:none;color:#e8e8e8}
+.nmplay{background:#ececec;border:0;margin:0;padding:0;width:34px;height:34px;border-radius:50%;color:#111;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.nmplay svg{margin-left:2px}.nmplay[aria-label="Pause"] svg{margin-left:0}.nmplay:hover{background:#fff}
+.nmwave{width:100%;height:30px;display:block;cursor:pointer}
+.nmtime{font:12px system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;color:#8a8a8a;min-width:32px;text-align:right}
 @media (max-width:720px){#nMic{right:16px;bottom:16px;width:64px;height:64px}#nRecBox{right:16px;bottom:92px;width:calc(100vw - 32px)}}

@@ -28,8 +28,8 @@
 }
 
 const N_MIC = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
-const N_PLAY = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M7 4.5v15l12-7.5z"/></svg>';
-const N_PAUSE = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 5v14M16 5v14"/></svg>';
+const N_PLAY = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M7 4.2v15.6c0 .8.9 1.3 1.6.8l11.6-7.8c.6-.4.6-1.2 0-1.6L8.6 3.4C7.9 2.9 7 3.4 7 4.2z"/></svg>';
+const N_PAUSE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>';
 const nMemos = () => all.filter(x => x.kind === 'memo');
 const nClock = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const nAuth = async () => { const s = (await sb.auth.getSession()).data.session; return {authorization: 'Bearer ' + (s ? s.access_token : '')}; };
@@ -39,21 +39,21 @@ let nMA = null, nMAid = '', nMAraf = 0;
 const nMAurl = new Map();
 function nMemoDraw(n) {
   const id = n.dataset.id, m = all.find(x => x.id === id), on = nMAid === id && nMA && !nMA.paused;
-  n.innerHTML = `<button class="nmplay" data-act="nmplay" data-v="${id}" aria-label="${on ? 'Pause' : 'Play'}">${on ? N_PAUSE : N_PLAY}</button><canvas class="nmwave" data-v="${id}"></canvas><span class="nmtime">${m ? (m.words ? '' : m.status === 'failed' ? 'not transcribed · ' : '') + nClock(m.dur) : ''}</span>`;
+  n.innerHTML = `<button class="nmplay" data-act="nmplay" data-v="${id}" aria-label="${on ? 'Pause' : 'Play'}">${on ? N_PAUSE : N_PLAY}</button><canvas class="nmwave" data-v="${id}"></canvas><span class="nmtime">${m ? (m.words ? '' : m.status === 'failed' ? 'not transcribed · ' : '') + (nMAid === id && nMA && nMA.currentTime ? nClock(nMA.currentTime) : nClock(m.dur)) : ''}</span>`;
   requestAnimationFrame(() => nWave(n));
 }
-function nWave(n) {   // the waveform: bars in a sweep of colors; the part already played is bright
+function nWave(n) {   // the waveform: thin rounded bars, dim until played; the played part fills in smoothly
   const c = n.querySelector('canvas'); if (!c || !c.isConnected) return;
   const m = all.find(x => x.id === n.dataset.id), pk = (m && m.peaks) || [], dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
   if (!W || !H) return;
   c.width = W * dpr; c.height = H * dpr; const g = c.getContext('2d'); g.scale(dpr, dpr);
-  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
   if (!pk.length) return;
-  const at = nMAid === n.dataset.id && nMA && m && m.dur ? nMA.currentTime / m.dur : -1, grad = g.createLinearGradient(0, 0, W, 0);
-  ['#f59e0b', '#facc15', '#d946ef', '#8b5cf6', '#3b82f6', '#ef4444'].forEach((col, i, l) => grad.addColorStop(i / (l.length - 1), col));
-  const bw = W / pk.length;
-  pk.forEach((v, i) => { const h = Math.max(2, v * (H - 10)), x = i * bw;
-    g.globalAlpha = at < 0 || i / pk.length <= at ? 1 : 0.4; g.fillStyle = grad; g.fillRect(x + bw * 0.2, (H - h) / 2, Math.max(1, bw * 0.6), h); });
+  const ink = getComputedStyle(n).color, at = nMAid === n.dataset.id && nMA && m && m.dur ? Math.min(1, nMA.currentTime / m.dur) : 0;
+  const n2 = Math.max(12, Math.min(pk.length, Math.floor(W / 4))), step = W / n2, bw = Math.max(1.5, Math.min(3, step * 0.55));
+  const bars = g => { for (let i = 0; i < n2; i++) { const v = pk[Math.floor(i * pk.length / n2)] || 0, h = Math.max(bw, v * H * 0.92), x = i * step + (step - bw) / 2;
+    g.beginPath(); g.roundRect ? g.roundRect(x, (H - h) / 2, bw, h, bw / 2) : g.rect(x, (H - h) / 2, bw, h); g.fill(); } };
+  g.fillStyle = ink; g.globalAlpha = 0.3; bars(g);
+  if (at > 0) { g.save(); g.beginPath(); g.rect(0, 0, W * at, H); g.clip(); g.globalAlpha = 1; bars(g); g.restore(); }
   g.globalAlpha = 1;
 }
 const nWaves = id => document.querySelectorAll(`.nmemo[data-id="${CSS.escape(id)}"]`).forEach(nWave);
@@ -74,7 +74,7 @@ function nMemoTick() {
   if (!nMA || !m) { st.textContent = ''; return; }
   const k = nWordAt(m, nMA.currentTime);
   st.textContent = k >= 0 && !nMA.paused ? `#nEditor [data-mw="${CSS.escape(m.id + ':' + k)}"]{background:rgba(250,204,21,.38);color:#fff;border-radius:2px;box-shadow:0 0 0 2px rgba(250,204,21,.38)}` : '';
-  nWaves(m.id);
+  nWaves(m.id); document.querySelectorAll(`.nmemo[data-id="${CSS.escape(m.id)}"] .nmtime`).forEach(t => { if (m.words) t.textContent = nClock(nMA.currentTime || m.dur); });
   if (!nMA.paused) nMAraf = requestAnimationFrame(nMemoTick);
 }
 async function nMemoPlay(id, at) {
