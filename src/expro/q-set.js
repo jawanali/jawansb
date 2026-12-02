@@ -2,13 +2,14 @@
    They stack: making a new type from inside a quest's settings comes back to that quest with the type added. --- */
 
 const QF_KINDS = [['text', 'Text'], ['number', 'Number'], ['choice', 'Dropdown'], ['multi', 'Pick several'], ['tags', 'Tags'], ['sets', 'Sets (weight x reps)'], ['date', 'Date']];
-let qStack = [];   // open sheets, the top one showing: {t: 'type' | 'quest', ...what's being edited, back (what to do with the result)}
+let qStack = [];   // open sheets, the top one showing: {t: 'type' | 'quest' | 'game', ...what's being edited, back (what to do with the result)}
 const qTop = () => qStack[qStack.length - 1];
 
 function qSheetEl() { let el = $('qSheet'); if (!el) { el = document.createElement('div'); el.id = 'qSheet'; document.body.appendChild(el); } return el; }
 function qSheetDraw() {
   const s = qTop(), el = qSheetEl();
   el.innerHTML = !s ? '' : s.t === 'type' ? `<div class="qov"><div class="qcard qwide"><div class="qsplit"><div>${qTypeHtml(s)}</div><aside class="qprevw" id="qtPrev">${qTypePreview(s)}</aside></div></div></div>`
+    : s.t === 'game' ? `<div class="qov"><div class="qcard">${qGameHtml(s)}</div></div>`
     : `<div class="qov"><div class="qcard">${qQuestHtml(s)}</div></div>`;
 }
 /* --- the live preview beside a type's settings: the Log form as it will look for a quest in this type, updated as you type.
@@ -152,7 +153,7 @@ QTP.qqChosen = () => { const s = qTop(); return s && s.t === 'quest' ? s.types :
 function qQuestOpen(id, back, preset = {}) {
   const q = qGet(id);
   qStack.push({t: 'quest', id: q ? q.id : null, title: q ? q.title : preset.title || '', types: q ? [...(q.types || [])] : [...(preset.types || [])], parents: q ? [...(q.parents || [])] : [...(preset.parents || [])],
-    pub: q ? (q.pub == null ? '' : q.pub ? 'y' : 'n') : '', drain: q ? !!q.drain : false, rep: q && q.repeat ? q.repeat.per : '', n: q && q.repeat ? q.repeat.n : 1, newSubs: [], dropSubs: [], back});
+    games: q ? [...(q.games || [])] : [...(preset.games || [])], pub: q ? (q.pub == null ? '' : q.pub ? 'y' : 'n') : '', drain: q ? !!q.drain : false, rep: q && q.repeat ? q.repeat.per : '', n: q && q.repeat ? q.repeat.n : 1, newSubs: [], dropSubs: [], back});
   qSheetDraw(); setTimeout(() => { const i = $('qqTitle'); if (i && !i.value) i.focus(); });
 }
 const qTypeOptions = (sel = []) => { const opt = (p, d) => qKids(p).map(x => `<option value="${x.id}"${sel.includes(x.id) ? ' disabled' : ''}>${'  '.repeat(d)}${esc(x.name)}</option>${opt(x.id, d + 1)}`).join(''); return opt(null, 0); };
@@ -173,6 +174,9 @@ function qQuestHtml(s) {
     <div class="qchips">${[...subs.map(x => `<span class="chip qq">${esc(x.title)}<button class="x" data-act="qqsx" data-v="${x.id}" aria-label="Take it out">x</button></span>`), ...s.newSubs.map((n, i) => `<span class="chip qq">${esc(n)}<button class="x" data-act="qqnx" data-v="${i}" aria-label="Remove">x</button></span>`)].join('') || '<span class="mute qsmall">None yet.</span>'}</div>
     <div class="qrowin"><input id="qqSub" placeholder="Add sidequest" maxlength="80" autocomplete="off" list="qqAll"><button class="go2" data-act="qqsadd">ADD</button></div>
     <datalist id="qqAll">${qQuests().filter(x => !mine.has(x.id)).map(x => `<option value="${esc(x.title)}">`).join('')}</datalist>
+    <label>Counts toward (video game)</label>
+    <div class="qchips">${s.games.map(id => { const g = qGet(id); return g ? `<span class="chip qq" style="border-color:${qGameColor(g)}">${esc(g.title)}<button class="x" data-act="qqgx" data-v="${id}" aria-label="Remove">x</button></span>` : ''; }).join('')}</div>
+    <div class="qrowin"><select id="qqGame"><option value="">${s.games.length ? 'Add another...' : 'None. Add one...'}</option>${qGames().filter(g => !s.games.includes(g.id) && !g.done).map(g => `<option value="${g.id}">${esc(g.title)}</option>`).join('')}<option value="+">New video game...</option></select></div>
     <label>Repeats</label>
     <div class="qrowin"><select id="qqRep"><option value="">No</option><option value="d"${s.rep === 'd' ? ' selected' : ''}>Every day</option><option value="w"${s.rep === 'w' ? ' selected' : ''}>Times a week</option></select>
       ${s.rep ? `<input id="qqN" type="number" min="1" max="20" value="${s.n || 1}" class="qnum"><span class="mute qsmall">${s.rep === 'd' ? 'a day' : 'a week'}</span>` : ''}</div>
@@ -191,7 +195,7 @@ async function qQuestSave(s) {
   const title = s.title.trim(); if (!title) return flash('Give the quest a name');
   const old = qGet(s.id);
   if (!old && !s.types.length && !s.parents.length) return flash('Put it in a type (or under a quest)');
-  const q = {...(old || {id: qId('qu'), kind: 'quest', is_public: false, created: new Date().toISOString()}), title, types: s.types, parents: s.parents.length ? s.parents : undefined,
+  const q = {...(old || {id: qId('qu'), kind: 'quest', is_public: false, created: new Date().toISOString()}), title, types: s.types, parents: s.parents.length ? s.parents : undefined, games: s.games.length ? s.games : undefined,
     pub: s.pub === '' ? undefined : s.pub === 'y', drain: s.drain || undefined, repeat: s.rep ? {per: s.rep, n: s.n || 1} : undefined};
   const saves = [q];
   s.newSubs.forEach(n => { const ex = qByName(qQuests(), n); if (ex) saves.push({...ex, parents: [...new Set([...(ex.parents || []), q.id])]}); else saves.push({id: qId('qu'), kind: 'quest', is_public: false, created: new Date().toISOString(), title: n, types: [], parents: [q.id]}); });
@@ -205,8 +209,9 @@ async function qQuestSave(s) {
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act^="q"]'); if (!b || !b.closest('#qSheet')) return;
   const a = b.dataset.act, v = b.dataset.v, s = qTop(); if (!s) return;
-  if (s.t === 'type') qTypeRead(s); else qQuestRead(s);
+  if (s.t === 'type') qTypeRead(s); else if (s.t === 'game') qGameRead(s); else qQuestRead(s);
   if (a === 'qsx') return qSheetClose();
+  if (s.t === 'game') { qGameClick(a, v, s); return; }
   if (a === 'qtauto') { s.color = null; }
   else if (a === 'qtfrom') { s.color = v; }
   else if (a === 'qfadd') { s.fields.push({id: qId('f'), name: '', kind: 'text'}); }
@@ -223,6 +228,7 @@ document.addEventListener('click', ev => {
     }
   }
   else if (a === 'qqtx') s.types = s.types.filter(x => x !== v);
+  else if (a === 'qqgx') s.games = s.games.filter(x => x !== v);
   else if (a === 'qqpx') s.parents = s.parents.filter(x => x !== v);
   else if (a === 'qqsx') s.dropSubs.push(v);
   else if (a === 'qqnx') s.newSubs.splice(+v, 1);
@@ -242,6 +248,8 @@ document.addEventListener('change', ev => {
   else if (ev.target.dataset.k === 'kind') { qTypeRead(s); qSheetDraw(); }
   else if (ev.target.id === 'qtParent') { qTypeRead(s); qSheetDraw(); }
   else if (ev.target.id === 'qqRep') { qQuestRead(s); qSheetDraw(); }
+  else if (ev.target.id === 'qqGame' && ev.target.value) { qQuestRead(s); const v = ev.target.value;
+    if (v === '+') qGameOpen(null, g => { s.games.push(g.id); qSheetDraw(); }, {title: ''}); else { s.games.push(v); qSheetDraw(); } }
   else if (ev.target.id === 'qqParent' && ev.target.value) { qQuestRead(s); s.parents.push(ev.target.value); qSheetDraw(); }
 
 });

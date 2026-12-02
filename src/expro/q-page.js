@@ -85,14 +85,14 @@ function renderExpro() {
   if (setup) {
     el.innerHTML = `<div class="qpage qsetup">${top}${qFreshHtml()}<h2>Set up</h2>
       <p class="mute">Make the types you do things in, nested as deep as you like, and the quests you know you'll do. Each type's gear sets its color, its fields and whether its logs are public.</p>
-      <div class="qlibbig">${qLibHtml(true)}</div><div class="xlbtns"><button class="go" data-act="qlnewt" data-v="">+ NEW TYPE</button>${first ? '' : '<button class="go2" data-act="qpsetup">DONE</button>'}</div></div>${sheets}`;
+      <div class="qlibbig">${qLibHtml(true)}</div><div class="xlbtns"><button class="go" data-act="qlnewt" data-v="">+ NEW TYPE</button><button class="go2" data-act="qvnew">+ NEW VIDEO GAME</button>${first ? '' : '<button class="go2" data-act="qpsetup">DONE</button>'}</div></div>${sheets}`;
     return;
   }
   el.innerHTML = `<div class="qpage">${top}${qFreshHtml()}<div class="qcols">
     <aside class="qlib"><h4 class="qh">LIBRARY</h4><input id="qLibQ" placeholder="Find a quest or type" value="${esc(qLibQ)}" autocomplete="off"><div class="qtree">${qLibHtml()}</div>
       <div class="qladd"><button class="link" data-act="qlnewt" data-v="">+ Type</button><button class="link" data-act="qlnewq" data-v="">+ Quest</button></div></aside>
     <div class="qmid">${qOpenHtml()}${qCalHtml()}${qGLineHtml()}</div>
-    <aside class="qright">${qNumsHtml()}${qMoodBoxHtml()}${qStreaksHtml()}</aside></div></div>${sheets}`;
+    <aside class="qright">${qNumsHtml()}${qMoodBoxHtml()}${qStreaksHtml()}${qGamesHtml()}</aside></div></div>${sheets}`;
   if (qZoomTo) { const id = qZoomTo; qZoomTo = null; setTimeout(() => { const r = document.querySelector(`.qday [data-qrow="${CSS.escape(id)}"]`); if (r) r.scrollIntoView({block: 'center', behavior: 'smooth'}); }); }
   const s = $('qWScroll'); if (s) { if (qWTop != null && qScrolled) s.scrollTop = qWTop; else qCalAfter(); s.addEventListener('scroll', () => { qWTop = s.scrollTop; }); }
 }

@@ -1172,6 +1172,18 @@ textarea{
 .qhab b{font-size:13px}.qhab em{font-style:normal;font-size:17px;font-weight:700}.qhab span{font-size:11px;color:var(--mute)}.qhab .link{justify-self:start;padding:0;font-size:11px}
 .qask{border:1px solid var(--ink);padding:8px 10px}.qask p{margin:0 0 4px;font-size:13px}.qask .xlbtns{margin-top:6px}.qask .go,.qask .go2{padding:8px;font-size:11px}
 .qbg summary{font-size:12px;color:var(--mute);cursor:pointer}.qbg p{display:flex;gap:8px;align-items:baseline;margin:4px 0;font-size:13px}.qbg p span{flex:1}.qbg small{font-size:11px;color:var(--mute)}.qbg .link{padding:0;font-size:11px}
+/* EXPRO: video games, the horizon. Quiet: a name, a year of weeks, a few numbers */
+.qgames{background:var(--card);border:1px solid var(--line);padding:10px 12px;display:grid;gap:4px}
+.qgames .qboxh{gap:8px}.qgames .qboxh .qh,.qgames .qboxh span{white-space:nowrap}.qgames .qboxh span{display:flex;gap:8px}
+.qgame{display:grid;gap:5px;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0 8px;font:inherit;color:var(--ink);cursor:pointer;width:100%}
+.qgames .qboxh+.qgame{border-top:0;padding-top:4px}
+.qgame:hover .qgt{text-decoration:underline;text-decoration-color:var(--g);text-underline-offset:3px}
+.qgt{font-size:17px;font-weight:600;letter-spacing:.2px;line-height:1.2}
+.qgn{font-size:12px;color:var(--mute);line-height:1.35}
+.qgs{display:grid;grid-template-columns:repeat(52,minmax(0,1fr));gap:1px;height:9px}
+.qgs i{background:var(--g)}.qgs i.no{background:color-mix(in srgb,var(--g) 14%,transparent)}
+.qgm{font-size:11px;color:var(--mute)}
+.qgame.fin{opacity:.75}.qgame.fin .qgt{font-size:14px}
 @media (max-width:1100px){.qright{grid-template-columns:minmax(0,1fr)}}
 /* EXPRO: mood. The grid of feelings: energy up, pleasantness right, four colors, stronger toward the corners */
 .qmoodcard{width:min(580px,100%)}
