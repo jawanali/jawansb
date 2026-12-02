@@ -200,8 +200,18 @@ async function gcal(req, env, u, p, body) {
 }
 
 // INP voice memos (for you only): /api/inp/audio?id= (POST the recording, GET it back), /api/inp/transcribe?id= (its words, each with its time)
+function b64of(buf) { let s = ''; const a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); }
 async function inpApi(req, env, u, p) {
   if (env.FAKE_OWNER !== '1' && !await isOwner(req)) return json({error: 'Log in first.'}, 401);
+  if (p === 'inp/live' && req.method === 'POST') {   // what's been said so far while recording: just the words, nothing kept
+    const buf = await req.arrayBuffer(); if (!buf.byteLength) return json({text: ''});
+    if (buf.byteLength > 12e6) return json({error: 'Too long for a live preview.'}, 413);
+    const prompt = decodeURIComponent(req.headers.get('x-prompt') || '').slice(0, 800);
+    try {
+      const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {audio: b64of(buf), ...(prompt ? {initial_prompt: prompt} : {})});
+      return json({text: String(r.text || '').trim()});
+    } catch (e) { return json({text: '', error: 'not yet'}); }
+  }
   const id = u.searchParams.get('id') || '';
   if (!/^mm-[a-z0-9]+$/.test(id)) return json({error: 'Bad memo id.'}, 400);
   if (p === 'inp/audio' && req.method === 'POST') {
@@ -216,8 +226,7 @@ async function inpApi(req, env, u, p) {
   if (p === 'inp/transcribe' && req.method === 'POST') {
     const body = await req.json().catch(() => ({}));
     const buf = await env.AUDIO.get(id, {type: 'arrayBuffer'}); if (!buf) return json({error: 'Not found'}, 404);
-    let b64 = ''; const a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 0x8000) b64 += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); b64 = btoa(b64);
-    const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {audio: b64, ...(body.prompt ? {initial_prompt: String(body.prompt).slice(0, 800)} : {})});
+    const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {audio: b64of(buf), ...(body.prompt ? {initial_prompt: String(body.prompt).slice(0, 800)} : {})});
     const words = [];
     (r.segments || []).forEach(s => (s.words || []).forEach(w => words.push({w: String(w.word || '').trim(), s: +w.start || 0, e: +w.end || 0})));
     return json({ok: true, text: String(r.text || '').trim(), words: words.filter(w => w.w), dur: r.transcription_info && r.transcription_info.duration});

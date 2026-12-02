@@ -39,7 +39,8 @@ let nMA = null, nMAid = '', nMAraf = 0;
 const nMAurl = new Map();
 function nMemoDraw(n) {
   const id = n.dataset.id, m = all.find(x => x.id === id), on = nMAid === id && nMA && !nMA.paused;
-  n.innerHTML = `<button class="nmplay" data-act="nmplay" data-v="${id}" aria-label="${on ? 'Pause' : 'Play'}">${on ? N_PAUSE : N_PLAY}</button><canvas class="nmwave" data-v="${id}"></canvas><span class="nmtime">${m ? (m.words ? '' : m.status === 'failed' ? 'not transcribed · ' : '') + (nMAid === id && nMA && nMA.currentTime ? nClock(nMA.currentTime) : nClock(m.dur)) : ''}</span>`;
+  n.classList.toggle('busy', !!(m && m.status === 'transcribing'));
+  n.innerHTML = `<button class="nmplay" data-act="nmplay" data-v="${id}" aria-label="${on ? 'Pause' : 'Play'}">${on ? N_PAUSE : N_PLAY}</button><canvas class="nmwave" data-v="${id}"></canvas><span class="nmtime">${m ? (m.status === 'failed' ? 'not transcribed · ' : m.status === 'unsaved' ? 'not kept · ' : '') + (nMAid === id && nMA && nMA.currentTime ? nClock(nMA.currentTime) : nClock(m.dur)) : ''}</span>`;
   requestAnimationFrame(() => nWave(n));
 }
 function nWave(n) {   // the waveform: thin rounded bars, dim until played; the played part fills in smoothly
@@ -104,8 +105,13 @@ document.addEventListener('dblclick', ev => {
   if (x) nMemoPlay(id, x.s).then(() => { if (nMA && nMA.paused) nMA.play(); });
 });
 
-/* --- recording --- */
+/* --- recording, like a texting app: a bar at the bottom with a live level, and what you say in a bubble above it as you say it.
+       The words come from the browser's own speech recognition where it works well (computers), and otherwise from the
+       speech-to-text itself, sent what you've said so far every moment or two (phones, where the browser's own one fights the recording).
+       Stop: the memo is in your writing right away with those words; the careful transcript (with a time for every word) replaces them a few seconds later. --- */
 let nRec = null;
+const N_SEND = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>';
+const N_X = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 function nMicInit() {
   if ($('nMic')) return;
   const b = document.createElement('button'); b.id = 'nMic'; b.setAttribute('aria-label', 'Record a voice memo'); b.title = 'Record a voice memo'; b.innerHTML = N_MIC;
@@ -113,13 +119,24 @@ function nMicInit() {
   document.body.appendChild(b);
   const p = document.createElement('div'); p.id = 'nRecBox'; p.hidden = true; document.body.appendChild(p);
 }
-function nRecDraw(status) {
+const nRecWords = () => !nRec ? '' : ((nRec.final + ' ' + nRec.interim).trim() || nRec.heard || '');
+function nRecDraw() {
   const p = $('nRecBox'); if (!p) return;
-  if (!nRec && !status) { p.hidden = true; p.innerHTML = ''; $('nMic').classList.remove('on'); return; }
-  p.hidden = false; $('nMic').classList.toggle('on', !!nRec);
-  const live = nRec ? (nRec.final + ' ' + nRec.interim).trim() : '';
-  p.innerHTML = nRec ? `<div class="nrech"><i class="nrecdot"></i><b id="nRecT">${nClock((Date.now() - nRec.t0) / 1000)}</b><button data-act="nrecstop">Stop</button><button class="link" data-act="nreccancel">Cancel</button></div><p class="nreclive">${esc(live) || (nRec.sr ? '<span class="mute">Listening...</span>' : '<span class="mute">Recording. The transcript comes when you stop.</span>')}</p>`
-    : `<div class="nrech"><span>${esc(status)}</span></div>`;
+  $('nMic').classList.toggle('rec', !!nRec);
+  if (!nRec) { p.hidden = true; p.innerHTML = ''; return; }
+  p.hidden = false;
+  if (!p.firstChild) p.innerHTML = `<div class="nrbub" id="nRecBub"></div>
+    <div class="nrbar"><button class="nrx" data-act="nreccancel" aria-label="Throw it away">${N_X}</button><i class="nrecdot"></i><b id="nRecT">0:00</b>
+      <canvas id="nRecLv"></canvas><button class="nrsend" data-act="nrecstop" aria-label="Done">${N_SEND}</button></div>`;
+  nRecBub();
+}
+function nRecBub() {   // the bubble: words already settled, then the newest ones fading in
+  const b = $('nRecBub'); if (!b || !nRec) return;
+  const fin = nRec.final || (nRec.interim ? '' : nRec.heard), int = nRec.interim;
+  const ws = (fin || '').split(/\s+/).filter(Boolean), old = nRec.shown || 0;
+  b.innerHTML = ws.length || int ? ws.map((w, i) => i >= old ? `<span class="nrnew">${esc(w)}</span>` : esc(w)).join(' ') + (int ? ` <span class="nrint">${esc(int)}</span>` : '')
+    : '<span class="nrdots"><i></i><i></i><i></i></span>';
+  nRec.shown = ws.length; b.scrollTop = b.scrollHeight;
 }
 async function nRecStart() {
   let stream;
@@ -128,63 +145,130 @@ async function nRecStart() {
   const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
   const mr = new MediaRecorder(stream, mime ? {mimeType: mime, audioBitsPerSecond: 48000} : undefined);
   const chunks = [];   // (its own list: the last piece arrives after Stop)
-  nRec = {mr, stream, chunks, t0: Date.now(), final: '', interim: '', sr: null, cancel: false};
+  nRec = {mr, stream, chunks, t0: Date.now(), final: '', interim: '', heard: '', shown: 0, sr: null, lv: [], cancel: false};
   mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-  mr.start(1000);
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;   // what you say, shown as you say it (only a preview)
-  if (SR) {
+  mr.start(500);
+  const r = nRec, SR = window.SpeechRecognition || window.webkitSpeechRecognition, phone = matchMedia('(pointer: coarse)').matches;
+  if (SR && !phone) {   // the browser's own: instant
     const sr = new SR(); sr.continuous = true; sr.interimResults = true; sr.lang = navigator.language || 'en-US';
-    sr.onresult = e => { let fin = '', int = ''; for (let i = 0; i < e.results.length; i++) (e.results[i].isFinal ? (fin += e.results[i][0].transcript + ' ') : (int += e.results[i][0].transcript)); nRec.final = fin.trim(); nRec.interim = int; nRecDraw(); };
-    sr.onend = () => { if (nRec && nRec.sr === sr && nRec.mr.state === 'recording') try { sr.start(); } catch (e) {} };   // (it stops itself after a pause: keep it going)
-    try { sr.start(); nRec.sr = sr; } catch (e) {}
+    sr.onresult = e => { let fin = '', int = ''; for (let i = 0; i < e.results.length; i++) (e.results[i].isFinal ? (fin += e.results[i][0].transcript + ' ') : (int += e.results[i][0].transcript)); r.final = fin.trim(); r.interim = int; nRecBub(); };
+    sr.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') r.srDead = true; };
+    sr.onend = () => { if (nRec === r && r.sr === sr && !r.srDead && r.mr.state === 'recording') try { sr.start(); } catch (e) {} };   // (it stops itself after a pause: keep it going)
+    try { sr.start(); r.sr = sr; } catch (e) {}
   }
-  nRec.tick = setInterval(() => { const t = $('nRecT'); if (t && nRec) t.textContent = nClock((Date.now() - nRec.t0) / 1000); }, 500);
+  r.live = setTimeout(() => nRecHear(r), r.sr ? 5000 : 1500);   // the speech-to-text's own (also when the browser's own hears nothing)
+  // the level: a row of bars moving left, like a texting app's
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; r.ac = new AC(); const an = r.ac.createAnalyser(); an.fftSize = 512;
+    r.ac.createMediaStreamSource(stream).connect(an); const buf = new Uint8Array(an.fftSize); let last = 0;
+    const tick = ts => {
+      if (nRec !== r) return;
+      if (ts - last > 70) { last = ts; an.getByteTimeDomainData(buf); let s = 0; for (const v of buf) s += (v - 128) * (v - 128); r.lv.push(Math.min(1, Math.sqrt(s / buf.length) / 40)); if (r.lv.length > 200) r.lv.shift(); nRecLevel(); }
+      const t = $('nRecT'); if (t) t.textContent = nClock((Date.now() - r.t0) / 1000);
+      r.raf = requestAnimationFrame(tick);
+    };
+    r.raf = requestAnimationFrame(tick);
+  } catch (e) {}
   nRecDraw();
+}
+function nRecLevel() {
+  const c = $('nRecLv'); if (!c || !nRec) return;
+  const dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight; if (!W) return;
+  if (c.width !== W * dpr) { c.width = W * dpr; c.height = H * dpr; }
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.fillStyle = '#f2f2f2';
+  const n = Math.floor(W / 4), l = nRec.lv.slice(-n);
+  l.forEach((v, i) => { const h = Math.max(2, Math.pow(v, 0.6) * H), x = W - (l.length - i) * 4 + 1; g.beginPath(); g.roundRect ? g.roundRect(x, (H - h) / 2, 2, h, 1) : g.rect(x, (H - h) / 2, 2, h); g.fill(); });
+}
+async function nRecHear(r) {   // what you've said so far, to the speech-to-text; again a moment after it answers
+  if (nRec !== r || r.mr.state !== 'recording') return;
+  const sec = (Date.now() - r.t0) / 1000;
+  if (!(r.sr && !r.srDead && (r.final || r.interim)) && r.chunks.length && sec < 600) {
+    const blob = new Blob(r.chunks, {type: (r.mr.mimeType || 'audio/webm').split(';')[0]});
+    if (blob.size !== r.sent) try {
+      r.sent = blob.size;
+      const res = await fetch('/api/inp/live', {method: 'POST', headers: {...await nAuth(), 'content-type': blob.type, 'x-prompt': encodeURIComponent(nVocabPrompt().slice(0, 600))}, body: blob});
+      const j = await res.json(); if (res.ok && nRec === r && j.text) { r.heard = j.text; nRecBub(); }
+    } catch (e) {}
+  }
+  if (nRec === r) r.live = setTimeout(() => nRecHear(r), sec < 120 ? 600 : 2500);   // (long recordings: less often, since it's sent whole each time)
 }
 function nRecEnd() {
   const r = nRec; if (!r) return null; nRec = null;
-  clearInterval(r.tick); if (r.sr) { const sr = r.sr; r.sr = null; try { sr.stop(); } catch (e) {} }
+  clearTimeout(r.live); cancelAnimationFrame(r.raf); try { r.ac && r.ac.close(); } catch (e) {}
+  if (r.sr) { const sr = r.sr; r.sr = null; try { sr.stop(); } catch (e) {} }
   r.stream.getTracks().forEach(t => t.stop());
-  return r;
+  nRecDraw(); return r;
 }
 document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('[data-act="nrecstop"],[data-act="nreccancel"]'); if (!b) return;
   if (b.dataset.act === 'nrecstop') nRecStop();
-  else { const r = nRecEnd(); if (r) { r.cancel = true; try { r.mr.stop(); } catch (e) {} } nRecDraw(); }
+  else { const r = nRecEnd(); if (r) { r.cancel = true; try { r.mr.stop(); } catch (e) {} } }
 });
 async function nRecStop() {
-  const r = nRecEnd(); if (!r) return;
+  const live = nRecWords(), r = nRecEnd(); if (!r) return;
   const done = new Promise(res => { r.mr.onstop = res; }); try { r.mr.stop(); } catch (e) {} await done;
-  if (r.cancel) return nRecDraw();
-  return nMemoSave(new Blob(r.chunks, {type: (r.mr.mimeType || 'audio/webm').split(';')[0]}), (r.final + ' ' + r.interim).trim(), r.t0);
+  if (r.cancel) return;
+  return nMemoSave(new Blob(r.chunks, {type: (r.mr.mimeType || 'audio/webm').split(';')[0]}), live, r.t0);
 }
-async function nMemoSave(blob, live, t0) {   // a recording becomes a memo: kept, transcribed, put in the writing
+async function nMemoSave(blob, live, t0) {   // a recording becomes a memo: in your writing at once, then kept and transcribed carefully
   const wall = (Date.now() - t0) / 1000, id = qId('mm');
-  nRecDraw('Saving the recording...');
-  try {
-    const {peaks, dur} = await nPeaks(blob).catch(() => ({peaks: [], dur: wall}));
+  const {peaks, dur} = await nPeaks(blob).catch(() => ({peaks: [], dur: wall})), D = dur || wall;
+  nMAurl.set(id, URL.createObjectURL(blob));   // (plays at once, before it's uploaded)
+  const lw = (live || '').split(/\s+/).filter(Boolean), quick = lw.length ? lw : ['…'];
+  const m = {id, kind: 'memo', is_public: false, created: new Date(t0).toISOString(), dur: D, mime: blob.type, peaks, live: live || undefined, status: 'transcribing',
+    words: quick.map((w, i) => ({w, s: D * i / quick.length, e: D * (i + 1) / quick.length, guess: true}))};
+  try { await nUpsert([m]); await nMemoPut(m); }
+  catch (e) { return flash(e.message || 'The voice memo could not be saved'); }
+  // then, quietly: keep the recording, and the careful transcript in place of the quick words
+  let ok = false;
+  for (let k = 0; k < 3 && !ok; k++) try {
+    if (k) await new Promise(res => setTimeout(res, 1500 * k));
     const up = await fetch('/api/inp/audio?id=' + id, {method: 'POST', headers: {...await nAuth(), 'content-type': blob.type}, body: blob});
-    if (!up.ok) throw new Error((await up.json().catch(() => ({}))).error || 'The recording could not be saved');
-    const m = {id, kind: 'memo', is_public: false, created: new Date(t0).toISOString(), dur: dur || wall, mime: blob.type, peaks, live: live || undefined, status: 'transcribing'};
-    await nUpsert([m]);
-    nRecDraw('Writing the transcript...');
-    let words = null, text0 = '';
-    for (let k = 0; k < 2 && !(words && words.length); k++) try {   // (once more if nothing came back)
-      const tr = await fetch('/api/inp/transcribe?id=' + id, {method: 'POST', headers: {...await nAuth(), 'content-type': 'application/json'}, body: JSON.stringify({prompt: nVocabPrompt()})});
-      const j = await tr.json(); if (!tr.ok) throw new Error(j.error || 'no transcript');
-      let ws = j.words || [];
-      if (!ws.length && j.text) { const t = j.text.split(/\s+/).filter(Boolean), D = m.dur || wall; ws = t.map((w, i) => ({w, s: D * i / t.length, e: D * (i + 1) / t.length, guess: true})); }   // (words without times: spread over the recording)
-      words = nVocabFix(ws); text0 = j.text || words.map(w => w.w).join(' ');
-    } catch (e) { words = null; }
-    if (!words || !words.length) {   // no transcript from the speech-to-text: the preview, spread evenly over the recording
-      const ws = live.split(/\s+/).filter(Boolean), D = m.dur || wall;
-      words = ws.map((w, i) => ({w, s: D * i / ws.length, e: D * (i + 1) / ws.length, guess: true}));
-    }
-    const mm = {...m, words, text0: text0 || undefined, status: words.length ? undefined : 'failed'};
-    await nUpsert([mm]);
-    await nMemoPut(mm);
-    nRecDraw(); flash(words.length ? 'Voice memo saved' : 'Voice memo saved (no words heard)');
-  } catch (e) { nRecDraw(); flash(e.message || 'The voice memo could not be saved'); }
+    ok = up.ok;
+  } catch (e) {}
+  if (!ok) { await nUpsert([{...nMemoGet(id), status: 'unsaved'}]); nMemoRedraw(id); return flash('The recording could not be kept (the words are in). Check the connection.'); }
+  let words = null, text0 = '';
+  for (let k = 0; k < 2 && !(words && words.length); k++) try {   // (once more if nothing came back)
+    const tr = await fetch('/api/inp/transcribe?id=' + id, {method: 'POST', headers: {...await nAuth(), 'content-type': 'application/json'}, body: JSON.stringify({prompt: nVocabPrompt()})});
+    const j = await tr.json(); if (!tr.ok) throw new Error(j.error || 'no transcript');
+    let ws = j.words || [];
+    if (!ws.length && j.text) { const t = j.text.split(/\s+/).filter(Boolean); ws = t.map((w, i) => ({w, s: D * i / t.length, e: D * (i + 1) / t.length, guess: true})); }   // (words without times: spread over the recording)
+    words = nVocabFix(ws); text0 = j.text || words.map(w => w.w).join(' ');
+  } catch (e) { words = null; }
+  const cur = nMemoGet(id) || m;
+  if (words && words.length && await nMemoSwap(id, quick.join(' '), words)) await nUpsert([{...nMemoGet(id) || cur, words, text0, status: undefined}]);
+  else await nUpsert([{...cur, status: words && words.length ? undefined : lw.length ? undefined : 'failed'}]);   // (you'd already changed the quick words: yours stay)
+  nMemoRedraw(id);
+}
+const nMemoGet = id => all.find(x => x.id === id);
+const nMemoRedraw = id => document.querySelectorAll(`.nmemo[data-id="${CSS.escape(id)}"]`).forEach(nMemoDraw);
+function nMemoSpan(ops, id) {   // where a memo's transcript sits: just after its player, through its last word
+  let i = 0, a = -1, end = -1, base = null;
+  ops.forEach(o => {
+    const l = typeof o.insert === 'string' ? o.insert.length : 1;
+    if (typeof o.insert === 'object' && o.insert.nmemo && o.insert.nmemo.id === id) a = i;
+    else if (a >= 0 && o.attributes && String(o.attributes.mw || '').startsWith(id + ':')) { end = i + l; if (!base) { base = {...o.attributes}; delete base.mw; } }
+    i += l;
+  });
+  if (a < 0) return null;
+  const from = a + 1, len = Math.max(0, end - from);
+  let text = ''; i = 0; ops.forEach(o => { const l = typeof o.insert === 'string' ? o.insert.length : 1; if (typeof o.insert === 'string' && i + l > from && i < from + len) text += o.insert.slice(Math.max(0, from - i), from + len - i); i += l; });
+  return {from, len, text, base: base || {}};
+}
+async function nMemoSwap(id, quick, words) {   // the careful words in place of the quick ones (only if you haven't changed them)
+  const D = nDelta(), body = sp => { const b = Object.keys(sp.base).length ? sp.base : undefined; let d = new D(); words.forEach((w, i) => { if (i) d = d.insert(' ', b); d = d.insert(w.w, {...sp.base, mw: id + ':' + i}); }); return d; };
+  const same = t => t.replace(/\s+/g, ' ').trim() === quick.replace(/\s+/g, ' ').trim();
+  if (page === 'inp' && nQ && !nHist && nQ.root.querySelector(`.nmemo[data-id="${CSS.escape(id)}"]`)) {
+    const sp = nMemoSpan(nQ.getContents().ops, id); if (!sp || !same(sp.text)) return false;
+    const sel = nQ.getSelection(), nb = body(sp);
+    nQ.updateContents(new D().retain(sp.from).delete(sp.len).concat(nb), 'user');
+    if (sel && sel.index > sp.from) nQ.setSelection(Math.max(sp.from, sel.index + nb.length() - sp.len), sel.length, 'silent');
+    await nFlush(); return true;
+  }
+  if (!nDoc) return false;
+  const sp = nMemoSpan(nDoc.ops, id); if (!sp || !same(sp.text)) return false;
+  nHubApply(new D().retain(sp.from).delete(sp.len).concat(body(sp)));
+  await nFlush(); return true;
 }
 async function nPeaks(blob, n = 96) {   // the waveform's bars (and the length), from the recording itself
   const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
