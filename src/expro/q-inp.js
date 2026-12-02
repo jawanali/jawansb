@@ -89,7 +89,7 @@ function renderInp() {
       if (src !== 'user' || nHist || !nId || !nDoc) return;
       const t = Date.now();
       if (nId === N_HUB) { const hd = nWin.a ? new (nDelta())().retain(nWin.a).concat(d) : d; nDoc = nDoc.compose(hd); nPend.push({t, d: hd.ops}); nApplyTimes(nTimes, hd.ops, t); nKeepSnips(d, old); }   // (the editor shows part of the Dochub, from nWin.a)
-      else { const hd = nViewChange(d); if (!hd) return; nPend.push({t, d: hd.ops}); nApplyTimes(nTimes, hd.ops, t); }   // (a tag's page: the same change, made to the Dochub)
+      else { const hd = nViewChange(d, old); if (!hd) return; nPend.push({t, d: hd.ops}); nApplyTimes(nTimes, hd.ops, t); }   // (a tag's page: the same change, made to the Dochub)
       nDirty = true;
       const m = Math.floor(t / 6e4); if (m !== nLastMin) { nLastMin = m; const h = nHub(); if (h) h.mins = (h.mins || 0) + 1; }   // a minute you were writing in
       nSoon();

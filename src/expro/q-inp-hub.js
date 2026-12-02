@@ -186,10 +186,31 @@ function nViewRange(i, len) {
 }
 // an edit on a tag's page is the same edit in the Dochub (returns the Dochub's change, already applied to it);
 // new writing goes to the end of the Dochub. (Each change is kept with its time, so the history is there to the minute.)
-function nViewChange(d) {
+function nViewChange(d, old) {
   const V = nView; if (!V) return null;
   const D = nDelta(), touched = new Set(); let p = 0, total = new D(), own = false;
   const hub = (hd, cur) => { if (!hd.ops.length) return; nDoc = nDoc.compose(hd); total = total.compose(hd); V.segs.forEach(s => { if (!s.kid && !s.own && !s.inSrc && s !== cur) s.a = hd.transformPosition(s.a); }); };
+  // a table's rows or columns changed: Quill describes it loosely (it may turn the line under the table into a cell and add
+  // a fresh line after it), so the whole table is copied over from this page into the Dochub instead
+  if (old && d.ops.some(o => o.attributes && 'table' in o.attributes)) {
+    let q = 0, at = null;
+    for (const o of d.ops) { if (o.attributes && 'table' in o.attributes) { at = q; break; } if (o.retain != null) q += typeof o.retain === 'number' ? o.retain : 1; else if (o.delete != null) q += o.delete; }
+    const ot = nTblSpans(old).find(([a, b]) => a <= at && at <= b), s = ot && V.segs.find(x => !x.kid && !x.own && !x.inSrc && x.vs <= ot[0] && ot[1] <= x.vs + x.len);
+    if (ot && s) {
+      const nd = nQ.getContents(), np = d.transformPosition(ot[0]), nt = nTblSpans(nd).find(([a, b]) => a <= np && np < b) || nTblSpans(nd).find(([a, b]) => a <= ot[0] && ot[0] < b);
+      if (nt) {
+        let put = new D();
+        nd.slice(nt[0], nt[1]).ops.forEach(o => { const a = {...(o.attributes || {})}, had = a.snip; delete a.snip;
+          if (typeof o.insert !== 'string') { put = put.insert(o.insert, Object.keys(a).length ? a : undefined); return; }
+          const mark = had ? (had.split(' ').includes(s.snip) ? had : had + ' ' + s.snip) : s.snip;
+          o.insert.split('\n').forEach((x, k, l) => { if (x) put = put.insert(x, {...a, snip: mark}); if (k < l.length - 1) put = put.insert('\n', Object.keys(a).length ? a : undefined); }); });
+        const grow = (nt[1] - nt[0]) - (ot[1] - ot[0]);
+        hub(new D().retain(s.a + ot[0] - s.vs).delete(ot[1] - ot[0]).concat(put), s);
+        s.len += grow; V.segs.forEach(x => { if (x !== s && x.vs >= ot[1]) x.vs += grow; });
+        return total.ops.length ? total : null;
+      }
+    }
+  }
   const edit = (s, local) => {   // a change to one passage, counted from its start
     if (!local.ops.length) return;
     if (!s.own && !s.inSrc) hub(new D().retain(s.a).concat(local), s);   // (the same words in the Dochub change)
@@ -555,4 +576,13 @@ function nFixTables() {
   const D = nDelta(); let d = new D(), cur = 0;
   rows.forEach(r => { const miss = most.get(r.tbl) - r.n; if (miss > 0) { d = d.retain(r.end - cur); for (let i = 0; i < miss; i++) d = d.insert('\n', {table: r.id}); cur = r.end; } });
   if (d.ops.length) nHubApply(d);
+}
+
+// where the tables are in a document: [[start of the first cell, just after the last cell's line break]]
+function nTblSpans(doc) {
+  const r = []; let at = 0, ls = 0;
+  doc.ops.forEach(o => { const str = typeof o.insert === 'string' ? o.insert : null, len = str ? str.length : 1, tb = o.attributes && o.attributes.table;
+    if (str) for (let k = 0; k < len; k++) if (str[k] === '\n') { const nl = at + k; if (tb) { const l = r[r.length - 1]; if (l && l[1] === ls) l[1] = nl + 1; else r.push([ls, nl + 1]); } ls = nl + 1; }
+    at += len; });
+  return r;
 }
