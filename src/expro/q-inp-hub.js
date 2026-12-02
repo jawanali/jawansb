@@ -36,6 +36,9 @@ function nSnipPos(n) {
     if (str) for (let k = 0; k < len; k++) if (str[k] === '\n') { const nl = at + k; if (tbl) { const l = tb[tb.length - 1]; if (l && l[1] === ls - 1) l[1] = nl; else tb.push([ls, nl]); } ls = nl + 1; }
     at += len; });
   if (tb.length) p.forEach(r => tb.forEach(([ts, te]) => { if (r[0] > ts && r[0] <= te) r[0] = ts; if (r[1] > ts && r[1] <= te + 1) r[1] = te + 1; }));
+  // a whole voice memo that was tagged: the passage starts at its player
+  const mp = new Map(); let mi = 0; c.forEach(o => { if (o.insert && o.insert.nmemo) mp.set(o.insert.nmemo.id, mi); mi += typeof o.insert === 'string' ? o.insert.length : 1; });
+  if (mp.size) p.forEach((r, id) => { const s = all.find(x => x.id === id); if (s && s.memo && mp.has(s.memo) && mp.get(s.memo) < r[0]) r[0] = mp.get(s.memo); });
   nPosMemo.set(c, p); return p;
 }
 // the change that marks some words as a passage (keeping any passage already on them: overlaps carry both ids; line breaks stay unmarked)

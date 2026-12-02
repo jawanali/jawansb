@@ -56,7 +56,7 @@ async function nFlush() {
       nChunk = {...ch, ops: [...ch.ops, ...nPend]}; nPend = [];
       rows.push(nChunk);
     }
-    rows.push(...nSnipSync());   // tagged passages: their current wording (and a new version when it changed)
+    rows.push(...nSnipSync(), ...nMemoLearn());   // tagged passages: their current wording (and a new version when it changed)
     nDirty = false;
   }
   if (rows.length && await nUpsert(rows)) { nSide(); nInfo(); }

@@ -11,5 +11,8 @@
     { "pattern": "www.jawansb.com", "custom_domain": true }
   ],
   // "single-page-application" = any address like /exp, /blog or /exp/3 gets index.html, and app.js decides what to show
+  // INP voice memos: the recordings (key = the memo's id), and Cloudflare's speech-to-text for their transcripts
+  "kv_namespaces": [{ "binding": "AUDIO", "id": "ba3513c81ca8447ea1930fb65aebc475" }],
+  "ai": { "binding": "AI" },
   "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] }
 }

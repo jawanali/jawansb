@@ -106,12 +106,12 @@ function nTBDraw() {
   const i = $('nTBIn'); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
 }
 // some words become a passage with these tags (on a tag's page: the same words in the Dochub)
-async function nTagSel(index, length, tags) {
+async function nTagSel(index, length, tags, memo) {   // (memo: the whole voice memo, its recording included)
   let a = index, b = index + length, src = null;
   if (nView) { const r = nViewRange(index, length); if (!r) { flash('Only words you have written can be tagged'); return null; } ({a, b, src} = r); }
   const par = src && all.find(x => x.id === src), pd = par && new (nDelta())(par.cur || []);
   const text = (pd ? nDocText({cur: pd.ops}) : nView ? nDocText({cur: nDoc.ops}) : nQ.getText()).slice(a, b);
-  const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, in: src || undefined, tags, created: new Date().toISOString(), text, versions: [{t: Date.now(), text}]};
+  const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, in: src || undefined, memo: memo || undefined, tags, created: new Date().toISOString(), text, versions: [{t: Date.now(), text}]};
   if (!await nUpsert([s])) return null;
   if (!nView) nQ.updateContents(nSnipDelta(nQ.getContents(), a, b - a, s.id), 'user');
   else if (pd) {   // words in an edited version: the new passage lives there (marked in that version's words)
@@ -130,7 +130,7 @@ async function nTBPick(id, fresh) {
   if (!t && fresh) { t = all.find(x => x.kind === 'note' && x.tag && key(nTagName(x)) === key(fresh)) || await nMakeTag(fresh); }
   if (!t || !nTB) return;
   if (nTB.target === 'title') await nPutInside(all.find(x => x.id === nId), t);
-  else if (!nTB.snip) nTB.snip = await nTagSel(nTB.index, nTB.length, [t.id]);   // the first tag makes the passage
+  else if (!nTB.snip) nTB.snip = await nTagSel(nTB.index, nTB.length, [t.id], nTB.memo);   // the first tag makes the passage
   else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: [...new Set([...s.tags, t.id])]}]); }
   nTB.added.push(t.id); nTB.q = ''; nTB.hi = -1;
   nSide(); nInfo(); nTagHead(); nDecor(); nTBDraw();
@@ -237,7 +237,7 @@ function nMenuDraw() {
   const ids = (m.ids || []).filter(id => all.some(x => x.id === id));
   const st = $('nHovStyle') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nHovStyle'}));
   st.textContent = ids.length ? ids.map(id => `#nEditor .nsnip[data-s~="${id}"]`).join(',') + '{background:rgba(232,181,46,.16)!important;box-shadow:0 1px 0 rgba(232,181,46,.6)}' : '';
-  $('nHov').innerHTML = (m.sel && m.sel.length ? '<div class="nhovs"><button class="link" data-act="ntagsel">Tag these words</button></div>' : '') + ids.map(nHovCard).join('');
+  $('nHov').innerHTML = (m.memo ? '<div class="nhovs"><button class="link" data-act="nmtag">Tag this memo</button><small>The recording and its whole transcript</small></div>' : '') + (m.sel && m.sel.length ? '<div class="nhovs"><button class="link" data-act="ntagsel">Tag these words</button></div>' : '') + ids.map(nHovCard).join('');
 }
 function nMenuShow(x, y) {
   nMenuDraw(); const c = $('nHov'); if (!c.innerHTML) return nHovHide();

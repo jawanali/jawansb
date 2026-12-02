@@ -13,8 +13,8 @@
 const OWNER = 'jawanali@gmail.com';
 // EXPRO's code: kept out of public/ and bundled into this server as text, so only your login can get it (/api/expro)
 import q1 from './expro/q-model.js'; import q2 from './expro/q-set.js'; import q3 from './expro/q-log.js'; import q4 from './expro/q-cal.js';
-import q5 from './expro/q-google.js'; import q6 from './expro/q-mood.js'; import q7 from './expro/q-streak.js'; import q8 from './expro/q-page.js'; import q9 from './expro/q-fresh.js'; import q10 from './expro/q-inp.js'; import q11 from './expro/q-inp-tags.js'; import q12 from './expro/q-inp-hub.js';
-const EXPRO_CODE = [q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12].join('\n;\n');
+import q5 from './expro/q-google.js'; import q6 from './expro/q-mood.js'; import q7 from './expro/q-streak.js'; import q8 from './expro/q-page.js'; import q9 from './expro/q-fresh.js'; import q10 from './expro/q-inp.js'; import q11 from './expro/q-inp-tags.js'; import q12 from './expro/q-inp-hub.js'; import q13 from './expro/q-inp-memo.js';
+const EXPRO_CODE = [q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13].join('\n;\n');
 const FROM_ADDR = 'newsletter@jawansb.com';
 const LIST = 'Newsletter';   // the name of the subscriber list (a "segment") in Resend; made automatically if missing
 const SB_URL = 'https://kbrizeqpoiqgimewxixw.supabase.co', SB_KEY = 'sb_publishable_sGD5U1QpwoL4Aa4zO28c4w_0IjhUAJm';
@@ -199,7 +199,34 @@ async function gcal(req, env, u, p, body) {
   return json({error: 'Not found'}, 404);
 }
 
+// INP voice memos (for you only): /api/inp/audio?id= (POST the recording, GET it back), /api/inp/transcribe?id= (its words, each with its time)
+async function inpApi(req, env, u, p) {
+  if (env.FAKE_OWNER !== '1' && !await isOwner(req)) return json({error: 'Log in first.'}, 401);
+  const id = u.searchParams.get('id') || '';
+  if (!/^mm-[a-z0-9]+$/.test(id)) return json({error: 'Bad memo id.'}, 400);
+  if (p === 'inp/audio' && req.method === 'POST') {
+    const buf = await req.arrayBuffer(); if (!buf.byteLength) return json({error: 'No audio.'}, 400);
+    await env.AUDIO.put(id, buf, {metadata: {type: req.headers.get('content-type') || 'audio/webm', at: Date.now()}});
+    return json({ok: true, bytes: buf.byteLength});
+  }
+  if (p === 'inp/audio') {
+    const r = await env.AUDIO.getWithMetadata(id, {type: 'arrayBuffer'}); if (!r.value) return json({error: 'Not found'}, 404);
+    return new Response(r.value, {headers: {'content-type': (r.metadata && r.metadata.type) || 'audio/webm', 'cache-control': 'private, max-age=31536000'}});
+  }
+  if (p === 'inp/transcribe' && req.method === 'POST') {
+    const body = await req.json().catch(() => ({}));
+    const buf = await env.AUDIO.get(id, {type: 'arrayBuffer'}); if (!buf) return json({error: 'Not found'}, 404);
+    let b64 = ''; const a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 0x8000) b64 += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); b64 = btoa(b64);
+    const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {audio: b64, ...(body.prompt ? {initial_prompt: String(body.prompt).slice(0, 800)} : {})});
+    const words = [];
+    (r.segments || []).forEach(s => (s.words || []).forEach(w => words.push({w: String(w.word || '').trim(), s: +w.start || 0, e: +w.end || 0})));
+    return json({ok: true, text: String(r.text || '').trim(), words: words.filter(w => w.w), dur: r.transcription_info && r.transcription_info.duration});
+  }
+  return json({error: 'Not found'}, 404);
+}
+
 async function api(req, env, u) {
+  if (u.pathname.startsWith('/api/inp/')) return inpApi(req, env, u, u.pathname.slice(5));
   const p = u.pathname.slice(5), body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
   if (p.startsWith('gcal/')) return gcal(req, env, u, p, body);
   if (p === 'expro') {   // EXPRO's code, for you only (FAKE_OWNER=1 exists only in the local test copy)
