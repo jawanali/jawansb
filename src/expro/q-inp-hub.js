@@ -8,11 +8,11 @@
      your own order (Option + up/down moves the line you're on). It's plain text you edit like any page:
        writing on a new line is new writing: it goes to the end of the Dochub, tagged with this tag (and stays where you
        wrote it on this page), and while you're still on the page it keeps going into the Dochub as you write;
-       changing a passage that was already there makes an EDITED VERSION of it, kept with the passage: the Dochub keeps
-       the words as first written. Hovering shows the edit history and the original (and, in the Dochub, the edited version).
+       changing a passage that was already there changes it in the Dochub too (one copy of every word; each change is
+       kept with its time). Right-clicking tagged words shows their level, tags and edit history, and tags selected words.
        Tab on a line makes it smaller; Shift+Tab bigger again (Tab on an empty line first sets the level of what you're
        about to write). Drag the handle at a line's left (or Option + up/down) to move it.
-   Saved on a passage when edited: cur (its edited words), edits [{t, d}], forked (when first edited).
+   Older data: passages once had their own edited copy (cur); nFoldBack puts those words back into the Dochub (keeping the old copy as was).
    - Sidebar: the Dochub, then tags by level (highest first), most recent, or A to Z. Drag words onto a tag to tag them,
      a tag onto a tag to put it inside, a tag onto a level to set it. --- */
 
@@ -145,8 +145,8 @@ function nViewBuild() {
   const t = all.find(x => x.id === nId), pos = nSnipPos({cur: nDoc.ops}), segs = [], glue = t.glue || {}; let d = new (nDelta())(), nl = null, prev = null;
   const lineEnd = () => { if (nl) d = d.insert('\n', nl.f); nl = null; };
   const put = (sg, words) => {   // a passage; joined onto the line before it if you joined them on this page
-    if (nl && prev && glue[sg.snip] === prev) nl = null; else lineEnd();
-    sg.vs = d.length(); segs.push(sg); d = d.concat(words); nl = {f: nNlFmt(sg)}; prev = sg.snip;
+    if (nl && prev && glue[sg.snip] === prev && !nl.tbl && !(words.ops[0] && words.ops[0].attributes && words.ops[0].attributes.table)) nl = null; else lineEnd();   // (never two tables side by side: they'd merge)
+    sg.vs = d.length(); segs.push(sg); d = d.concat(words); const lo = words.ops[words.ops.length - 1]; nl = {f: nNlFmt(sg), tbl: !!(lo && lo.attributes && lo.attributes.table)}; prev = sg.snip;
   };
   nItems(t).forEach(it => {
     if (it.k) { lineEnd(); prev = null; segs.push({kid: it.k.id, vs: d.length(), len: 1}); d = d.insert({ntag: it.k.id}); return; }
@@ -179,16 +179,16 @@ function nViewRange(i, len) {
   const e = Math.min(i + len, s.vs + s.len), base = s.own ? 0 : s.a;
   return {a: base + i - s.vs, b: base + e - s.vs, src: s.own ? s.snip : s.inSrc};
 }
-// an edit on a tag's page: new writing goes into the Dochub (returns the Dochub's change, already applied to it);
-// a change to a passage that was already there goes into its edited version instead
+// an edit on a tag's page is the same edit in the Dochub (returns the Dochub's change, already applied to it);
+// new writing goes to the end of the Dochub. (Each change is kept with its time, so the history is there to the minute.)
 function nViewChange(d) {
   const V = nView; if (!V) return null;
   const D = nDelta(), touched = new Set(); let p = 0, total = new D(), own = false;
   const hub = (hd, cur) => { if (!hd.ops.length) return; nDoc = nDoc.compose(hd); total = total.compose(hd); V.segs.forEach(s => { if (!s.kid && !s.own && !s.inSrc && s !== cur) s.a = hd.transformPosition(s.a); }); };
   const edit = (s, local) => {   // a change to one passage, counted from its start
     if (!local.ops.length) return;
-    if (s.fresh) hub(new D().retain(s.a).concat(local), s);
-    else { if (!s.own) nFork(s); nOwnApply(s, local); own = true; }
+    if (!s.own && !s.inSrc) hub(new D().retain(s.a).concat(local), s);   // (the same words in the Dochub change)
+    else { nOwnApply(s, local); own = true; }
     touched.add(s);
   };
   for (const op of d.ops) {
@@ -221,7 +221,7 @@ function nViewChange(d) {
         const off = p - s.vs, attrs = {...(op.attributes || {})}; delete attrs.snip;
         const blk = Object.fromEntries(Object.entries(attrs).filter(([k]) => N_BLK.includes(k)));
         const ins = mark => { let x = new D().retain(off); str.split('\n').forEach((part, k, l) => { if (part) x = x.insert(part, mark ? {...attrs, snip: mark} : attrs); if (k < l.length - 1) x = x.insert('\n', blk); }); return x; };
-        if (s.fresh) {
+        if (!s.own && !s.inSrc) {
           const at = s.a + off, near = nDoc.slice(Math.max(s.a, at - 1), Math.max(s.a, at - 1) + 1).ops[0], had = near && near.attributes && near.attributes.snip;
           hub(new D().retain(s.a).concat(ins(had && had.split(' ').includes(s.snip) ? had : s.snip)), s); touched.add(s);
         } else { const c = s.own && all.find(x => x.id === s.snip).cur, nb = c && new D(c).slice(Math.max(0, off - 1), Math.max(0, off - 1) + 1).ops[0]; edit(s, ins((nb && nb.attributes && nb.attributes.snip) || null)); }   // (keeps any passage tagged inside it)
@@ -231,13 +231,12 @@ function nViewChange(d) {
       p += len;
     }
   }
-  // a line's formatting changed on this page (a numbered list, say): new writing takes it into the Dochub; any other passage keeps it in its edited version
+  // a line's formatting changed on this page (a numbered list, say): the Dochub's line changes too
   const vd = nQ.getContents();
   V.segs.forEach(s => {
     if (s.kid) return; const vn = nNlAt(vd, s.vs + s.len); if (!vn || vn.at !== s.vs + s.len) return;
     const have = nSegNl(s); if (nBlkSame(vn.a, have)) return;
-    if (s.fresh) { const hn = nNlAt(nDoc, s.a + s.len); if (!hn) return; const ch = {}; N_BLK.forEach(k => { if ((vn.a[k] == null ? null : vn.a[k]) !== (have[k] == null ? null : have[k])) ch[k] = vn.a[k] == null ? null : vn.a[k]; }); hub(new D().retain(hn.at).retain(1, ch), s); return; }
-    if (!s.own) nFork(s);
+    if (!s.own && !s.inSrc) { const hn = nNlAt(nDoc, s.a + s.len); if (!hn) return; const ch = {}; N_BLK.forEach(k => { if ((vn.a[k] == null ? null : vn.a[k]) !== (have[k] == null ? null : have[k])) ch[k] = vn.a[k] == null ? null : vn.a[k]; }); hub(new D().retain(hn.at).retain(1, ch), s); return; }
     const sn = all.find(x => x.id === s.snip); sn.nl = Object.keys(vn.a).length ? vn.a : undefined; nOwnDirty.add(sn.id); own = true;
   });
   if (touched.size) setTimeout(() => touched.forEach(s => { let i = s.vs;   // (marks what was just typed, so it can be hovered too)
@@ -504,4 +503,32 @@ function nGlue(y, x) {
   const t = nView && all.find(z => z.id === nView.tag); if (!t) return;
   const g = {...(t.glue || {})}; if (x) g[y] = x; else delete g[y];
   t.glue = Object.keys(g).length ? g : undefined; nUpsert([{...t}]);
+}
+
+/* --- once: passages that had their own edited copy (how tag pages used to work) get those words put back into the Dochub,
+       in place of the old wording, so there's one copy of everything. The old copy stays on the passage, as "was". --- */
+function nFoldBack() {
+  const D = nDelta(), rows = new Map();
+  for (let pass = 0; pass < 6; pass++) {
+    const todo = nSnips().filter(s => s.cur && !(s.in && (all.find(x => x.id === s.in) || {}).cur)); if (!todo.length) break;
+    todo.forEach(sn => {
+      const pos = nSnipPos({cur: nDoc.ops}), r = sn.in ? null : pos.get(sn.id), t = ((sn.edits || []).slice(-1)[0] || {}).t || Date.parse(sn.forked) || Date.now();
+      const outer = r ? [...pos.entries()].filter(([id, q]) => id !== sn.id && q[0] <= r[0] && q[1] >= r[1]).map(([id]) => id) : [];
+      let rep = new D();
+      new D(sn.cur).ops.forEach(o => {
+        const a = {...(o.attributes || {})}; delete a.snip;
+        if (typeof o.insert !== 'string') { rep = rep.insert(o.insert, Object.keys(a).length ? a : undefined); return; }
+        const mark = [...new Set([...(o.attributes && o.attributes.snip ? o.attributes.snip.split(' ') : []), sn.id, ...outer])].join(' ');
+        o.insert.split('\n').forEach((p, k, l) => { if (p) rep = rep.insert(p, {...a, snip: mark}); if (k < l.length - 1) rep = rep.insert('\n', Object.keys(nBlk(a)).length ? nBlk(a) : undefined); });
+      });
+      let hd;
+      if (r) hd = new D().retain(r[0]).delete(r[1] - r[0]).concat(rep);
+      else { const L = nDoc.length(), txt = nDocText({cur: nDoc.ops}); hd = new D().retain(L - 1); if (L > 1 && txt[L - 2] !== '\n') hd = hd.insert('\n'); hd = hd.concat(rep); }
+      nHubApply(hd, t);
+      if (sn.nl) { const at = r ? r[0] + rep.length() : nDoc.length() - 1, n = nNlAt(nDoc, at); if (n && n.at === at) nHubApply(new D().retain(at).retain(1, sn.nl), t); }
+      nSnips().filter(x => x.in === sn.id).forEach(x => { x.in = undefined; rows.set(x.id, x); });
+      Object.assign(sn, {was: sn.cur, cur: undefined, nl: undefined, in: undefined}); rows.set(sn.id, sn);
+    });
+  }
+  if (rows.size) { nUpsert([...rows.values()]); nDirty = true; nSoon(); }
 }

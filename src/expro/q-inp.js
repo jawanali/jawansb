@@ -29,6 +29,7 @@ function nLoadHub() {
   nTimes = []; ch.forEach(c => nApplyTimes(nTimes, c.d, c.t));
   if (nTimes.length !== nDoc.length() - 1) nTimes = Array(Math.max(0, nDoc.length() - 1)).fill(+new Date(h.created));   // (if they don't add up: everything counts from when it was made)
   nChunk = nChunks(N_HUB).pop() || null;
+  nFoldBack();
 }
 // a change to the Dochub made from somewhere other than the Dochub's own editor (a tag's page)
 function nHubApply(hd, t = Date.now()) {
@@ -80,6 +81,7 @@ function renderInp() {
       <aside class="ninfo" id="nInfo" hidden></aside></div><button id="nTop" data-act="ntop" hidden></button><div id="nTagBox" hidden></div><div id="nHov" hidden></div>`;
     if (!document.querySelector('link[href*="quill.bubble"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.bubble.css'; document.head.appendChild(l); }
     // the formatting bar only appears over words you select (Quill's "bubble" look), so the page stays clean
+    try { const TM = Quill.import('modules/table'); if (TM && !TM.nNoBal) { TM.prototype.listenBalanceCells = function () {}; TM.nNoBal = true; } } catch (e) {}   // (Quill would quietly add cells to rows it thinks are short; that edited tables on its own)
     nQ = new Quill('#nEditor', {theme: 'bubble', placeholder: 'Write.', modules: {toolbar: false, table: true}});   // (formatting: the bar above the writing, nTools)
     nToolsInit(); nTblAddInit();
     nQ.on('text-change', (d, old, src) => {
