@@ -1363,10 +1363,9 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 .nrint{opacity:.65}
 .nrdots{display:inline-flex;gap:4px;padding:5px 0}.nrdots i{width:7px;height:7px;border-radius:50%;background:#fff;opacity:.35;animation:nrdot 1.2s infinite}.nrdots i:nth-child(2){animation-delay:.2s}.nrdots i:nth-child(3){animation-delay:.4s}
 @keyframes nrdot{30%{opacity:1}}
-.nrbar{width:100%;display:flex;align-items:center;gap:10px;background:#1e1e1e;border:1px solid #3a3a3a;border-radius:30px;padding:6px 6px 6px 8px;box-shadow:0 6px 22px rgba(0,0,0,.5);box-sizing:border-box}
+.nrbar{width:100%;display:flex;align-items:center;gap:10px;background:#1e1e1e;border:1px solid #3a3a3a;border-radius:30px;padding:6px 6px 6px 16px;box-shadow:0 6px 22px rgba(0,0,0,.5);box-sizing:border-box}
 .nrbar b{font-weight:500;font-size:15px;color:#f2f2f2;font-variant-numeric:tabular-nums;min-width:38px}
 .nrbar canvas{flex:1;min-width:0;height:28px}
-.nrx{background:none;border:0;margin:0;padding:0;width:34px;height:34px;border-radius:50%;color:#a8a8a8;cursor:pointer;display:flex;align-items:center;justify-content:center}.nrx:hover{color:#fff;background:#2c2c2c}
 .nrsend{background:#0a84ff;border:0;margin:0;padding:0;width:44px;height:44px;border-radius:50%;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none}.nrsend:hover{background:#2b95ff}
 .nrecdot{width:10px;height:10px;border-radius:50%;background:#ff453a;animation:nrecb 1.2s infinite;flex:none}@keyframes nrecb{50%{opacity:.25}}
 #nEditor .nmemo.busy .nmwave{animation:nmbusy 1.4s ease-in-out infinite}@keyframes nmbusy{50%{opacity:.45}}
@@ -1375,4 +1374,4 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 .nmplay svg{margin-left:2px}.nmplay[aria-label="Pause"] svg{margin-left:0}.nmplay:hover{background:#fff}
 .nmwave{width:100%;height:30px;display:block;cursor:pointer}
 .nmtime{font:12px system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;color:#8a8a8a;min-width:32px;text-align:right}
-@media (max-width:720px){#nMic{right:16px;bottom:16px;width:64px;height:64px}#nTop{right:92px;bottom:32px;padding:9px 14px;font-size:13px}#nRecBox{right:12px;bottom:12px;width:calc(100vw - 24px)}}
+@media (max-width:720px){#nMic{right:16px;bottom:16px;width:64px;height:64px}#nTop{right:92px;bottom:32px;padding:9px 14px;font-size:13px}#nRecBox{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:auto}}

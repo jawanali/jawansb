@@ -97,13 +97,14 @@ function renderInp() {
       nDecor();
       if (src !== 'user' || nHist || !nId || !nDoc) return;
       const t = Date.now();
-      if (nId === N_HUB) { const hd = nWin.a ? new (nDelta())().retain(nWin.a).concat(d) : d; nDoc = nDoc.compose(hd); nPend.push({t, d: hd.ops}); nApplyTimes(nTimes, hd.ops, t); nKeepSnips(d, old); }   // (the editor shows part of the Dochub, from nWin.a)
-      else { const hd = nViewChange(d, old); if (!hd) return; nPend.push({t, d: hd.ops}); nApplyTimes(nTimes, hd.ops, t); }   // (a tag's page: the same change, made to the Dochub)
+      const od = nDoc, ot = nTimes.slice();   // (the graveyard looks at what each change took away)
+      if (nId === N_HUB) { const hd = nWin.a ? new (nDelta())().retain(nWin.a).concat(d) : d; nGraveSee(hd, od, ot); nDoc = nDoc.compose(hd); nPend.push({t, d: hd.ops}); nApplyTimes(nTimes, hd.ops, t); nKeepSnips(d, old); }   // (the editor shows part of the Dochub, from nWin.a)
+      else { const hd = nViewChange(d, old); if (!hd) return; nGraveSee(hd, od, ot); nPend.push({t, d: hd.ops}); nApplyTimes(nTimes, hd.ops, t); }   // (a tag's page: the same change, made to the Dochub)
       nDirty = true;
       const m = Math.floor(t / 6e4); if (m !== nLastMin) { nLastMin = m; const h = nHub(); if (h) h.mins = (h.mins || 0) + 1; }   // a minute you were writing in
       nSoon();
     });
-    nQ.on('selection-change', r => { if (r) { nCursor(r.index); nHere(r.index); if (nView && nView.nextLvl != null) nDecor(); } });
+    nQ.on('selection-change', r => { nGraveMoved(r); if (r) { nCursor(r.index); nHere(r.index); if (nView && nView.nextLvl != null) nDecor(); } });
     nQ.root.addEventListener('keydown', nTabKey, true);   // Tab: tag the selected words, or (on a tag's page) make a line smaller or bigger
     $('nTitle').addEventListener('keydown', nTabKey, true);   // Tab with part of a tag's name selected: put it inside another tag
     $('nTitle').addEventListener('input', () => { nDirty = true; nSoon(); });
@@ -120,7 +121,7 @@ function renderInp() {
 }
 function nOpen(id) {
   if (nHist) nHistOff();
-  if (nId && nId !== id) nFlush();   // leaving a page: save it
+  if (nId && nId !== id) { nGraveNow(); nFlush(); }   // leaving a page: save it (and words deleted there are buried)
   nId = id; nDelArm = ''; nHovHide(); nArchOff();
   const n = all.find(x => x.id === id);
   $('nTitle').hidden = !n.tag; $('nTitle').value = n.tag ? n.title || '' : '';

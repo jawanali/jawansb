@@ -110,7 +110,7 @@ async function nTagSel(index, length, tags, memo) {   // (memo: the whole voice 
   let a = index, b = index + length, src = null;
   if (nView) { const r = nViewRange(index, length); if (!r) { flash('Only words you have written can be tagged'); return null; } ({a, b, src} = r); }
   const par = src && all.find(x => x.id === src), pd = par && new (nDelta())(par.cur || []);
-  const text = (pd ? nDocText({cur: pd.ops}) : nView ? nDocText({cur: nDoc.ops}) : nQ.getText()).slice(a, b);
+  const text = (pd ? nDocText({cur: pd.ops}) : nView ? nDocText({cur: nDoc.ops}) : nQ.getContents().ops.map(o => typeof o.insert === 'string' ? o.insert : ' ').join('')).slice(a, b);   // (a voice memo's player counts as one place, as in the editor)
   const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, in: src || undefined, memo: memo || undefined, tags, created: new Date().toISOString(), text, versions: [{t: Date.now(), text}]};
   if (!await nUpsert([s])) return null;
   if (!nView) nQ.updateContents(nSnipDelta(nQ.getContents(), a, b - a, s.id), 'user');
@@ -133,6 +133,13 @@ async function nTBPick(id, fresh) {
   else if (!nTB.snip) nTB.snip = await nTagSel(nTB.index, nTB.length, [t.id], nTB.memo);   // the first tag makes the passage
   else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: [...new Set([...s.tags, t.id])]}]); }
   nTB.added.push(t.id); nTB.q = ''; nTB.hi = -1;
+  if (nTB.target === 'text' && nTB.snip && key(nTagName(t)) === 'meta') {   // "meta": the words themselves become a tag (and stay tagged with it)
+    const s = all.find(x => x.id === nTB.snip), name = s ? s.text.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+    if (name) {
+      const nt = nTags().find(x => key(nTagName(x)) === key(name)) || await nMakeTag(name);
+      if (nt) { await nUpsert([{...s, tags: [...new Set([...s.tags, nt.id])]}]); nTB.added.push(nt.id); flash(`"${name.length > 60 ? name.slice(0, 57) + '...' : name}" is a tag now`); }
+    }
+  }
   nSide(); nInfo(); nTagHead(); nDecor(); nTBDraw();
 }
 document.addEventListener('keydown', ev => {

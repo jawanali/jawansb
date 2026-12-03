@@ -539,7 +539,7 @@ function nGlue(y, x) {
 function nFoldBack() {
   const D = nDelta(), rows = new Map();
   for (let pass = 0; pass < 6; pass++) {
-    const todo = nSnips().filter(s => s.cur && !(s.in && (all.find(x => x.id === s.in) || {}).cur)); if (!todo.length) break;
+    const todo = nSnips().filter(s => s.cur && !s.grave && !(s.in && (all.find(x => x.id === s.in) || {}).cur)); if (!todo.length) break;
     todo.forEach(sn => {
       const pos = nSnipPos({cur: nDoc.ops}), r = sn.in ? null : pos.get(sn.id), t = ((sn.edits || []).slice(-1)[0] || {}).t || Date.parse(sn.forked) || Date.now();
       const outer = r ? [...pos.entries()].filter(([id, q]) => id !== sn.id && q[0] <= r[0] && q[1] >= r[1]).map(([id]) => id) : [];
@@ -600,3 +600,65 @@ function nHubSync() {
   const hd = nWin.a ? new (nDelta())().retain(nWin.a).concat(ch) : ch;
   nDoc = nDoc.compose(hd); nPend.push({t: 0, d: hd.ops}); nApplyTimes(nTimes, hd.ops, 0); nDirty = true;
 }
+
+/* --- the GRAVEYARD. Words you delete and don't write over go to a tag called "graveyard", exactly as they last were,
+       with the times they were written. Deleting and then typing in the same spot is revising (the history keeps that);
+       deleting and then going somewhere else (a new line, another place, another page) is burying.
+       Small fixes (under a dozen letters) aren't burials, and words cut and pasted elsewhere, or brought back with undo, aren't dead. --- */
+let nGrave = null;   // the deletion not yet decided: {a: where it was in the Dochub, del: its words, times, vi: the cursor on the page}
+function nGraveSee(hd, oldDoc, oldTimes) {   // every change to the Dochub you make, before it's applied
+  if (!oldDoc) return;
+  let p = 0; const dels = [], ins = [];
+  for (const o of hd.ops) {
+    if (o.retain != null) p += typeof o.retain === 'number' ? o.retain : 1;
+    else if (o.delete != null) { dels.push({a: p, n: o.delete}); p += o.delete; }
+    else if (o.insert != null) ins.push({p, s: typeof o.insert === 'string' ? o.insert : '\u0001'});
+  }
+  if (!dels.length && !ins.length) return;   // (formatting only)
+  if (ins.length) nGraveUndo(ins.map(x => x.s).join(''));
+  const G = nGrave;
+  if (G) {
+    const one = dels.length === 1 && !ins.length ? dels[0] : null;
+    if (!dels.length && ins.length && ins[0].p === G.a && ins[0].s[0] !== '\n') { nGrave = null; return; }   // typing where the words were: a revision
+    if (one && one.a + one.n === G.a) {   // still deleting backwards
+      nGrave = {...G, a: one.a, del: oldDoc.slice(one.a, G.a).concat(G.del), times: [...oldTimes.slice(one.a, G.a), ...G.times], vi: null}; nGraveCtx(); return; }
+    if (one && one.a === G.a) {   // still deleting forwards
+      nGrave = {...G, del: G.del.concat(oldDoc.slice(one.a, one.a + one.n)), times: [...G.times, ...oldTimes.slice(one.a, one.a + one.n)], vi: null}; nGraveCtx(); return; }
+    nGrave = null; nBury(G);   // went somewhere else
+  }
+  if (dels.length !== 1 || ins.some(x => x.p === dels[0].a || x.p === dels[0].a + dels[0].n)) return;   // (typed over a selection: a revision)
+  const d = dels[0];
+  nGrave = {a: d.a, del: oldDoc.slice(d.a, d.a + d.n), times: oldTimes.slice(d.a, d.a + d.n), vi: null, ctx: nDocText({cur: oldDoc.ops})};
+  nGraveCtx();
+}
+function nGraveCtx() { setTimeout(() => { const r = nQ && nQ.getSelection(); if (nGrave && r) nGrave.vi = r.index; }); }
+function nGraveMoved(r) { if (nGrave && r && nGrave.vi != null && r.index !== nGrave.vi) { const G = nGrave; nGrave = null; nBury(G); } }   // the cursor went elsewhere
+function nGraveNow() { const G = nGrave; nGrave = null; if (G) return nBury(G); }   // leaving the page
+async function nBury(G) {
+  const D = nDelta(), txt = nDocText({cur: G.del.ops});
+  let a = 0, b = txt.length; while (a < b && txt[a] === '\n') a++; while (b > a && txt[b - 1] === '\n') b--;   // (not the empty lines around it)
+  const del = G.del.slice(a, b), times = G.times.slice(a, b), text = txt.slice(a, b);
+  const letters = (text.match(/[\p{L}\p{N}]/gu) || []).length, embed = del.ops.some(o => typeof o.insert === 'object');
+  if (letters < 12 && !embed) return;
+  const flat = text.replace(/\s+/g, ' ').trim();
+  if (flat.length >= 12 && nDocText({cur: nDoc.ops}).replace(/\s+/g, ' ').includes(flat)) return;   // moved, not gone
+  const had = new Set(); let cur = new D();
+  del.ops.forEach(o => { const at = {...(o.attributes || {})}; if (at.snip) { at.snip.split(' ').forEach(id => { const s = all.find(x => x.id === id); if (s) s.tags.forEach(t => had.add(t)); }); delete at.snip; }
+    cur = cur.insert(o.insert, Object.keys(at).length ? at : undefined); });
+  let gy = nTags().find(t => t.graveyard) || nTags().find(t => key(nTagName(t)) === 'graveyard');
+  if (!gy) { gy = await nMakeTag('graveyard'); if (!gy) return; }
+  if (!gy.graveyard) { gy = {...gy, graveyard: true}; await nUpsert([gy]); }
+  const ts = times.filter(Boolean), now = Date.now(), rle = [];
+  times.forEach(t => { const l = rle[rle.length - 1]; if (l && l[0] === t) l[1]++; else rle.push([t, 1]); });
+  const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, tags: [gy.id], cur: cur.ops, text, grave: true,
+    created: new Date(ts.length ? Math.min(...ts) : now).toISOString(), died: new Date(now).toISOString(), wrote: ts.length ? [Math.min(...ts), Math.max(...ts)] : undefined,
+    times: rle, had: had.size ? [...had] : undefined, before: (G.ctx || '').slice(Math.max(0, G.a - 80), G.a).split('\n').pop() || undefined, versions: [{t: now, text}]};
+  if (await nUpsert([s])) { nSide(); if (nView && nView.tag === gy.id) nRebuild(); }
+}
+async function nGraveUndo(ins) {   // words that come back (undo, or pasted back) leave the graveyard again
+  const flat = ins.replace(/\s+/g, ' ').trim(); if (flat.length < 12) return;
+  const back = nSnips().filter(s => s.grave && Date.now() - Date.parse(s.died) < 36e5 && s.text.replace(/\s+/g, ' ').trim() === flat);
+  for (const s of back) { const {error} = await sb.from('items').delete().eq('id', s.id); if (!error) { const i = all.indexOf(s); if (i >= 0) all.splice(i, 1); } }
+  if (back.length) nSide();
+}
+addEventListener('pagehide', () => { if (nGrave) nGraveNow(); });
