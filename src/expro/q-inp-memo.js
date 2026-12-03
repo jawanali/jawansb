@@ -169,7 +169,27 @@ async function nRecStart() {
     };
     r.raf = requestAnimationFrame(tick);
   } catch (e) {}
+  // a phone that locks or takes the microphone away: noticed, and what was caught is saved
+  const tr = stream.getAudioTracks()[0];
+  if (tr) { tr.addEventListener('ended', () => nRecCut(r)); tr.addEventListener('mute', () => { r.muted = true; if (!document.hidden) nRecCut(r); }); }
+  mr.addEventListener('error', () => nRecCut(r));
+  nWake(r);
   nRecDraw();
+}
+async function nWake(r) {   // the screen stays on while recording, the way it does for a video
+  try { if (navigator.wakeLock && nRec === r && !document.hidden) { if (r.wake) r.wake.release().catch(() => {}); r.wake = await navigator.wakeLock.request('screen'); } } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  const r = nRec; if (!r) return;
+  if (document.hidden) { r.hid = true; return; }
+  const tr = r.stream.getAudioTracks()[0];
+  if (r.muted || !tr || tr.readyState === 'ended' || tr.muted || r.mr.state !== 'recording' || (r.ac && r.ac.state !== 'running')) return nRecCut(r);
+  nWake(r);   // (a wake lock lets go while the page is hidden: take it again)
+});
+function nRecCut(r) {   // the phone stopped the microphone: keep what was recorded until then
+  if (nRec !== r || r.cutting) return; r.cutting = true;
+  flash('The phone switched the microphone off. What was recorded up to then is saved.');
+  nRecStop();
 }
 function nRecLevel() {
   const c = $('nRecLv'); if (!c || !nRec) return;
@@ -195,6 +215,7 @@ async function nRecHear(r) {   // what you've said so far, to the speech-to-text
 function nRecEnd() {
   const r = nRec; if (!r) return null; nRec = null;
   clearTimeout(r.live); cancelAnimationFrame(r.raf); try { r.ac && r.ac.close(); } catch (e) {}
+  if (r.wake) { r.wake.release().catch(() => {}); r.wake = null; }
   if (r.sr) { const sr = r.sr; r.sr = null; try { sr.stop(); } catch (e) {} }
   r.stream.getTracks().forEach(t => t.stop());
   nRecDraw(); return r;
@@ -206,8 +227,10 @@ document.addEventListener('click', ev => {
 });
 async function nRecStop() {
   const live = nRecWords(), r = nRecEnd(); if (!r) return;
-  const done = new Promise(res => { r.mr.onstop = res; }); try { r.mr.stop(); } catch (e) {} await done;
+  const done = r.mr.state === 'inactive' ? Promise.resolve() : new Promise(res => { r.mr.onstop = res; setTimeout(res, 2000); });   // (a recorder the phone already stopped won't say so again)
+  try { r.mr.stop(); } catch (e) {} await done;
   if (r.cancel) return;
+  if (!r.chunks.length) return flash('Nothing was recorded.');
   return nMemoSave(new Blob(r.chunks, {type: (r.mr.mimeType || 'audio/webm').split(';')[0]}), live, r.t0);
 }
 async function nMemoSave(blob, live, t0) {   // a recording becomes a memo: in your writing at once, then kept and transcribed carefully
