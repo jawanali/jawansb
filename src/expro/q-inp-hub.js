@@ -145,11 +145,11 @@ function nSegNl(s) {
 }
 const nNlFmt = sg => { const f = nSegNl(sg); return Object.keys(f).length ? f : undefined; };
 function nViewBuild() {
-  const t = all.find(x => x.id === nId), pos = nSnipPos({cur: nDoc.ops}), segs = [], glue = t.glue || {}; let d = new (nDelta())(), nl = null, prev = null;
-  const lineEnd = () => { if (nl) d = d.insert('\n', nl.f); nl = null; };
+  const t = all.find(x => x.id === nId), pos = nSnipPos({cur: nDoc.ops}), segs = [], glue = t.glue || {}, gaps = t.gaps || {}; let d = new (nDelta())(), nl = null, prev = null;
+  const lineEnd = () => { if (nl) { d = d.insert('\n', nl.f); if (nl.gap) d = d.insert('\n'.repeat(nl.gap)); } nl = null; };   // (then the blank lines you left after it on this page)
   const put = (sg, words) => {   // a passage; joined onto the line before it if you joined them on this page
     if (nl && prev && glue[sg.snip] === prev && !nl.tbl && !(words.ops[0] && words.ops[0].attributes && words.ops[0].attributes.table)) nl = null; else lineEnd();   // (never two tables side by side: they'd merge)
-    sg.vs = d.length(); segs.push(sg); d = d.concat(words); const lo = words.ops[words.ops.length - 1]; nl = {f: nNlFmt(sg), tbl: !!(lo && lo.attributes && lo.attributes.table)}; prev = sg.snip;
+    sg.vs = d.length(); segs.push(sg); d = d.concat(words); const lo = words.ops[words.ops.length - 1]; nl = {f: nNlFmt(sg), tbl: !!(lo && lo.attributes && lo.attributes.table), gap: gaps[sg.snip] || 0}; prev = sg.snip;
   };
   // passages whose words overlap (two passages in one table, say) show once, as one stretch: never the same words twice
   const its = nItems(t), cl = new Map();
@@ -271,7 +271,23 @@ function nViewChange(d, old) {
   if (touched.size) setTimeout(() => touched.forEach(s => { let i = s.vs;   // (marks what was just typed, so it can be hovered too)
     nQ.getContents(s.vs, s.len).ops.forEach(o => { const l = typeof o.insert === 'string' ? o.insert.length : 1; if (!(o.attributes && o.attributes.snip)) nQ.formatText(i, l, 'snip', s.snip, 'silent'); i += l; }); }));
   if (own) { nDirty = true; nSoon(); }
+  nGapScan();
   return total.ops.length ? total : null;
+}
+// blank lines between passages on a tag's page: they aren't in any passage, so the page remembers how many follow each one
+// (t.gaps = {passage id: blank lines}). Counted from the page as it is after every change.
+let nGapT = 0;
+function nGapScan() {
+  const V = nView, t = V && all.find(x => x.id === V.tag); if (!t) return;
+  const txt = nDocText({cur: nQ.getContents().ops}), starts = new Set(V.segs.map(x => x.vs)), g = {...(t.gaps || {})};
+  V.segs.forEach(x => {
+    if (x.kid) return; const end = x.vs + x.len; let n = 0;
+    if (txt[end] === '\n') { let i = end + 1; while (txt[i] === '\n' && !starts.has(i)) { n++; i++; } if (i >= txt.length) n = Math.max(0, n - 1); }   // (the last line is the one for new writing)
+    if (n) g[x.snip] = n; else delete g[x.snip];
+  });
+  if (JSON.stringify(g) === JSON.stringify(t.gaps || {})) return;
+  t.gaps = Object.keys(g).length ? g : undefined;
+  clearTimeout(nGapT); nGapT = setTimeout(() => { const tt = all.find(x => x.id === t.id); if (tt) nUpsert([{...tt}]); }, 800);
 }
 // the first change to a passage on a tag's page: it gets its own copy of its words (the Dochub keeps the original)
 function nFork(s) {
