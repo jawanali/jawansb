@@ -274,6 +274,16 @@ function nViewChange(d, old) {
   nGapScan();
   return total.ops.length ? total : null;
 }
+// a passage newly tagged (from the Dochub or anywhere): on that tag's page it starts as a chunk of its own, with a blank line
+// before it (and after it, if it lands between two others). Only the tag's page changes: never the Dochub.
+async function nGapNew(tagId, snipId) {
+  const t = all.find(x => x.id === tagId); if (!t || (nView && nView.tag === tagId)) return;
+  const its = nItems(t), i = its.findIndex(x => x.id === snipId); if (i < 0) return;
+  const g = {...(t.gaps || {})}, prev = its[i - 1], next = its[i + 1];
+  if (prev && prev.s && !g[prev.id]) g[prev.id] = 1;
+  if (next && !g[snipId]) g[snipId] = 1;
+  if (JSON.stringify(g) !== JSON.stringify(t.gaps || {})) await nUpsert([{...t, gaps: g}]);
+}
 // blank lines between passages on a tag's page: they aren't in any passage, so the page remembers how many follow each one
 // (t.gaps = {passage id: blank lines}). Counted from the page as it is after every change.
 let nGapT = 0;

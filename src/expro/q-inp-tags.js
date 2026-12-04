@@ -132,12 +132,13 @@ async function nTBPick(id, fresh) {
   if (nTB.target === 'title') await nPutInside(all.find(x => x.id === nId), t);
   else if (!nTB.snip) nTB.snip = await nTagSel(nTB.index, nTB.length, [t.id], nTB.memo);   // the first tag makes the passage
   else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: [...new Set([...s.tags, t.id])]}]); }
+  if (nTB.target === 'text' && nTB.snip) await nGapNew(t.id, nTB.snip);   // (a blank line before it on the tag's page)
   nTB.added.push(t.id); nTB.q = ''; nTB.hi = -1;
   if (nTB.target === 'text' && nTB.snip && key(nTagName(t)) === 'meta') {   // "meta": the words themselves become a tag (and stay tagged with it)
     const s = all.find(x => x.id === nTB.snip), name = s ? s.text.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
     if (name) {
       const nt = nTags().find(x => key(nTagName(x)) === key(name)) || await nMakeTag(name);
-      if (nt) { await nUpsert([{...s, tags: [...new Set([...s.tags, nt.id])]}]); nTB.added.push(nt.id); flash(`"${name.length > 60 ? name.slice(0, 57) + '...' : name}" is a tag now`); }
+      if (nt) { await nUpsert([{...s, tags: [...new Set([...s.tags, nt.id])]}]); await nGapNew(nt.id, s.id); nTB.added.push(nt.id); flash(`"${name.length > 60 ? name.slice(0, 57) + '...' : name}" is a tag now`); }
     }
   }
   nSide(); nInfo(); nTagHead(); nDecor(); nTBDraw();
