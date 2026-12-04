@@ -110,7 +110,7 @@ function qCardHtml(l) {
   return `<div class="qcard2"><button class="qx" data-act="qcclose" data-v="${l.id}" aria-label="Close">x</button>
     <button class="qch" data-act="qcopen" data-v="${l.id}" title="Close"><h4>${esc(l.title)}</h4></button>${l.parentTitle ? `<p class="mute qsmall">in ${esc(l.parentTitle)}</p>` : ''}
     <p class="qchips">${(q ? qTypesOf(q) : []).map(t => `<span class="chip" style="${qChipStyle(t)}">${esc(t.name)}</span>`).join('')}</p>
-    <p class="qsmall">${when} · <b>${{done: 'done', due: 'due', running: 'running', failed: 'failed', archived: 'archived'}[st]}</b>${(e => e ? ` · ${e > 0 ? '+' : ''}${e} EXP` : '')(expOf(l))}${l.pushes ? ` · put off ${l.pushes} time${l.pushes > 1 ? 's' : ''}` : ''}</p>
+    <p class="qsmall">${when} · <b>${{done: kids.length ? 'worked on' : 'done', due: 'due', running: 'running', failed: 'failed', archived: 'archived'}[st]}</b>${(e => e ? ` · ${e > 0 ? '+' : ''}${e} EXP` : '')(expOf(l))}${l.pushes ? ` · put off ${l.pushes} time${l.pushes > 1 ? 's' : ''}` : ''}</p>
     ${l.rating ? `<div class="rt">${stars(l.rating)}</div>` : ''}${vals}
     ${kids.length ? `<div class="qkids">${kids.filter(x => qStateOf(x) !== 'archived').map(x => qDayRow(x, true)).join('')}</div>` : ''}
     ${(rest => rest.length ? `<p class="qsmall mute">Not on this one: ${rest.map(s => esc(s.title)).join(', ')}</p>` : '')(subs.filter(s => !kids.some(x => x.quest === s.id)))}

@@ -1108,13 +1108,24 @@ textarea{
 .qsug button small{color:var(--mute);font-size:12px}.qsug button.hi,.qsug button:hover{background:var(--card)}
 .qqline{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.qqline .chip{margin:0;border:0;font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:3px 10px}
 .qqline select{width:auto;flex:1 1 160px;padding:5px 8px;font-size:13px}
-.qsubs{margin-top:10px}.qsub{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
-.qsub b{flex:1;font-weight:500;min-width:0}
-.qsubn{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;background:none;border:0;padding:0;margin:0;text-align:left;color:inherit;font:inherit;cursor:pointer;text-transform:none;letter-spacing:0}
-.qsubn b{flex:0 1 auto}.qsubn small{color:var(--mute,#888);font-size:12px}
-.qsubp{display:grid;gap:8px;padding:8px 0 10px 12px;margin-bottom:4px;border-left:2px solid var(--line);border-bottom:1px solid var(--line)}
-.qsubp textarea{width:100%;min-height:0;font:inherit;padding:7px 8px}.qsubp .link{justify-self:start}
-.qsubw.open > .qsub{border-bottom:0}.qsub .tag{padding:4px 9px;font-size:12px}.qsub.done b{text-decoration:none}
+/* sidequest entries in the Log form: whole forms, indented under their quest; fold any of them up */
+.qents{margin-top:10px;display:grid;gap:8px}
+.qent{border-left:2px solid var(--line);padding:2px 0 6px 12px;margin-left:4px}
+.qent.due{border-left-style:dashed}
+.qeh{display:flex;align-items:center;gap:6px}
+.qeh .qet{flex:1;min-width:0;font-weight:600}
+.qetog,.qex{flex:0 0 auto;color:var(--mute)}
+.qesum{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;background:none;border:0;padding:4px 0;margin:0;text-align:left;color:inherit;font:inherit;cursor:pointer;text-transform:none;letter-spacing:0}
+.qesum b{font-weight:600}.qesum small{color:var(--mute);font-size:12px}
+.qeb{display:grid;gap:8px;margin-top:6px}.qeb > .link{justify-self:start}
+.qeb textarea{width:100%;min-height:0;font:inherit;padding:7px 8px}
+.qeb .qmodes{margin-top:0;align-items:center}.qeb .qmini{margin-left:6px}
+.qeb .qfield{margin:0}
+.qeadd{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.qeadd .tag{padding:4px 9px;font-size:12px}
+.qup{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.qup .chip{margin:0}.qup input{flex:1 1 160px;width:auto;padding:5px 8px;font-size:13px}
+.qtch{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+.qtsub{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}.qtsub .tag{padding:3px 8px;font-size:12px}
+.qtquick{margin-top:6px}
 .qmini{font-size:17px;cursor:pointer;touch-action:none}
 .qwhen{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:8px}
 .qwhen label{margin:0}.qwhen input{padding:7px 8px}

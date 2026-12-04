@@ -110,7 +110,7 @@ function qTypePickList(name, chosen, q, hi) {
   q = q.trim(); const k = key(q), use = qTypeUse();
   let l = qTypes().filter(t => !chosen.includes(t.id));
   if (k) l = l.filter(t => key(t.name).includes(k) || key(qPath(t)).includes(k)).sort((a, b) => (key(b.name).startsWith(k) - key(a.name).startsWith(k)) || (use.get(b.id) - use.get(a.id)) || a.name.localeCompare(b.name)).slice(0, 8);
-  else l = l.sort((a, b) => (use.get(b.id) - use.get(a.id)) || a.name.localeCompare(b.name)).slice(0, 10);
+  else l = l.filter(t => !t.parent).sort((a, b) => (use.get(b.id) - use.get(a.id)) || a.name.localeCompare(b.name)).slice(0, 10);   // (sub-types are offered once you pick their type, or when you search)
   const fresh = k && !qTypes().some(t => key(t.name) === k);
   const items = [...l.map(t => `<button type="button" data-qtpick="${name}" data-v="${t.id}"><span class="chip" style="${qChipStyle(t)}">${esc(t.name)}</span>${t.parent ? `<small>${esc(qPath(qGet(t.parent)))}</small>` : ''}</button>`),
     ...(fresh ? [`<button type="button" data-qtpick="${name}" data-new="${esc(q)}"><b>+ New type "${esc(q)}"</b><small>Enter</small></button>`] : [])];
@@ -164,7 +164,7 @@ function qQuestHtml(s) {
   return `<h2>${q ? 'Quest settings' : 'New quest'}</h2>
     <label>Name</label><input id="qqTitle" maxlength="80" value="${esc(s.title)}" autocomplete="off">
     <label>Types (the folders it sits in)</label>
-    <div class="qchips">${s.types.map(id => { const t = qGet(id); return t ? `<span class="chip" style="${qChipStyle(t)}" title="${esc(qPath(t))}">${esc(t.name)}<button class="x" data-act="qqtx" data-v="${id}" aria-label="Remove">x</button></span>` : ''; }).join('')}
+    <div class="qchips">${qTypeChosenHtml(s.types, 'qqt')}
       ${fromParents.length ? `<span class="mute qsmall">Same as its quest: ${fromParents.map(t => esc(t.name)).join(', ')}</span>` : ''}</div>
     ${qTypePickHtml('qq', s.types)}
     <label>Sidequest of</label>
@@ -228,6 +228,7 @@ document.addEventListener('click', ev => {
     }
   }
   else if (a === 'qqtx') s.types = s.types.filter(x => x !== v);
+  else if (a === 'qqtdeep') s.types = s.types.map(x => x === v ? b.dataset.k : x);
   else if (a === 'qqgx') s.games = s.games.filter(x => x !== v);
   else if (a === 'qqpx') s.parents = s.parents.filter(x => x !== v);
   else if (a === 'qqsx') s.dropSubs.push(v);
