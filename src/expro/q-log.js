@@ -6,8 +6,9 @@
    - SIDEQUESTS: each one a whole entry form of its own, indented under its quest (name, type, when, fields, stars, notes),
      and each can have sidequests of its own. Fold any of them up. Each becomes its own log, tied to the one above it;
    - WHEN: a date always; start / end / length if you like. The times say what it is: in the future it's due, in the past
-     it's done. Start now = running until you press Done. Mark as due / Mark as done say it outright. A quest whose
-     sidequests are in the form says "Worked on" instead of "Done": finishing an episode doesn't finish the season;
+     it's done. Start now = running until you press Done. Mark as due / Mark as worked on / Mark as done say it outright.
+     Worked on = done for today, not finished (log.worked); untouched, a quest with sidequests in the form is worked on.
+     Sidequests have all of this too, and everything else the quest has: fields, rating, a description editor, photos, Public;
    - the FIELDS its types ask for, and its TAG fields (people, places...). The gear opens the quest's settings.
    app.js calls qFormOpen, qFormDraw, qFormItem and qFormSave. --- */
 
@@ -15,7 +16,7 @@ let qF = null;   // what's in the form: {qid, types, parent, mode, day, s, e, lh
 const qFq = () => qGet(qF && qF.qid);
 // a SIDEQUEST ENTRY: {k, title, qid, types, open, state, rating, note, own (its own date or time), day, s, e, lh, lm, f, kids, id (its log, when editing)}
 let qEK = 0;
-const qEntNew = (o = {}) => ({k: 'e' + (++qEK), title: '', qid: null, types: [], set: qSetOf(null), open: true, state: 'done', rating: 0, note: '', own: false, day: '', s: '', e: '', lh: 0, lm: 0, f: {}, kids: [], ...o});
+const qEntNew = (o = {}) => ({k: 'e' + (++qEK), title: '', qid: null, types: [], set: qSetOf(null), open: true, mode: 'auto', rating: 0, note: '', html: '', imgs: [], own: false, day: '', s: '', e: '', lh: 0, lm: 0, f: {}, kids: [], ...o});
 const qEntAll = (l = qF.kids, par = qF, out = []) => { l.forEach(e => { out.push([e, par]); qEntAll(e.kids, e, out); }); return out; };
 const qEntGet = k => (qEntAll().find(([e]) => e.k === k) || [])[0];
 const qEntPar = e => (qEntAll().find(([x]) => x === e) || [])[1] || qF;
@@ -51,15 +52,17 @@ const qLenOf = l => l.len || (l.dateOnly ? l.minutes : 0) || 0;
 // editing a log: its sidequests' logs (and theirs) come back as entries, folded up
 function qEntLoad(p) {
   return qLogs().filter(l => l.parentLog === p.id).map(l => { const q = qGet(l.quest), ln = qLenOf(l), note = l.desc || (l.html ? qPlain(l.html) : '');
-    return qEntNew({title: q ? q.title : l.title, qid: q ? q.id : null, id: l.id, open: false, state: ['done', 'due'].includes(qStateOf(l)) ? qStateOf(l) : 'done', rating: l.rating || 0,
-      note, note0: note, own: l.day !== p.day || l.start !== p.start || !l.dateOnly, day: l.day, s: l.start && !l.dateOnly ? qHM(l.start) : '', e: l.end ? qHM(l.end) : '',
+    return qEntNew({title: q ? q.title : l.title, qid: q ? q.id : null, id: l.id, open: false, mode: qModeOf(l), rating: l.rating || 0, pub: l.is_public !== p.is_public ? !!l.is_public : undefined,
+      note, note0: note, html: l.html || '', html0: l.html || '', imgs: (l.images || []).map((r, i) => ({key: r, ref: r, url: imgSrc(r), h: (l.imgH || [])[i] || null})), own: l.day !== p.day || l.start !== p.start || !l.dateOnly, day: l.day, s: l.start && !l.dateOnly ? qHM(l.start) : '', e: l.end ? qHM(l.end) : '',
       lh: Math.floor(ln / 60), lm: ln % 60, f: qClone(l.f), types: q ? [...(q.types || [])] : [], set: qSetOf(q), kids: qEntLoad(l)}); });
 }
 
+// a log's status as the form's buttons: running = Start now, due, worked on (it doesn't finish the quest), done
+const qModeOf = l => ({running: 'now', due: 'due'})[qStateOf(l)] || (l.worked ? 'worked' : 'done');
 function qFormOpen(old, pre) {
   const o = old || {};
   const q = qGet(o.quest || pre.quest);
-  qF = {qid: q ? q.id : null, types: q ? [...(q.types || [])] : [...(pre.types || [])], set: qSetOf(q), parent: pre.parent || '', mode: old ? (o.state === 'running' ? 'now' : o.state === 'due' ? 'due' : 'done') : pre.mode || 'auto',
+  qF = {qid: q ? q.id : null, types: q ? [...(q.types || [])] : [...(pre.types || [])], set: qSetOf(q), parent: pre.parent || '', mode: old ? qModeOf(o) : pre.mode || 'auto',
     day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end ? qHM(o.end) : pre.e || '',
     lh: 0, lm: 0, f: qClone(o.f), kids: old ? qEntLoad(old) : [], gone: [], of: o.of || pre.of || null, gsrc: o.gsrc || pre.gsrc, gtitle: o.gtitle || pre.gtitle, pubSet: !!old, sug: -1, up: false};
   const len = qLenOf(o) || pre.len || 0; qF.lh = Math.floor(len / 60); qF.lm = len % 60;
@@ -79,16 +82,35 @@ function qWhen(f = qF) {   // (f: the form, or one sidequest entry)
   const now = Date.now(), soon = now + 2 * 6e4, len = f.lh * 60 + f.lm;
   let start = null, end = null, dateOnly = false;
   if (f.mode === 'now') { start = new Date(); end = null; }
-  else if (f.s) { start = new Date(qAt(f.day, qHMmin(f.s))); if (f.e) { end = new Date(qAt(f.day, qHMmin(f.e))); if (end <= start) end = new Date(+end + 864e5); } else if (len) end = new Date(+start + len * 6e4); }
+  else if (f.s) { start = new Date(qAt(f.day, qHMmin(f.s))); if (f.e && f.e !== f.s) { end = new Date(qAt(f.day, qHMmin(f.e))); if (end < start) end = new Date(+end + 864e5); } else if (len) end = new Date(+start + len * 6e4); }   // (the same start and end: no length, not a whole day)
   else if (f.e) { end = new Date(qAt(f.day, qHMmin(f.e))); start = new Date(+end - Math.max(1, len) * 6e4); }
   else { dateOnly = true; start = new Date(qAt(f.day, 720)); }
-  let state = f.mode === 'now' ? 'running' : f.mode === 'due' ? 'due' : f.mode === 'done' ? 'done' : null;
+  let state = f.mode === 'now' ? 'running' : f.mode === 'due' ? 'due' : f.mode === 'done' || f.mode === 'worked' ? 'done' : null;
   if (!state) state = dateOnly ? (f.day > qToday() ? 'due' : 'done') : +start > soon ? 'due' : !end && +start <= now && f.day === qToday() && !f.e ? 'running' : end && +end > soon ? 'due' : 'done';
   const minutes = dateOnly ? len : end ? Math.max(1, Math.round((end - start) / 6e4)) : len;
   return {start, end, dateOnly, state, minutes, len};
 }
 const QF_STATE = {done: 'Done', due: 'Due', running: 'Running from now'};
-const qDoneWord = e => e.kids.length ? 'Worked on' : 'Done';   // a quest with sidequests in the form isn't finished by them
+// worked on: done for today, but the quest isn't finished. You say which; untouched, a quest with sidequests in the form is worked on
+const qWorkedOf = (e, w) => w.state === 'done' && (e.mode === 'worked' || (e.mode === 'auto' && e.kids.length > 0));
+// a sidequest that hasn't been given its own date or time goes with its quest's date
+const qEntSrc = e => e === qF || e.own ? e : {...e, day: qF.day, s: '', e: '', lh: 0, lm: 0};
+const qEntW = e => qWhen(qEntSrc(e));
+function qEntOwn(e) { if (e === qF || e.own) return; e.day = qF.day; e.s = ''; e.e = ''; e.lh = 0; e.lm = 0; e.own = true; }
+const qStateWord = (e, w) => w.state === 'done' ? (qWorkedOf(e, w) ? 'Worked on' : 'Done') : QF_STATE[w.state];
+/* --- WHEN and STATUS: the same block for the quest and every sidequest --- */
+function qWhenHtml(e) {
+  const w = qEntW(e), st = w.state, src = qEntSrc(e), now = e.mode === 'now', ed = k => `data-ew="${k}"`, q = qEntQ(e);
+  const x = st === 'done' ? (qDrain(q) ? -1 : 1) * Math.max(1, w.minutes || 0) : 0, on = m => e.mode === m ? ' on' : '';
+  return `<div class="qwhen">
+      <label>Date<input type="date" ${ed('day')} value="${src.day || ''}"></label>
+      <label>Start<span class="nowrow"><input type="time" ${ed('s')} value="${now ? qHM(new Date().toISOString()) : src.s || ''}"${now ? ' disabled' : ''}><button type="button" class="nowb" data-act="qgnow" data-v="s" title="Right now" aria-label="Right now">${Q_CLOCK}</button></span></label>
+      <label>End<span class="nowrow"><input type="time" ${ed('e')} value="${src.e || ''}"${now ? ' disabled' : ''}><button type="button" class="nowb" data-act="qgnow" data-v="e" title="Right now" aria-label="Right now">${Q_CLOCK}</button></span></label>
+      <label>Length<span class="qlen"><input type="number" min="0" max="48" ${ed('lh')} value="${src.lh || ''}" placeholder="0">h<input type="number" min="0" max="59" ${ed('lm')} value="${src.lm || ''}" placeholder="0">m</span></label></div>
+    ${e !== qF && e.own ? `<button class="link" data-act="qgesame">Same date as ${esc(qEntName(qEntPar(e)) || 'its quest')}</button>` : ''}
+    <div class="qmodes"><button class="tag${on('now')}" data-act="qgmode" data-v="now">Start now</button><button class="tag${on('due')}" data-act="qgmode" data-v="due">Mark as due</button><button class="tag${on('worked')}" data-act="qgmode" data-v="worked">Mark as worked on</button><button class="tag${on('done')}" data-act="qgmode" data-v="done">Mark as done</button></div>
+    <p class="qstate ${st}"><b>${qStateWord(e, w)}</b>${st === 'done' ? ` · ${x < 0 ? '' : '+'}${x} EXP` : st === 'due' ? ` · ${qFmt(src.day, {weekday: 'short', month: 'short', day: 'numeric'})}${w.dateOnly ? '' : ', ' + qClock(qMin(w.start.toISOString()))}` : ''}${e === qF && qF.of ? ' · working on something due' : ''}</p>`;
+}
 
 /* --- drawing --- */
 function qFormDraw() {
@@ -99,20 +121,15 @@ function qFormDraw() {
   // the quest: its folders and settings, or (new) its type
   $('qQuest').innerHTML = `<div class="qsug" id="qSug"></div>` + (q || tvals ? qBlockHtml(qF) + qEntsHtml(qF) : '');
   // when
-  const st = w.state, x = st === 'done' ? (qDrain(q) ? -1 : 1) * Math.max(1, w.minutes || 0) : 0;
-  $('qWhen').innerHTML = `<div class="qwhen">
-      <label>Date<input type="date" id="qgDay" value="${qF.day}"></label>
-      <label>Start<span class="nowrow"><input type="time" id="qgS" value="${qF.mode === 'now' ? qHM(new Date().toISOString()) : qF.s}"${qF.mode === 'now' ? ' disabled' : ''}><button type="button" class="nowb" data-act="qgnow" data-v="s" title="Right now" aria-label="Right now">${Q_CLOCK}</button></span></label>
-      <label>End<span class="nowrow"><input type="time" id="qgE" value="${qF.e}"${qF.mode === 'now' ? ' disabled' : ''}><button type="button" class="nowb" data-act="qgnow" data-v="e" title="Right now" aria-label="Right now">${Q_CLOCK}</button></span></label>
-      <label>Length<span class="qlen"><input type="number" id="qgLH" min="0" max="48" value="${qF.lh || ''}" placeholder="0">h<input type="number" id="qgLM" min="0" max="59" value="${qF.lm || ''}" placeholder="0">m</span></label></div>
-    <div class="qmodes"><button class="tag${qF.mode === 'now' ? ' on' : ''}" data-act="qgmode" data-v="now">Start now</button><button class="tag${st === 'due' && qF.mode !== 'auto' ? ' on' : ''}" data-act="qgmode" data-v="due">Mark as due</button><button class="tag${st === 'done' && qF.mode !== 'auto' ? ' on' : ''}" data-act="qgmode" data-v="done">Mark as ${qDoneWord(qF).toLowerCase()}</button></div>
-    <p class="qstate ${st}"><b>${st === 'done' ? qDoneWord(qF) : QF_STATE[st]}</b>${st === 'done' ? ` · ${x < 0 ? '' : '+'}${x} EXP` : st === 'due' ? ` · ${qFmt(qF.day, {weekday: 'short', month: 'short', day: 'numeric'})}${w.dateOnly ? '' : ', ' + qClock(qMin(w.start.toISOString()))}` : ''}${qF.of ? ' · working on something due' : ''}</p>`;
+  const st = w.state;
+  $('qWhen').innerHTML = qWhenHtml(qF);
   // fields
   const fs = qEntFields(qF);
   $('qFields').innerHTML = fs.filter(f => f.kind !== 'tags').map(f => qFieldHtml(f)).join('');
   $('qTags').innerHTML = fs.filter(f => f.kind === 'tags').map(f => qFieldHtml(f)).join('');
   $('qFields').parentElement.hidden = !$('qFields').innerHTML; $('qTags').parentElement.hidden = !$('qTags').innerHTML;
   $('go').textContent = draft.editId && !wasDraft() ? 'SAVE CHANGES' : st === 'due' ? 'PLAN IT' : st === 'running' ? 'START' : 'LOG';
+  qEntMount();
 }
 const Q_GEAR = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.4" stroke-width="3.2" stroke-dasharray="2.7 2.7"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2.2"/></svg>';
 const Q_CLOCK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>';
@@ -167,7 +184,7 @@ const qPlain = h => { const d = document.createElement('div'); d.innerHTML = h.r
 // a sidequest's own when, in a few words (only when it has one)
 function qSubWhenTxt(c) {
   if (!c.own) return '';
-  const w = qWhen({...c, mode: c.state || 'auto'});
+  const w = qWhen(c);
   return qFmt(qDay(w.start), {month: 'short', day: 'numeric'}) + (w.dateOnly ? '' : ', ' + qClock(qMin(w.start.toISOString())) + (w.end ? '-' + qClock(qMin(w.end.toISOString())) : ''));
 }
 // the list under a quest (the main one or a sidequest): its entries, then "+ Add sidequest" and its sidequests you have, one tap each
@@ -183,29 +200,27 @@ function qEntHtml(e) {
   const q = qEntQ(e), par = qEntPar(e), ts = qEntTypes(e).map(qGet).filter(Boolean);
   const x = `<button class="ib qex" data-act="qgex" title="Take it out of this log" aria-label="Take it out">x</button>`;
   const c = ts[0] ? qColor(ts[0]) : 'var(--line)', of = `<small class="qeof">sidequest of ${esc(qEntName(par) || 'the quest above')}</small>`;
-  if (!e.open) return `<div class="qent shut ${e.state}" data-ent="${e.k}" style="--c:${c}">${of}<div class="qeh"><button class="ib qetog" data-act="qgetog" aria-label="Open">${Q_FOLD(0)}</button>
-      <button class="qesum" data-act="qgetog"><b>${esc(e.title || 'Untitled sidequest')}</b><small>${[ts.map(t => t.name).join(', '), e.state === 'done' ? qDoneWord(e).toLowerCase() : e.state, qSubWhenTxt(e), e.rating ? e.rating + ' stars' : '', e.kids.length ? e.kids.length + (e.kids.length > 1 ? ' sidequests' : ' sidequest') : ''].filter(Boolean).join(' · ')}</small></button>${x}</div></div>`;
+  const ew = qEntW(e);
+  if (!e.open) return `<div class="qent shut ${ew.state}" data-ent="${e.k}" style="--c:${c}">${of}<div class="qeh"><button class="ib qetog" data-act="qgetog" aria-label="Open">${Q_FOLD(0)}</button>
+      <button class="qesum" data-act="qgetog"><b>${esc(e.title || 'Untitled sidequest')}</b><small>${[ts.map(t => t.name).join(', '), qStateWord(e, ew).toLowerCase(), qSubWhenTxt(e), e.imgs.length ? e.imgs.length + (e.imgs.length > 1 ? ' photos' : ' photo') : '', e.rating ? e.rating + ' stars' : '', e.kids.length ? e.kids.length + (e.kids.length > 1 ? ' sidequests' : ' sidequest') : ''].filter(Boolean).join(' · ')}</small></button>${x}</div></div>`;
   QTP['qe' + e.k] = (v, isNew) => { qFormRead();
     if (isNew) return qTypeOpen(null, t => { e.types.push(t.id); qFormDraw(); }, {name: v});
     if (!e.types.includes(v)) e.types.push(v); e.tp = false; qFormDraw(); };
   QTP['qe' + e.k + 'Chosen'] = () => e.types;
-  const ed = k => `data-ew="${k}"`, day = e.own ? e.day : qF.day, title = e.title.trim();
+  const title = e.title.trim();
   const typeLine = title ? qBlockHtml(e) : '';
   const fs = title ? qEntFields(e) : [];
-  return `<div class="qent ${e.state}" data-ent="${e.k}" style="--c:${c}">${of}
+  return `<div class="qent ${ew.state}" data-ent="${e.k}" style="--c:${c}">${of}
     <div class="qeh"><button class="ib qetog" data-act="qgetog" aria-label="Fold it up">${Q_FOLD(1)}</button><input class="qet" value="${esc(e.title)}" placeholder="Sidequest" maxlength="80" autocomplete="off">${x}</div>
     <div class="qsug qesug">${qEntSugHtml(e)}</div>
     <div class="qeb">${typeLine}
-      <div class="qwhen">
-        <label>Date<input type="date" ${ed('day')} value="${day || ''}"></label>
-        <label>Start<span class="nowrow"><input type="time" ${ed('s')} value="${e.own ? e.s || '' : ''}"><button type="button" class="nowb" data-act="qgenow" data-k="s" title="Right now" aria-label="Right now">${Q_CLOCK}</button></span></label>
-        <label>End<span class="nowrow"><input type="time" ${ed('e')} value="${e.own ? e.e || '' : ''}"><button type="button" class="nowb" data-act="qgenow" data-k="e" title="Right now" aria-label="Right now">${Q_CLOCK}</button></span></label>
-        <label>Length<span class="qlen"><input type="number" min="0" max="48" ${ed('lh')} value="${e.own && e.lh || ''}" placeholder="0">h<input type="number" min="0" max="59" ${ed('lm')} value="${e.own && e.lm || ''}" placeholder="0">m</span></label></div>
-      ${e.own ? `<button class="link" data-act="qgesame">Same date as ${esc(qEntName(qF) || 'the quest')}</button>` : ''}
-      <div class="qmodes"><button class="tag${e.state === 'done' ? ' on' : ''}" data-act="qgest" data-v="done">${qDoneWord(e)}</button><button class="tag${e.state === 'due' ? ' on' : ''}" data-act="qgest" data-v="due">Due</button>
-        <span class="qmini" data-qstar="${e.k}">${stars(e.rating || 0)}</span></div>
+      ${qWhenHtml(e)}
       ${fs.map(f => qFieldHtml(f, e.f)).join('')}
-      <textarea ${ed('note')} rows="2" placeholder="Description">${esc(e.note || '')}</textarea>
+      <label>Rating ${e.rating ? `<span class="mute qsmall">${e.rating} / 5</span>` : ''}</label><div class="pk" data-qstar="${e.k}">${stars(e.rating || 0)}</div>
+      <label>Description</label><div class="qedh" data-qed="${e.k}"></div>
+      <label>Photos</label><div class="qeph">${e.imgs.map((im, i) => `<span class="qephi"><img src="${esc(im.url)}" alt=""${im.h ? ` style="height:${im.h}px"` : ''}><button class="ib" data-act="qgeimx" data-v="${i}" title="Remove this photo" aria-label="Remove this photo">x</button></span>`).join('')}</div>
+      <input type="file" accept="image/*" multiple data-efi>
+      <label class="chk"><input type="checkbox" data-epub${(e.pub ?? $('pub').checked) ? ' checked' : ''}> Public (anyone visiting your site can see this)</label>
       ${title ? qEntsHtml(e) : ''}</div></div>`;
 }
 // a sidequest's name: the quest's own sidequests that match first, then any other quest
@@ -242,16 +257,33 @@ function qFieldHtml(fd, vals = qF.f) {   // (vals: the main quest's values, or a
 function qTagValues(fd) { const n = new Map(); qLogs().forEach(l => ((l.f || {})[fd.id] || []).forEach(t => n.set(t, (n.get(t) || 0) + 1))); return [...n.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]); }
 
 
+// each sidequest's description is a full editor like the quest's (made once, then moved back in after every redraw)
+function qEntMount() {
+  document.querySelectorAll('#secs [data-qed]').forEach(ph => {
+    const e = qEntGet(ph.dataset.qed); if (!e) return;
+    if (!e.qd) {
+      const w = document.createElement('div'), d = document.createElement('div'); w.className = 'qedw'; w.appendChild(d);
+      ph.appendChild(w);
+      let q = null;
+      if (window.Quill) { q = new Quill(d, {theme: 'snow', modules: {toolbar: [[{font: [false, 'serif', 'typewriter', 'display', 'mono']}, {size: ['small', false, 'large', 'huge']}],
+          ['bold', 'italic', 'underline', 'strike'], [{list: 'ordered'}, {list: 'bullet'}], ['blockquote', 'link', 'video'], ['clean']]}});
+        if (e.html) q.clipboard.dangerouslyPasteHTML(e.html); else q.setText(e.note || ''); q.history.clear(); }
+      else { const t = document.createElement('textarea'); t.rows = 3; t.value = e.note || ''; d.replaceWith(t); e.qta = t; }
+      e.qd = {w, q};
+    } else ph.appendChild(e.qd.w);
+  });
+}
+
 /* --- reading the inputs back --- */
 function qFormRead() {
-  if (!qF || !$('qgDay')) return;
-  qF.day = $('qgDay').value || qToday(); if (qF.mode !== 'now') { qF.s = $('qgS').value; qF.e = $('qgE').value; }
-  qF.lh = Math.max(0, +$('qgLH').value || 0); qF.lm = Math.max(0, +$('qgLM').value || 0);
+  if (!qF || !$('qWhen').querySelector('[data-ew]')) return;
+  qEntAll().forEach(([e]) => { if (e.qd && e.qd.q) { e.note = e.qd.q.getText().trim(); e.html = e.qd.q.getLength() > 1 ? e.qd.q.root.innerHTML : ''; } else if (e.qta) e.note = e.qta.value.trim(); });
   $('secs').querySelectorAll('.qet').forEach(x => { const e = qEntOf(x); if (e !== qF) e.title = x.value; });
-  $('secs').querySelectorAll('[data-ew]').forEach(x => { const c = qEntOf(x), k = x.dataset.ew, v = k === 'lh' || k === 'lm' ? Math.max(0, +x.value || 0) : x.value; if (c === qF) return;
-    if (k === 'note') { c.note = v; return; }
-    const was = c.own ? c[k] : k === 'day' ? qF.day : k === 'lh' || k === 'lm' ? 0 : '';
-    if (v !== was && !(k === 'day' && !v)) { if (!c.own) { c.day = qF.day; c.s = ''; c.e = ''; c.lh = 0; c.lm = 0; c.own = true; } c[k] = v; c.state = qWhen({...c, mode: 'auto'}).state === 'due' ? 'due' : 'done'; } });
+  $('secs').querySelectorAll('[data-ew]').forEach(x => { const c = qEntOf(x), k = x.dataset.ew, v = k === 'lh' || k === 'lm' ? Math.max(0, +x.value || 0) : x.value;
+    if (x.disabled) return;
+    if (c === qF) { c[k] = k === 'day' ? v || qToday() : v; return; }
+    const was = qEntSrc(c)[k];   // (a sidequest gets its own date or time once you change one)
+    if (v !== was && !(k === 'day' && !v)) { qEntOwn(c); c[k] = v; } });
   $('secs').querySelectorAll('[data-es]').forEach(x => { const st = qEntOf(x).set, k = x.dataset.es; st[k] = x.type === 'checkbox' ? x.checked : k === 'n' ? Math.max(1, +x.value || 1) : x.value; });
   $('secs').querySelectorAll('[data-qv]').forEach(x => { const v = x.value.trim(); qEntOf(x).f[x.dataset.qv] = x.type === 'number' ? (v === '' ? undefined : +v) : v || undefined; });
   $('secs').querySelectorAll('[data-qs]').forEach(x => { const F = qEntOf(x).f, [id, i, k] = x.dataset.qs.split(':'); const l = F[id] = F[id] && F[id].length ? F[id] : [{w: '', r: ''}]; (l[+i] = l[+i] || {w: '', r: ''})[k] = x.value; });
@@ -285,9 +317,12 @@ async function qFormSave(asDraft) {
   const w = qWhen(), fds = qFields(q), f = qFieldsOut(fds, qF.f);
   if (!draft.rating && qF.kids.some(e => e.rating)) { const r = qF.kids.map(e => e.rating).filter(Boolean); draft.rating = Math.round(r.reduce((a, b) => a + b, 0) / r.length * 2) / 2; }   // the quest's stars: its sidequests' average, unless you gave it some
   const fields = {...qStamp(q), day: qDay(w.start), start: w.start.toISOString(), end: w.end ? w.end.toISOString() : null, dateOnly: w.dateOnly || undefined,
-    len: w.len || undefined, minutes: w.minutes || undefined, state: w.state, f, tags: qTagsOut(fds, qF.f), of: qF.of || undefined, gsrc: qF.gsrc || undefined, gtitle: qF.gtitle || undefined};
+    len: w.len || undefined, minutes: w.minutes || undefined, state: w.state, worked: qWorkedOf(qF, w) || undefined, f, tags: qTagsOut(fds, qF.f), of: qF.of || undefined, gsrc: qF.gsrc || undefined, gtitle: qF.gtitle || undefined};
   if (w.state !== 'done') fields.num = undefined;
-  const qid = q.id, kids = JSON.parse(JSON.stringify(qF.kids)), gone = [...qF.gone], mainF = Object.fromEntries(fds.map(fd => [fd.id, (f || {})[fd.id]]));
+  // sidequests' new photos go up first (like the quest's own)
+  try { for (const [e] of qEntAll()) for (const im of e.imgs) if (!im.ref) { im.ref = await upImg(im.blob); im.key = im.ref; } }
+  catch (x) { $('err').textContent = 'Photo upload failed: ' + x.message; return false; }
+  const qid = q.id, kids = JSON.parse(JSON.stringify(qF.kids, (k, v) => ['qd', 'qta', 'blob'].includes(k) ? undefined : v)), gone = [...qF.gone], mainF = Object.fromEntries(fds.map(fd => [fd.id, (f || {})[fd.id]]));
   return {title: q.title, fields, after: async o => {
     const saves = new Map(), put = x => saves.set(x.id, x), now = new Date().toISOString();
     // 1. each sidequest's quest: the one you picked or named, or a new one inside the quest above it
@@ -308,22 +343,26 @@ async function qFormSave(asDraft) {
       if (ch) types.set(t.id, {...t, fields: fl}); }); };
     grow(qGet(qid), mainF);
     // 3. a log for each, tied to the log above it
-    let n = nextNum(all.filter(isLog));
+    let n = nextNum(all.filter(isLog)); const dropImgs = [];
     const logs = (l, plog, pv) => l.forEach(e => {   // (pv: the answers above it, for the fields it shares with its quest)
       const sq = qGet(e.q), old = e.id && qGet(e.id), fds = qFields(sq), mine = {...pv}; fds.forEach(fd => { if (!(fd.id in pv)) mine[fd.id] = e.f[fd.id]; });
       const vals = qFieldsOut(fds, mine);
       grow(sq, vals);
-      const sw = e.own && qWhen({...e, mode: e.state});   // its own date or time, or the same date as its quest
+      const sw = e.own && qWhen(e), ws = sw || qWhen({...e, day: plog.day, s: '', e: '', lh: 0, lm: 0});   // its own date or time, or the same date as its quest
+      const pub = e.pub ?? o.is_public, imgs = e.imgs.map(i => i.ref);
+      if (old) (old.images || []).filter(r => !imgs.includes(r)).forEach(r => dropImgs.push(r));
       const when = sw ? {day: qDay(sw.start), start: sw.start.toISOString(), end: sw.end ? sw.end.toISOString() : null, dateOnly: sw.dateOnly || undefined, minutes: sw.minutes || undefined, len: sw.len || undefined}
         : {day: plog.day, start: plog.start, end: null, dateOnly: true, minutes: undefined, len: undefined};
-      const note = (e.note || '').trim(), nt = note !== (e.note0 || '') ? {desc: note || undefined, html: note ? note.split('\n').map(x => `<p>${esc(x) || '<br>'}</p>`).join('') : undefined} : {};
-      const lg = {...(old || {id: qId('lg'), is_public: o.is_public, logged: now}), ...qStamp(sq), parentLog: plog.id, parentTitle: plog.title, ...when, ...nt,
-        state: e.state, rating: e.rating || undefined, f: vals, tags: qTagsOut(fds, mine), num: e.state === 'done' && o.is_public ? (old && old.num) || n++ : old && old.num};
+      const note = (e.note || '').trim(), nt = note !== (e.note0 || '') || (e.html || '') !== (e.html0 || '') ? {desc: note || undefined, html: e.html || (note ? note.split('\n').map(x => `<p>${esc(x) || '<br>'}</p>`).join('') : undefined)} : {};
+      const lg = {...(old || {id: qId('lg'), logged: now}), is_public: !!pub, ...qStamp(sq), parentLog: plog.id, parentTitle: plog.title, ...when, ...nt,
+        state: ws.state, worked: (ws.state === 'done' && (e.mode === 'worked' || (e.mode === 'auto' && e.kids.length > 0))) || undefined,
+        rating: e.rating || undefined, f: vals, tags: qTagsOut(fds, mine), images: imgs, imgH: e.imgs.map(i => i.h || null), num: ws.state === 'done' && pub ? (old && old.num) || n++ : old && old.num};
       put(lg); logs(e.kids, lg, mine);
     });
     logs(kids, o, mainF);
     types.forEach(put);
     if (saves.size) await qPut([...saves.values()]);
+    if (dropImgs.length) await sb.storage.from('photos').remove(dropImgs);
     if (gone.length) await qDel(gone, `Took ${gone.length > 1 ? gone.length + ' sidequests' : 'a sidequest'} off this log`);
   }};
 }
@@ -345,8 +384,10 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act^="qg"]'); if (!b || !qF || $('modal').hidden || b.closest('#qSheet')) return;   // (the type preview's look-alike buttons do nothing)
   const a = b.dataset.act, v = b.dataset.v, k = b.dataset.k; qFormRead();
   const e = qEntOf(b), F = e.f;
-  if (a === 'qgmode') { qF.mode = qF.mode === v ? 'auto' : v; if (v === 'now') { qF.day = qToday(); qF.e = ''; } }
-  else if (a === 'qgnow') { const hm = qHM(new Date().toISOString()); qF.day = qF.day || qToday(); if (v === 's') { qF.s = hm; qF.e = ''; qF.mode = 'auto'; qF.day = qToday(); } else { qF.e = hm; qF.day = qToday(); if (qF.mode === 'now') qF.mode = 'auto'; } }
+  // when and status (the quest's or a sidequest's)
+  if (a === 'qgmode') { e.mode = e.mode === v ? 'auto' : v; if (e.mode === 'now') { qEntOwn(e); e.day = qToday(); e.e = ''; } }
+  else if (a === 'qgnow') { const hm = qHM(new Date().toISOString()); qEntOwn(e); e.day = qToday(); if (v === 's') { e.s = hm; e.e = ''; e.mode = 'auto'; } else { e.e = hm; if (e.mode === 'now') e.mode = 'auto'; } }
+  else if (a === 'qgeimx') e.imgs.splice(+v, 1);
   // inside quest
   else if (a === 'qgup') { qF.up = !qF.up; qFormDraw(); if (qF.up) { qUpSuggest(); $('qgUpIn').focus(); } return; }
   else if (a === 'qgupick') { qF.parent = v; qF.up = false; if (!qFq() && !qF.types.length) qF.types = qEntGuess({qid: v, kids: [], types: []}); }   // (a new quest takes the type its siblings have)
@@ -357,9 +398,7 @@ document.addEventListener('click', ev => {
   else if (a === 'qgepick') { const q = qGet(v); if (q && e !== qF) qEntPick(e, q); }
   else if (a === 'qgetog') { e.open = !e.open; }
   else if (a === 'qgex') { const p = qEntPar(e); qEntAll([e]).forEach(([x]) => { if (x.id) qF.gone.push(x.id); }); p.kids = p.kids.filter(x => x !== e); }
-  else if (a === 'qgest') { e.state = v; }
   else if (a === 'qgesame') { e.own = false; }
-  else if (a === 'qgenow') { if (!e.own) { e.s = ''; e.e = ''; e.lh = 0; e.lm = 0; e.own = true; } e.day = qToday(); e[k] = qHM(new Date().toISOString()); if (k === 's') { e.e = ''; e.state = 'done'; } else e.state = 'done'; }
   else if (a === 'qgetp') { e.tp = !e.tp; if (e.tp) { qFormDraw(); return qTypePickFocus('qe' + e.k); } }
   else if (a === 'qgetx') e.types = e.types.filter(x => x !== v);
   else if (a === 'qgetdeep') e.types = e.types.map(x => x === v ? k : x);
@@ -397,7 +436,7 @@ $('t').addEventListener('keydown', ev => {
   if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); qF.sug = (qF.sug + (ev.key === 'ArrowDown' ? 1 : opts.length - 1 + (qF.sug < 0 ? 1 : 0))) % opts.length; qSuggest(); }
   else if (ev.key === 'Enter' && qF.sug >= 0) { ev.preventDefault(); opts[qF.sug].click(); }
 });
-$('pub').addEventListener('change', () => { if (qF) qF.pubSet = true; });
+$('pub').addEventListener('change', () => { if (!qF) return; qF.pubSet = true; qFormRead(); qFormDraw(); });   // (sidequests you haven't set follow it)
 // typing a sidequest's name: it finds the quest if you have it (and offers the ones that match); "inside quest": the list follows
 $('secs').addEventListener('input', ev => {
   if (!qF || draft.kind !== 'e') return;
@@ -412,7 +451,12 @@ $('secs').addEventListener('input', ev => {
 $('secs').addEventListener('change', ev => {
   if (!qF || draft.kind !== 'e') return;
   const id = ev.target.id;
-  if (['qgDay', 'qgS', 'qgE', 'qgLH', 'qgLM'].includes(id) || (ev.target.dataset.ew && ev.target.dataset.ew !== 'note') || ev.target.dataset.es === 'rep') { qFormRead(); qFormDraw(); }
+  if (ev.target.dataset.epub !== undefined) { qEntOf(ev.target).pub = ev.target.checked; return; }
+  if (ev.target.dataset.efi !== undefined) { const e = qEntOf(ev.target), files = [...ev.target.files]; qFormRead();
+    (async () => { for (const f of files) { if (e.imgs.length >= 6) { $('err').textContent = 'Up to 6 photos each.'; break; }
+      try { const b = await shrink(f); e.imgs.push({key: 'new-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), blob: b, url: URL.createObjectURL(b)}); }
+      catch (x) { $('err').textContent = 'Could not read ' + f.name + '.'; } } qFormDraw(); })(); return; }
+  if (ev.target.dataset.ew || ev.target.dataset.es === 'rep') { qFormRead(); qFormDraw(); }
 });
 $('secs').addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' || !qF) return;

@@ -1115,6 +1115,10 @@ textarea{
 .qent.due{border-left-style:dashed}
 .qeof{display:block;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--mute);margin:0 0 4px 30px}
 .qent > .qents > .qeadd,.qents > .qeadd{margin-left:28px}.qent .qents > .qeadd{margin-left:18px}
+.qeph{display:flex;flex-wrap:wrap;gap:8px}.qephi{position:relative}.qephi img{height:90px;display:block;border-radius:4px}
+.qephi .ib{position:absolute;top:2px;right:2px;background:rgba(0,0,0,.6);color:#fff}
+.qedw{background:var(--bg)}.qedw .ql-editor{min-height:80px}
+.qeb > label{margin:4px 0 0}
 .qmorep{display:grid;gap:8px;margin-top:8px;padding:8px 0}.qmorep label{margin:0}.qmorep select{width:auto}
 .qeh{display:flex;align-items:center;gap:6px}
 .qeh .qet{flex:1;min-width:0;font-weight:600}
