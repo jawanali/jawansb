@@ -26,9 +26,22 @@ async function qGApi(path, body, again) {
 
 /* --- which calendar a log goes to: its type's choice (or the nearest parent type's), else the one you picked --- */
 function qGDest(l) {
+  if (l.gcal) return l.gcal;   // picked on the log itself (the Log form)
   const q = qGet(l.quest); if (!q) return 'none';
-  for (const t of qTypesOf(q)) { const c = qChain(t).reverse().find(x => x.gcal); if (c) return c.gcal; }
+  return qGDestTypes(qTypeIds(q));
+}
+function qGDestTypes(ids) {   // a type's choice (or the nearest parent type's), else the one you picked
+  for (const t of ids.map(qGet).filter(Boolean)) { const c = qChain(t).reverse().find(x => x.gcal); if (c) return c.gcal; }
   return qGTarget();
+}
+// the Log form's choice of Google calendar for one log (quest or sidequest); none picked = its type's, or your usual one
+function qGPickLogHtml(e) {
+  if (!qGOn()) return '';
+  const cals = ((qCfg().gcal || {}).cals || []).filter(c => c.write), d = qGDestTypes(qEntTypes(e));
+  return `<label class="qgcalpick">Google Calendar<select data-eg>
+    <option value="">${d === 'none' ? "Usual: don't send" : 'Usual: ' + esc(qGName(d))}</option>
+    ${cals.map(c => `<option value="${esc(c.id)}"${e.gcal === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
+    <option value="none"${e.gcal === 'none' ? ' selected' : ''}>Don't send this one</option></select></label>`;
 }
 function qGWant(l, from, to) {   // should this log be on Google, and as what
   if (!l.quest || l.gsrc || l.draft || l.dateOnly || !l.start || !['due', 'running', 'done'].includes(qStateOf(l)) || l.day < from || l.day > to) return null;

@@ -1119,6 +1119,7 @@ textarea{
 .qephi .ib{position:absolute;top:2px;right:2px;background:rgba(0,0,0,.6);color:#fff}
 .qedw{background:var(--bg)}.qedw .ql-editor{min-height:80px}
 .qeb > label{margin:4px 0 0}
+.qgcalpick{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}.qgcalpick select{width:auto;flex:0 1 260px}
 .qmorep{display:grid;gap:8px;margin-top:8px;padding:8px 0}.qmorep label{margin:0}.qmorep select{width:auto}
 .qeh{display:flex;align-items:center;gap:6px}
 .qeh .qet{flex:1;min-width:0;font-weight:600}

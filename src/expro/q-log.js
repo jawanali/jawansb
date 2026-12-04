@@ -52,7 +52,7 @@ const qLenOf = l => l.len || (l.dateOnly ? l.minutes : 0) || 0;
 // editing a log: its sidequests' logs (and theirs) come back as entries, folded up
 function qEntLoad(p) {
   return qLogs().filter(l => l.parentLog === p.id).map(l => { const q = qGet(l.quest), ln = qLenOf(l), note = l.desc || (l.html ? qPlain(l.html) : '');
-    return qEntNew({title: q ? q.title : l.title, qid: q ? q.id : null, id: l.id, open: false, mode: qModeOf(l), rating: l.rating || 0, pub: l.is_public !== p.is_public ? !!l.is_public : undefined,
+    return qEntNew({title: q ? q.title : l.title, qid: q ? q.id : null, id: l.id, open: false, mode: qModeOf(l), gcal: l.gcal, rating: l.rating || 0, pub: l.is_public !== p.is_public ? !!l.is_public : undefined,
       note, note0: note, html: l.html || '', html0: l.html || '', imgs: (l.images || []).map((r, i) => ({key: r, ref: r, url: imgSrc(r), h: (l.imgH || [])[i] || null})), own: l.day !== p.day || l.start !== p.start || !l.dateOnly, day: l.day, s: l.start && !l.dateOnly ? qHM(l.start) : '', e: l.end ? qHM(l.end) : '',
       lh: Math.floor(ln / 60), lm: ln % 60, f: qClone(l.f), types: q ? [...(q.types || [])] : [], set: qSetOf(q), kids: qEntLoad(l)}); });
 }
@@ -62,7 +62,7 @@ const qModeOf = l => ({running: 'now', due: 'due'})[qStateOf(l)] || (l.worked ? 
 function qFormOpen(old, pre) {
   const o = old || {};
   const q = qGet(o.quest || pre.quest);
-  qF = {qid: q ? q.id : null, types: q ? [...(q.types || [])] : [...(pre.types || [])], set: qSetOf(q), parent: pre.parent || '', mode: old ? qModeOf(o) : pre.mode || 'auto',
+  qF = {qid: q ? q.id : null, types: q ? [...(q.types || [])] : [...(pre.types || [])], set: qSetOf(q), parent: pre.parent || '', mode: old ? qModeOf(o) : pre.mode || 'auto', gcal: o.gcal,
     day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end ? qHM(o.end) : pre.e || '',
     lh: 0, lm: 0, f: qClone(o.f), kids: old ? qEntLoad(old) : [], gone: [], of: o.of || pre.of || null, gsrc: o.gsrc || pre.gsrc, gtitle: o.gtitle || pre.gtitle, pubSet: !!old, sug: -1, up: false};
   const len = qLenOf(o) || pre.len || 0; qF.lh = Math.floor(len / 60); qF.lm = len % 60;
@@ -109,7 +109,8 @@ function qWhenHtml(e) {
       <label>Length<span class="qlen"><input type="number" min="0" max="48" ${ed('lh')} value="${src.lh || ''}" placeholder="0">h<input type="number" min="0" max="59" ${ed('lm')} value="${src.lm || ''}" placeholder="0">m</span></label></div>
     ${e !== qF && e.own ? `<button class="link" data-act="qgesame">Same date as ${esc(qEntName(qEntPar(e)) || 'its quest')}</button>` : ''}
     <div class="qmodes"><button class="tag${on('now')}" data-act="qgmode" data-v="now">Start now</button><button class="tag${on('due')}" data-act="qgmode" data-v="due">Mark as due</button><button class="tag${on('worked')}" data-act="qgmode" data-v="worked">Mark as worked on</button><button class="tag${on('done')}" data-act="qgmode" data-v="done">Mark as done</button></div>
-    <p class="qstate ${st}"><b>${qStateWord(e, w)}</b>${st === 'done' ? ` · ${x < 0 ? '' : '+'}${x} EXP` : st === 'due' ? ` · ${qFmt(src.day, {weekday: 'short', month: 'short', day: 'numeric'})}${w.dateOnly ? '' : ', ' + qClock(qMin(w.start.toISOString()))}` : ''}${e === qF && qF.of ? ' · working on something due' : ''}</p>`;
+    <p class="qstate ${st}"><b>${qStateWord(e, w)}</b>${st === 'done' ? ` · ${x < 0 ? '' : '+'}${x} EXP` : st === 'due' ? ` · ${qFmt(src.day, {weekday: 'short', month: 'short', day: 'numeric'})}${w.dateOnly ? '' : ', ' + qClock(qMin(w.start.toISOString()))}` : ''}${e === qF && qF.of ? ' · working on something due' : ''}</p>
+    ${w.dateOnly ? '' : qGPickLogHtml(e)}`;
 }
 
 /* --- drawing --- */
@@ -284,6 +285,7 @@ function qFormRead() {
     if (c === qF) { c[k] = k === 'day' ? v || qToday() : v; return; }
     const was = qEntSrc(c)[k];   // (a sidequest gets its own date or time once you change one)
     if (v !== was && !(k === 'day' && !v)) { qEntOwn(c); c[k] = v; } });
+  $('secs').querySelectorAll('[data-eg]').forEach(x => { qEntOf(x).gcal = x.value || undefined; });
   $('secs').querySelectorAll('[data-es]').forEach(x => { const st = qEntOf(x).set, k = x.dataset.es; st[k] = x.type === 'checkbox' ? x.checked : k === 'n' ? Math.max(1, +x.value || 1) : x.value; });
   $('secs').querySelectorAll('[data-qv]').forEach(x => { const v = x.value.trim(); qEntOf(x).f[x.dataset.qv] = x.type === 'number' ? (v === '' ? undefined : +v) : v || undefined; });
   $('secs').querySelectorAll('[data-qs]').forEach(x => { const F = qEntOf(x).f, [id, i, k] = x.dataset.qs.split(':'); const l = F[id] = F[id] && F[id].length ? F[id] : [{w: '', r: ''}]; (l[+i] = l[+i] || {w: '', r: ''})[k] = x.value; });
@@ -317,7 +319,7 @@ async function qFormSave(asDraft) {
   const w = qWhen(), fds = qFields(q), f = qFieldsOut(fds, qF.f);
   if (!draft.rating && qF.kids.some(e => e.rating)) { const r = qF.kids.map(e => e.rating).filter(Boolean); draft.rating = Math.round(r.reduce((a, b) => a + b, 0) / r.length * 2) / 2; }   // the quest's stars: its sidequests' average, unless you gave it some
   const fields = {...qStamp(q), day: qDay(w.start), start: w.start.toISOString(), end: w.end ? w.end.toISOString() : null, dateOnly: w.dateOnly || undefined,
-    len: w.len || undefined, minutes: w.minutes || undefined, state: w.state, worked: qWorkedOf(qF, w) || undefined, f, tags: qTagsOut(fds, qF.f), of: qF.of || undefined, gsrc: qF.gsrc || undefined, gtitle: qF.gtitle || undefined};
+    len: w.len || undefined, minutes: w.minutes || undefined, state: w.state, worked: qWorkedOf(qF, w) || undefined, gcal: qF.gcal || undefined, f, tags: qTagsOut(fds, qF.f), of: qF.of || undefined, gsrc: qF.gsrc || undefined, gtitle: qF.gtitle || undefined};
   if (w.state !== 'done') fields.num = undefined;
   // sidequests' new photos go up first (like the quest's own)
   try { for (const [e] of qEntAll()) for (const im of e.imgs) if (!im.ref) { im.ref = await upImg(im.blob); im.key = im.ref; } }
@@ -356,7 +358,7 @@ async function qFormSave(asDraft) {
       const note = (e.note || '').trim(), nt = note !== (e.note0 || '') || (e.html || '') !== (e.html0 || '') ? {desc: note || undefined, html: e.html || (note ? note.split('\n').map(x => `<p>${esc(x) || '<br>'}</p>`).join('') : undefined)} : {};
       const lg = {...(old || {id: qId('lg'), logged: now}), is_public: !!pub, ...qStamp(sq), parentLog: plog.id, parentTitle: plog.title, ...when, ...nt,
         state: ws.state, worked: (ws.state === 'done' && (e.mode === 'worked' || (e.mode === 'auto' && e.kids.length > 0))) || undefined,
-        rating: e.rating || undefined, f: vals, tags: qTagsOut(fds, mine), images: imgs, imgH: e.imgs.map(i => i.h || null), num: ws.state === 'done' && pub ? (old && old.num) || n++ : old && old.num};
+        rating: e.rating || undefined, gcal: e.gcal || undefined, f: vals, tags: qTagsOut(fds, mine), images: imgs, imgH: e.imgs.map(i => i.h || null), num: ws.state === 'done' && pub ? (old && old.num) || n++ : old && old.num};
       put(lg); logs(e.kids, lg, mine);
     });
     logs(kids, o, mainF);
