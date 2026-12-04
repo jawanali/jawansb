@@ -15,20 +15,30 @@ let qF = null;   // what's in the form: {qid, types, parent, mode, day, s, e, lh
 const qFq = () => qGet(qF && qF.qid);
 // a SIDEQUEST ENTRY: {k, title, qid, types, open, state, rating, note, own (its own date or time), day, s, e, lh, lm, f, kids, id (its log, when editing)}
 let qEK = 0;
-const qEntNew = (o = {}) => ({k: 'e' + (++qEK), title: '', qid: null, types: [], open: true, state: 'done', rating: 0, note: '', own: false, day: '', s: '', e: '', lh: 0, lm: 0, f: {}, kids: [], ...o});
+const qEntNew = (o = {}) => ({k: 'e' + (++qEK), title: '', qid: null, types: [], set: qSetOf(null), open: true, state: 'done', rating: 0, note: '', own: false, day: '', s: '', e: '', lh: 0, lm: 0, f: {}, kids: [], ...o});
 const qEntAll = (l = qF.kids, par = qF, out = []) => { l.forEach(e => { out.push([e, par]); qEntAll(e.kids, e, out); }); return out; };
 const qEntGet = k => (qEntAll().find(([e]) => e.k === k) || [])[0];
 const qEntPar = e => (qEntAll().find(([x]) => x === e) || [])[1] || qF;
 const qEntOf = el => { const w = el && el.closest && el.closest('.qent'); return w ? qEntGet(w.dataset.ent) || qF : qF; };   // the entry an input sits in (or the main quest)
 const qEntQ = e => e === qF ? qFq() : qGet(e.qid);
 const qEntName = e => e === qF ? $('t').value.trim() : e.title.trim();
-// the types an entry's quest has: its quest's, else the ones you picked, else the same as the quest it's inside
+// the types an entry's quest has: the ones in the form (a quest you have starts with its own), else the same as the quest it's inside
 function qEntTypes(e) {
-  const q = qEntQ(e); if (q) return qTypeIds(q);
-  if (e.types.length) return e.types;
-  if (e === qF) return qF.parent ? qTypeIds(qGet(qF.parent)) : [];
-  return qEntTypes(qEntPar(e));
+  if (e.types.length) return e.types.filter(qGet);
+  return qEntUpTypes(e);
 }
+function qEntUpTypes(e) {   // the types it gets from the quest it's inside
+  if (e !== qF) return qEntTypes(qEntPar(e));
+  const q = qFq(), ps = [...(q ? q.parents || [] : []), ...(qF.parent ? [qF.parent] : [])];
+  return [...new Set(ps.flatMap(id => qTypeIds(qGet(id))))];
+}
+const qEntUpName = e => e !== qF ? qEntName(qEntPar(e)) : (qGet(qF.parent) || qGet(((qFq() || {}).parents || [])[0]) || {}).title || '';
+// a quest's settings, as the form holds them (they're saved onto the quest with the log)
+const qSetOf = q => q ? {rep: q.repeat ? q.repeat.per : '', n: q.repeat ? q.repeat.n : 1, pub: q.pub == null ? '' : q.pub ? 'y' : 'n', drain: !!q.drain, arch: !!q.archived}
+  : {rep: '', n: 1, pub: '', drain: false, arch: false};
+const qSetFields = (types, st) => ({types: [...types], repeat: st.rep ? {per: st.rep, n: Math.max(1, +st.n || 1)} : undefined, pub: st.pub === '' ? undefined : st.pub === 'y', drain: st.drain || undefined, archived: st.arch || undefined});
+const qSetChanged = (q, e) => JSON.stringify(qSetFields(q.types || [], qSetOf(q))) !== JSON.stringify(qSetFields(e.types, e.set));
+function qEntUse(e, q) { e.types = q ? [...(q.types || [])] : e.types; e.set = qSetOf(q); }   // a quest you have: the form starts with its types and settings
 const qEntFieldsAll = e => qFields({types: qEntTypes(e)});
 // the fields an entry asks for: a sidequest skips the ones a quest above it already asks (it gets the same answer)
 function qEntFields(e) {
@@ -43,13 +53,13 @@ function qEntLoad(p) {
   return qLogs().filter(l => l.parentLog === p.id).map(l => { const q = qGet(l.quest), ln = qLenOf(l), note = l.desc || (l.html ? qPlain(l.html) : '');
     return qEntNew({title: q ? q.title : l.title, qid: q ? q.id : null, id: l.id, open: false, state: ['done', 'due'].includes(qStateOf(l)) ? qStateOf(l) : 'done', rating: l.rating || 0,
       note, note0: note, own: l.day !== p.day || l.start !== p.start || !l.dateOnly, day: l.day, s: l.start && !l.dateOnly ? qHM(l.start) : '', e: l.end ? qHM(l.end) : '',
-      lh: Math.floor(ln / 60), lm: ln % 60, f: qClone(l.f), kids: qEntLoad(l)}); });
+      lh: Math.floor(ln / 60), lm: ln % 60, f: qClone(l.f), types: q ? [...(q.types || [])] : [], set: qSetOf(q), kids: qEntLoad(l)}); });
 }
 
 function qFormOpen(old, pre) {
   const o = old || {};
   const q = qGet(o.quest || pre.quest);
-  qF = {qid: q ? q.id : null, types: [...(pre.types || [])], parent: pre.parent || '', mode: old ? (o.state === 'running' ? 'now' : o.state === 'due' ? 'due' : 'done') : pre.mode || 'auto',
+  qF = {qid: q ? q.id : null, types: q ? [...(q.types || [])] : [...(pre.types || [])], set: qSetOf(q), parent: pre.parent || '', mode: old ? (o.state === 'running' ? 'now' : o.state === 'due' ? 'due' : 'done') : pre.mode || 'auto',
     day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end ? qHM(o.end) : pre.e || '',
     lh: 0, lm: 0, f: qClone(o.f), kids: old ? qEntLoad(old) : [], gone: [], of: o.of || pre.of || null, gsrc: o.gsrc || pre.gsrc, gtitle: o.gtitle || pre.gtitle, pubSet: !!old, sug: -1, up: false};
   const len = qLenOf(o) || pre.len || 0; qF.lh = Math.floor(len / 60); qF.lm = len % 60;
@@ -87,12 +97,7 @@ function qFormDraw() {
   if (!q && !qF.pubSet && !draft.editId) $('pub').checked = qPubDefault({types: qF.types, parents: qF.parent ? [qF.parent] : []});   // a new quest: public if its type is
   $('qUp').innerHTML = qUpHtml(q);
   // the quest: its folders and settings, or (new) its type
-  const pth = q ? qTypesOf(q).map(t => `<button class="chip" style="${qChipStyle(t)}" data-act="qgtype" data-v="${t.id}" title="${esc(qPath(t))}: settings">${esc(qChain(t).length > 1 ? qPath(t) : t.name)}</button>`).join('') : '';
-  $('qQuest').innerHTML = `<div class="qsug" id="qSug"></div>` + (q ? `<div class="qqline">${pth}<button class="ib qgear" data-act="qgquest" title="Quest settings" aria-label="Quest settings">${Q_GEAR}</button></div>`
-    : tvals ? `<div class="qqline"><span class="mute qsmall">New quest, in</span>${qTypeChosenHtml(qF.types, 'qgt')}${!qF.types.length && qF.parent ? qSameTypes(qF.parent) : ''}
-      ${qF.types.length ? `<button class="link" data-act="qgtp">${qF.tp ? 'Close' : 'Other type'}</button>` : ''}</div>
-      ${!qF.types.length && qF.parent ? qTypeQuick(qTypeIds(qGet(qF.parent)), 'qgtk') : ''}${!qF.types.length || qF.tp ? qTypePickHtml('qg', qF.types) : ''}` : '')
-    + (q || tvals ? qEntsHtml(qF) : '');
+  $('qQuest').innerHTML = `<div class="qsug" id="qSug"></div>` + (q || tvals ? qBlockHtml(qF) + qEntsHtml(qF) : '');
   // when
   const st = w.state, x = st === 'done' ? (qDrain(q) ? -1 : 1) * Math.max(1, w.minutes || 0) : 0;
   $('qWhen').innerHTML = `<div class="qwhen">
@@ -133,11 +138,28 @@ function qTypeChosenHtml(ids, act) {
   return ids.map(id => { const t = qGet(id); if (!t) return ''; const kids = qKids(id);
     return `<span class="qtch"><span class="chip" style="${qChipStyle(t)}" title="${esc(qPath(t))}">${esc(qChain(t).length > 1 ? qPath(t) : t.name)}<button class="x" data-act="${act}x" data-v="${id}" aria-label="Remove">x</button></span>${kids.length ? `<span class="qtsub">${kids.map(x => `<button class="tag" data-act="${act}deep" data-v="${id}" data-k="${x.id}">${esc(x.name)}</button>`).join('')}</span>` : ''}</span>`; }).join('');
 }
-const qSameTypes = qid => { const ts = qTypesOf(qGet(qid)); return ts.length ? `<span class="mute qsmall">same as ${esc(qGet(qid).title)} (${ts.map(t => esc(t.name)).join(', ')})</span>` : ''; };
 // the sub-types of the quest above: one tap makes this one of them
 function qTypeQuick(ids, act, k = '') {
   const kids = [...new Map(ids.flatMap(id => qKids(id)).map(t => [t.id, t])).values()];
   return kids.length ? `<div class="qtsub qtquick"><span class="mute qsmall">or</span>${kids.map(t => `<button class="tag" data-act="${act}" data-v="${t.id}"${k ? ` data-k="${k}"` : ''}>${esc(t.name)}</button>`).join('')}</div>` : '';
+}
+
+/* --- THE QUEST BLOCK: the same for the quest and every sidequest. Its types (change them right here: x takes one off,
+       a sub-type goes a level deeper, + Type adds one) and More (repeats, public, draining, archive). Saved onto the quest. --- */
+function qBlockHtml(e) {
+  const main = e === qF, act = main ? 'qgt' : 'qget', pick = main ? 'qg' : 'qe' + e.k, up = qEntUpTypes(e), q = qEntQ(e);
+  const same = !e.types.length && up.length ? `<span class="mute qsmall">same type as ${esc(qEntUpName(e) || 'its quest')} (${up.map(id => esc((qGet(id) || {}).name)).join(', ')})</span>` : '';
+  const showPick = e.tp || (!e.types.length && !up.length);
+  const st = e.set, ex = k => `data-es="${k}"`;
+  const more = e.more ? `<div class="qmorep">
+      <label>Repeats<span class="qrowin"><select ${ex('rep')}><option value="">No</option><option value="d"${st.rep === 'd' ? ' selected' : ''}>Every day</option><option value="w"${st.rep === 'w' ? ' selected' : ''}>Times a week</option></select>
+        ${st.rep ? `<input ${ex('n')} type="number" min="1" max="20" value="${st.n || 1}" class="qnum"><span class="mute qsmall">${st.rep === 'd' ? 'a day' : 'a week'}</span>` : ''}</span></label>
+      <label>On EXP<select ${ex('pub')}><option value="">Like its type</option><option value="y"${st.pub === 'y' ? ' selected' : ''}>Public</option><option value="n"${st.pub === 'n' ? ' selected' : ''}>Private</option></select></label>
+      <label class="chk"><input type="checkbox" ${ex('drain')}${st.drain ? ' checked' : ''}> Draining: its logs take EXP away</label>
+      ${q ? `<label class="chk"><input type="checkbox" ${ex('arch')}${st.arch ? ' checked' : ''}> Archived (out of the library)</label>` : ''}</div>` : '';
+  return `<div class="qqline">${q ? '' : `<span class="mute qsmall">New${e.types.length ? ', in' : ','}</span>`}${qTypeChosenHtml(e.types, act)}${same}
+      <button class="link" data-act="${act}p">${e.tp ? 'Close' : e.types.length || same ? '+ Type' : 'Pick a type'}</button><button class="link" data-act="qgmore">${e.more ? 'Less' : 'More'}</button></div>
+    ${!e.types.length && up.length ? qTypeQuick(up, act + 'k') : ''}${showPick ? qTypePickHtml(pick, e.types) : ''}${more}`;
 }
 
 /* --- SIDEQUESTS: whole entry forms, indented under their quest --- */
@@ -160,18 +182,17 @@ function qEntsHtml(p) {
 function qEntHtml(e) {
   const q = qEntQ(e), par = qEntPar(e), ts = qEntTypes(e).map(qGet).filter(Boolean);
   const x = `<button class="ib qex" data-act="qgex" title="Take it out of this log" aria-label="Take it out">x</button>`;
-  if (!e.open) return `<div class="qent shut ${e.state}" data-ent="${e.k}"><div class="qeh"><button class="ib qetog" data-act="qgetog" aria-label="Open">${Q_FOLD(0)}</button>
+  const c = ts[0] ? qColor(ts[0]) : 'var(--line)', of = `<small class="qeof">sidequest of ${esc(qEntName(par) || 'the quest above')}</small>`;
+  if (!e.open) return `<div class="qent shut ${e.state}" data-ent="${e.k}" style="--c:${c}">${of}<div class="qeh"><button class="ib qetog" data-act="qgetog" aria-label="Open">${Q_FOLD(0)}</button>
       <button class="qesum" data-act="qgetog"><b>${esc(e.title || 'Untitled sidequest')}</b><small>${[ts.map(t => t.name).join(', '), e.state === 'done' ? qDoneWord(e).toLowerCase() : e.state, qSubWhenTxt(e), e.rating ? e.rating + ' stars' : '', e.kids.length ? e.kids.length + (e.kids.length > 1 ? ' sidequests' : ' sidequest') : ''].filter(Boolean).join(' · ')}</small></button>${x}</div></div>`;
   QTP['qe' + e.k] = (v, isNew) => { qFormRead();
     if (isNew) return qTypeOpen(null, t => { e.types.push(t.id); qFormDraw(); }, {name: v});
     if (!e.types.includes(v)) e.types.push(v); e.tp = false; qFormDraw(); };
   QTP['qe' + e.k + 'Chosen'] = () => e.types;
   const ed = k => `data-ew="${k}"`, day = e.own ? e.day : qF.day, title = e.title.trim();
-  const typeLine = q ? `<div class="qqline">${ts.map(t => `<button class="chip" style="${qChipStyle(t)}" data-act="qgtype" data-v="${t.id}" title="${esc(qPath(t))}: settings">${esc(qChain(t).length > 1 ? qPath(t) : t.name)}</button>`).join('') || '<span class="mute qsmall">No type</span>'}</div>`
-    : title ? `<div class="qqline">${e.types.length ? `<span class="mute qsmall">New, in</span>${qTypeChosenHtml(e.types, 'qget')}` : `<span class="mute qsmall">New, same type as ${esc(qEntName(par) || 'its quest')}${(t => t.length ? ` (${t.map(id => esc((qGet(id) || {}).name)).join(', ')})` : '')(qEntTypes(par))}</span>`}
-        <button class="link" data-act="qgetp">${e.tp ? 'Close' : 'Other type'}</button></div>${e.types.length ? '' : qTypeQuick(qEntTypes(par), 'qgetk')}${e.tp ? qTypePickHtml('qe' + e.k, e.types) : ''}` : '';
+  const typeLine = title ? qBlockHtml(e) : '';
   const fs = title ? qEntFields(e) : [];
-  return `<div class="qent ${e.state}" data-ent="${e.k}">
+  return `<div class="qent ${e.state}" data-ent="${e.k}" style="--c:${c}">${of}
     <div class="qeh"><button class="ib qetog" data-act="qgetog" aria-label="Fold it up">${Q_FOLD(1)}</button><input class="qet" value="${esc(e.title)}" placeholder="Sidequest" maxlength="80" autocomplete="off">${x}</div>
     <div class="qsug qesug">${qEntSugHtml(e)}</div>
     <div class="qeb">${typeLine}
@@ -184,7 +205,7 @@ function qEntHtml(e) {
       <div class="qmodes"><button class="tag${e.state === 'done' ? ' on' : ''}" data-act="qgest" data-v="done">${qDoneWord(e)}</button><button class="tag${e.state === 'due' ? ' on' : ''}" data-act="qgest" data-v="due">Due</button>
         <span class="qmini" data-qstar="${e.k}">${stars(e.rating || 0)}</span></div>
       ${fs.map(f => qFieldHtml(f, e.f)).join('')}
-      <textarea ${ed('note')} rows="2" placeholder="Notes">${esc(e.note || '')}</textarea>
+      <textarea ${ed('note')} rows="2" placeholder="Description">${esc(e.note || '')}</textarea>
       ${title ? qEntsHtml(e) : ''}</div></div>`;
 }
 // a sidequest's name: the quest's own sidequests that match first, then any other quest
@@ -231,6 +252,7 @@ function qFormRead() {
     if (k === 'note') { c.note = v; return; }
     const was = c.own ? c[k] : k === 'day' ? qF.day : k === 'lh' || k === 'lm' ? 0 : '';
     if (v !== was && !(k === 'day' && !v)) { if (!c.own) { c.day = qF.day; c.s = ''; c.e = ''; c.lh = 0; c.lm = 0; c.own = true; } c[k] = v; c.state = qWhen({...c, mode: 'auto'}).state === 'due' ? 'due' : 'done'; } });
+  $('secs').querySelectorAll('[data-es]').forEach(x => { const st = qEntOf(x).set, k = x.dataset.es; st[k] = x.type === 'checkbox' ? x.checked : k === 'n' ? Math.max(1, +x.value || 1) : x.value; });
   $('secs').querySelectorAll('[data-qv]').forEach(x => { const v = x.value.trim(); qEntOf(x).f[x.dataset.qv] = x.type === 'number' ? (v === '' ? undefined : +v) : v || undefined; });
   $('secs').querySelectorAll('[data-qs]').forEach(x => { const F = qEntOf(x).f, [id, i, k] = x.dataset.qs.split(':'); const l = F[id] = F[id] && F[id].length ? F[id] : [{w: '', r: ''}]; (l[+i] = l[+i] || {w: '', r: ''})[k] = x.value; });
 }
@@ -252,10 +274,13 @@ async function qFormSave(asDraft) {
   if (!q || key(q.title) !== key(title)) q = qByName(qQuests(), title);
   if (!q) {
     if (!qF.types.length && !qF.parent) { $('err').textContent = 'Put the new quest in a type (or inside a quest).'; return false; }
-    q = {id: qId('qu'), kind: 'quest', is_public: false, created: new Date().toISOString(), title, types: [...qF.types], parents: qF.parent ? [qF.parent] : undefined};
+    q = {id: qId('qu'), kind: 'quest', is_public: false, created: new Date().toISOString(), title, ...qSetFields(qF.types, qF.set), parents: qF.parent ? [qF.parent] : undefined};
     if (!await qPut([q])) return false;
-  } else if (qF.parent && qF.parent !== q.id && !(q.parents || []).includes(qF.parent)) {   // "inside quest" on a quest you have
-    if (!await qPut([{...q, parents: [...(q.parents || []), qF.parent]}])) return false; q = qGet(q.id);
+  } else {
+    const ch = {...q}; let any = false;
+    if (qF.parent && qF.parent !== q.id && !(q.parents || []).includes(qF.parent)) { ch.parents = [...(q.parents || []), qF.parent]; any = true; }   // "inside quest" on a quest you have
+    if (q.id === qF.qid && qSetChanged(q, qF)) { Object.assign(ch, qSetFields(qF.types, qF.set)); any = true; }   // its types and settings, changed in the form
+    if (any) { if (!await qPut([ch])) return false; q = qGet(q.id); const fix = qRetint(); if (fix.length) await qPut(fix); }
   }
   const w = qWhen(), fds = qFields(q), f = qFieldsOut(fds, qF.f);
   if (!draft.rating && qF.kids.some(e => e.rating)) { const r = qF.kids.map(e => e.rating).filter(Boolean); draft.rating = Math.round(r.reduce((a, b) => a + b, 0) / r.length * 2) / 2; }   // the quest's stars: its sidequests' average, unless you gave it some
@@ -268,8 +293,11 @@ async function qFormSave(asDraft) {
     // 1. each sidequest's quest: the one you picked or named, or a new one inside the quest above it
     const quests = (l, pq) => l.forEach(e => {
       let sq = qGet(e.qid) || qByName(qQuests(), e.title) || [...saves.values()].find(x => x.kind === 'quest' && key(x.title) === key(e.title.trim()));
-      if (!sq) { sq = {id: qId('qu'), kind: 'quest', is_public: false, created: now, title: e.title.trim(), types: [...e.types], parents: [pq]}; put(sq); }
-      else if (sq.id !== pq && !(sq.parents || []).includes(pq)) { sq = {...(saves.get(sq.id) || sq)}; sq.parents = [...(sq.parents || []), pq]; put(sq); }
+      if (!sq) { sq = {id: qId('qu'), kind: 'quest', is_public: false, created: now, title: e.title.trim(), ...qSetFields(e.types, e.set), parents: [pq]}; put(sq); }
+      else {
+        if (sq.id !== pq && !(sq.parents || []).includes(pq)) { sq = {...(saves.get(sq.id) || sq)}; sq.parents = [...(sq.parents || []), pq]; put(sq); }
+        if (sq.id === e.qid && qSetChanged(sq, e)) { sq = {...(saves.get(sq.id) || sq), ...qSetFields(e.types, e.set)}; put(sq); }
+      }
       e.q = sq.id; quests(e.kids, sq.id);
     });
     quests(kids, qid);
@@ -312,7 +340,7 @@ function qEntGuess(p) {
   const kids = qEntTypes(p).flatMap(id => qKids(id)); return kids.length === 1 ? [kids[0].id] : [];
 }
 const qEntFocus = (k, pos) => setTimeout(() => { const i = document.querySelector(`.qent[data-ent="${k}"] .qet`); if (!i) return; i.focus(); const n = pos ?? i.value.length; i.setSelectionRange(n, n); });
-function qEntPick(e, q) { e.qid = q.id; e.title = q.title; e.types = []; e.sugOn = false; qFillLast(q, e.f); }
+function qEntPick(e, q) { e.qid = q.id; e.title = q.title; qEntUse(e, q); e.sugOn = false; qFillLast(q, e.f); }
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act^="qg"]'); if (!b || !qF || $('modal').hidden || b.closest('#qSheet')) return;   // (the type preview's look-alike buttons do nothing)
   const a = b.dataset.act, v = b.dataset.v, k = b.dataset.k; qFormRead();
@@ -341,14 +369,13 @@ document.addEventListener('click', ev => {
   else if (a === 'qgtdeep') qF.types = qF.types.map(x => x === v ? k : x);
   else if (a === 'qgtk') qF.types = [v];
   else if (a === 'qgtp') { qF.tp = !qF.tp; if (qF.tp) { qFormDraw(); return qTypePickFocus('qg'); } }
-  else if (a === 'qgquest') return qQuestOpen(qF.qid, () => { qFormDraw(); drawDraft(); });
-  else if (a === 'qgtype') return qTypeOpen(v, () => { qFormDraw(); });
+  else if (a === 'qgmore') e.more = !e.more;
   // fields (the main quest's or a sidequest's)
   else if (a === 'qgmx') { F[k].splice(+v, 1); }
   else if (a === 'qgmadd') { const l = F[k] = F[k] || []; if (!l.includes(v)) l.push(v); }
   else if (a === 'qgset') { const l = F[v] = F[v] && F[v].length ? F[v] : [{w: '', r: ''}]; const last = l[l.length - 1]; l.push({...last}); }
   else if (a === 'qgsetx') { const l = F[k] || []; l.splice(+v, 1); }
-  else if (a === 'qgpick') { qF.qid = v; const q = qGet(v); $('t').value = q.title; if (!qF.pubSet) $('pub').checked = qPubDefault(q); qFillLast(q); }
+  else if (a === 'qgpick') { qF.qid = v; const q = qGet(v); $('t').value = q.title; qEntUse(qF, q); if (!qF.pubSet) $('pub').checked = qPubDefault(q); qFillLast(q); }
   qFormDraw();
 });
 // pick a quest while typing its name: a list of matches under the box (arrow keys and Enter work too)
@@ -360,7 +387,7 @@ function qSuggest() {
 }
 $('t').addEventListener('input', () => {
   if (!qF || draft.kind !== 'e') return;
-  qFormRead(); const ex = qByName(qQuests(), $('t').value); qF.qid = ex ? ex.id : null; qF.sug = -1;
+  qFormRead(); const ex = qByName(qQuests(), $('t').value); if (ex && ex.id !== qF.qid) qEntUse(qF, ex); else if (!ex && qF.qid) qF.set = qSetOf(null); qF.qid = ex ? ex.id : null; qF.sug = -1;
   if (ex) { if (!qF.pubSet) $('pub').checked = qPubDefault(ex); qFillLast(ex); }
   qFormDraw(); qSuggest();
 });
@@ -379,13 +406,13 @@ $('secs').addEventListener('input', ev => {
   const e = qEntOf(ev.target); if (e === qF) return;
   const pos = ev.target.selectionStart; qFormRead();
   const ex = qByName(qQuests(), e.title); const was = e.qid; e.qid = ex ? ex.id : null; e.sugOn = true;
-  if (ex && ex.id !== was) qFillLast(ex, e.f);
+  if (ex && ex.id !== was) { qEntUse(e, ex); qFillLast(ex, e.f); } else if (!ex && was) e.set = qSetOf(null);
   qFormDraw(); qEntFocus(e.k, pos);
 });
 $('secs').addEventListener('change', ev => {
   if (!qF || draft.kind !== 'e') return;
   const id = ev.target.id;
-  if (['qgDay', 'qgS', 'qgE', 'qgLH', 'qgLM'].includes(id) || (ev.target.dataset.ew && ev.target.dataset.ew !== 'note')) { qFormRead(); qFormDraw(); }
+  if (['qgDay', 'qgS', 'qgE', 'qgLH', 'qgLM'].includes(id) || (ev.target.dataset.ew && ev.target.dataset.ew !== 'note') || ev.target.dataset.es === 'rep') { qFormRead(); qFormDraw(); }
 });
 $('secs').addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' || !qF) return;

@@ -71,8 +71,11 @@ function qNumsHtml() {
 }
 
 /* --- the page --- */
+let qAdoptTried = new Set();
 function renderExpro() {
   const el = $('pgExpro'); if (!el) return;
+  const fix = qAdoptFix().filter(l => !qAdoptTried.has(l.id + (l.parentLog || '')));   // sidequests' logs tied under their quest's (once each, so a failed save can't loop)
+  if (fix.length) { fix.forEach(l => qAdoptTried.add(l.id + (l.parentLog || ''))); qPut(fix); }
   if (!owner) { el.innerHTML = loaded ? '<p class="mute">Log in to use EXPRO.</p>' : ''; return; }
   if (!loaded) return;
   clearInterval(qThemeT); qThemeT = setInterval(() => { if (page === 'expro' && document.documentElement.dataset.page !== exproTheme()) render(); }, 60e3);

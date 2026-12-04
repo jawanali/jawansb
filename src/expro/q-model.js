@@ -105,4 +105,19 @@ function qStamp(q, log = {}) {
 const qLogMin = l => l.dateOnly || !l.start ? null : qMin(l.start);
 const qLogLen = l => { const s = qStateOf(l); if (s === 'running') return Math.max(15, Math.round((Date.now() - new Date(l.start)) / 6e4)); return l.end ? Math.max(1, Math.round((new Date(l.end) - new Date(l.start)) / 6e4)) : l.len || l.minutes || 30; };
 // open = due (or running), not finished: shown on every day before it's due, so you can chip away at it
+// a sidequest's log always sits under a log of its quest: one on the same day, or one still open while it's open too.
+// Logs made on their own (or whose quest's log was deleted) get tied, or untied, here; renderExpro saves what changed.
+function qAdoptFix() {
+  const L = qLogs().filter(l => !l.draft), open = l => ['due', 'running'].includes(qStateOf(l)), out = [];
+  const above = (p, l) => { for (let x = p, n = 0; x && n < 30; x = qGet(x.parentLog), n++) if (x.id === l.id) return true; return false; };
+  L.forEach(l => {
+    if (l.parentLog && qGet(l.parentLog)) return;
+    const q = qGet(l.quest), ps = q ? q.parents || [] : [];
+    const c = ps.length ? L.filter(p => p.id !== l.id && ps.includes(p.quest) && !['archived', 'failed'].includes(qStateOf(p)) && (p.day === l.day || (open(p) && open(l))) && !above(p, l))
+      .sort((a, b) => Math.abs(qGap(a.day, l.day)) - Math.abs(qGap(b.day, l.day)))[0] : null;
+    if (c) out.push({...l, parentLog: c.id, parentTitle: c.title});
+    else if (l.parentLog) out.push({...l, parentLog: undefined});
+  });
+  return out;
+}
 const qOpen = () => qLogs().filter(l => ['due', 'running'].includes(qStateOf(l)) && !l.draft).sort((a, b) => (a.day || '').localeCompare(b.day || ''));

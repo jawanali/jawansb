@@ -1109,9 +1109,13 @@ textarea{
 .qqline{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.qqline .chip{margin:0;border:0;font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:3px 10px}
 .qqline select{width:auto;flex:1 1 160px;padding:5px 8px;font-size:13px}
 /* sidequest entries in the Log form: whole forms, indented under their quest; fold any of them up */
-.qents{margin-top:10px;display:grid;gap:8px}
-.qent{border-left:2px solid var(--line);padding:2px 0 6px 12px;margin-left:4px}
+.qents{margin-top:12px;display:grid;gap:12px}
+.qent{border-left:4px solid var(--c,var(--line));background:rgba(127,127,127,.09);padding:8px 10px 12px 14px;margin-left:28px;border-radius:0 6px 6px 0}
+.qent .qent{margin-left:18px;background:rgba(127,127,127,.1)}
 .qent.due{border-left-style:dashed}
+.qeof{display:block;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--mute);margin:0 0 4px 30px}
+.qent > .qents > .qeadd,.qents > .qeadd{margin-left:28px}.qent .qents > .qeadd{margin-left:18px}
+.qmorep{display:grid;gap:8px;margin-top:8px;padding:8px 0}.qmorep label{margin:0}.qmorep select{width:auto}
 .qeh{display:flex;align-items:center;gap:6px}
 .qeh .qet{flex:1;min-width:0;font-weight:600}
 .qetog,.qex{flex:0 0 auto;color:var(--mute)}
