@@ -277,8 +277,14 @@ document.addEventListener('click', ev => {
 const nRefOpen = new Set();
 function nRefInner(k, base, seen) {
   const open = nRefOpen.has(k.id) && !seen.has(k.id), s2 = new Set([...seen, k.id]);
-  return `<div class="ntrh"><button class="ntrn" data-act="nopen" data-v="${k.id}">${esc(nTagName(k))}</button><button class="ntrx" data-act="nrefx" data-v="${k.id}">${open ? 'Collapse' : 'Expand'}</button></div>${open ? `<div class="ntrb">${nItems(k).map(it => it.k ? `<div class="ntref" data-v="${it.k.id}">${nRefInner(it.k, base, s2)}</div>`
-      : `<p class="nrp">${esc(nDocText({cur: nSnipDoc(it.s).ops})).replace(/\n/g, '<br>')}</p>`).join('') || '<p class="nrp mute">Nothing in it yet.</p>'}</div>` : ''}`;
+  // passages whose words overlap (the same words tagged twice, say) show once, as one stretch, as on the tag's own page
+  const its = open ? nItems(k) : [], pos = open ? nSnipPos({cur: nDoc.ops}) : null, cl = new Map();
+  its.filter(it => it.s && !it.s.cur && !it.s.in && pos.get(it.s.id)).map(it => ({id: it.s.id, a: pos.get(it.s.id)[0], b: pos.get(it.s.id)[1]})).sort((x, y) => x.a - y.a)
+    .reduce((g, r) => { const last = g[g.length - 1]; if (last && r.a < last.b) { last.b = Math.max(last.b, r.b); last.ids.push(r.id); } else g.push({a: r.a, b: r.b, ids: [r.id]}); return g; }, [])
+    .forEach(g => g.ids.forEach(id => cl.set(id, g)));
+  const words = it => { const g = cl.get(it.s.id); if (!g) return nSnipDoc(it.s); if (g.shown) return null; g.shown = true; return nDoc.slice(g.a, g.b); };
+  return `<div class="ntrh"><button class="ntrn" data-act="nopen" data-v="${k.id}">${esc(nTagName(k))}</button><button class="ntrx" data-act="nrefx" data-v="${k.id}">${open ? 'Collapse' : 'Expand'}</button></div>${open ? `<div class="ntrb">${its.map(it => { if (it.k) return `<div class="ntref" data-v="${it.k.id}">${nRefInner(it.k, base, s2)}</div>`;
+      const w = words(it); return w ? `<p class="nrp">${esc(nDocText({cur: w.ops})).replace(/\n/g, '<br>')}</p>` : ''; }).join('') || '<p class="nrp mute">Nothing in it yet.</p>'}</div>` : ''}`;
 }
 function nRefDraw(n) { const k = all.find(x => x.id === n.dataset.v); n.innerHTML = k && nView ? nRefInner(k, nViewBase(), new Set([nId])) : k ? `<div class="ntrh"><span class="ntrn">${esc(nTagName(k))}</span></div>` : ''; }
 
