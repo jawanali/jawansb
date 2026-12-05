@@ -1415,9 +1415,22 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 .ntref .ntref{margin:4px 0}
 .ntref.flash{animation:nflash 1.2s ease}
 @keyframes nflash{0%{background:color-mix(in srgb, var(--tc) 40%, transparent)}100%{}}
-.nmap{overflow-x:auto;padding:8px 0 30px}.nmap svg{display:block;font-family:system-ui,-apple-system,sans-serif}
+.nmap{position:relative;padding:8px 0 30px}.nmap svg{display:block;font-family:system-ui,-apple-system,sans-serif}
 .nmap .nml{font-size:11px;fill:#5a5a5a;letter-spacing:.04em}
 .nmap .nme{fill:none;stroke-width:1.5;stroke-opacity:.45;transition:stroke-opacity .15s}
 .nmap .nmn{cursor:pointer;transition:opacity .15s}.nmap .nmn text{font-size:13px;font-weight:600;fill:#e6e6e6}.nmap .nmn .nmc{font-weight:400;fill:#8a8a8a;font-size:11px}
 .nmap .nmn:hover rect{fill-opacity:.3}.nmap .nmn.here rect{stroke-width:2.5;fill-opacity:.3}
 .nmap svg.focus .nmn:not(.lit){opacity:.22}.nmap svg.focus .nme{stroke-opacity:.08}.nmap svg.focus .nme.lit{stroke-opacity:.9;stroke-width:2}
+
+.nmapbar{display:flex;gap:4px;justify-content:flex-end;margin-bottom:6px;font-family:system-ui,-apple-system,sans-serif}
+.nmapbar button{background:none;border:1px solid #333;color:#8a8a8a;font:inherit;font-size:12px;min-width:26px;padding:2px 8px;cursor:pointer}
+.nmapbar button:hover,.nmapbar button.on{color:var(--ink);border-color:#555}
+.nmapv{overflow:auto}.nmapz{transform-origin:0 0}
+.nmap .nmx{cursor:pointer}.nmap .nmx circle{fill:#000;fill-opacity:.25}.nmap .nmx path{fill:none;stroke:#cfcfcf;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.nmap .nmx:hover circle{fill-opacity:.55}
+.nmpop{position:absolute;z-index:5;width:340px;max-height:360px;overflow-y:auto;background:#202020;border:1px solid #383838;box-shadow:0 8px 28px rgba(0,0,0,.5);padding:10px 12px;display:grid;gap:8px;font-family:system-ui,-apple-system,sans-serif}
+.nmpop[hidden]{display:none}
+.nmph{display:flex;align-items:center;gap:8px}.nmph i{width:8px;height:8px;border-radius:50%;flex:none}.nmph b{font-size:14px;color:#eee}.nmph small{color:#7a7a7a;font-size:11px;margin-left:auto}
+.nmpop p{margin:0;font-family:Georgia,serif;font-size:14px;line-height:1.5;color:#bdbdbd}
+.nmpop .nrelc{display:inline-flex;align-items:center;gap:6px;justify-self:start;padding:2px 9px;border-radius:11px;color:#d6d6d6;font-size:12px;cursor:pointer;background:color-mix(in srgb, var(--tc) 14%, transparent);border:1px solid color-mix(in srgb, var(--tc) 45%, transparent)}
+.nmpop .link{justify-self:start;padding:0;font-size:12px;color:#bdbdbd}

@@ -703,20 +703,39 @@ async function nGraveUndo(ins) {   // words that come back (undo, or pasted back
 addEventListener('pagehide', () => { if (nGrave) nGraveNow(); });
 
 /* --- the map: every tag and what's inside what, at a glance. Biggest level at the top; a line runs from a tag down to each
-       tag inside it. Pointing at a tag lights up everything it's inside and everything inside it; clicking opens it. --- */
+       tag inside it; the more words a tag holds, the bigger it's drawn. Everything fits on the page (zoom with the buttons
+       or a pinch). Pointing at a tag lights up everything it's inside and everything inside it; clicking opens it; the
+       arrow on it shows a quick look inside. --- */
+let nMapZ = null, nMapPop = null;   // the map's zoom (null: everything fits), and the tag whose preview is open
 function nMapOpen() {
-  nHovHide(); nArch = 'map';
+  nHovHide(); nArch = 'map'; nMapPop = null;
   $('nEdWrap').hidden = true; $('nTitle').hidden = true; $('nWinBar').innerHTML = ''; $('nTagHead').innerHTML = '';
-  const a = $('nArch'); a.hidden = false; a.innerHTML = `<div class="nmap">${nMapSvg()}</div>`;
+  $('nArch').hidden = false; nMapDraw();
   scrollTo(0, 0); nSide(); nToolsNow(); nOrderBar();
 }
-function nMapSvg() {
-  const ts = nTags(); if (!ts.length) return '<p class="mute">No tags yet. Select words and press Tab.</p>';
+// how many words a tag holds (its passages and those of every tag inside it)
+function nTagWords(id) {
+  const u = nUnderTag(id);
+  return nSnips().filter(s => !s.gone && s.tags.some(x => u.has(x))).reduce((n, s) => n + (nDocText({cur: nSnipDoc(s).ops}).match(/\S+/g) || []).length, 0);
+}
+function nMapDraw() {
+  const a = $('nArch'); if (nArch !== 'map' || !a) return;
+  const box = a.clientWidth || 800, m = nMapLayout(box);
+  if (!m) { a.innerHTML = '<p class="mute">No tags yet. Select words and press Tab.</p>'; return; }
+  const fit = Math.min(1, box / m.W), z = nMapZ || fit;
+  a.innerHTML = `<div class="nmap"><div class="nmapbar"><button data-act="nmapz" data-v="-1" aria-label="Zoom out">-</button><button data-act="nmapz" data-v="1" aria-label="Zoom in">+</button><button data-act="nmapz" data-v="0" class="${nMapZ ? '' : 'on'}">Fit</button></div>
+    <div class="nmapv" style="height:${Math.ceil(m.H * z)}px"><div class="nmapz" style="width:${m.W}px;height:${m.H}px;transform:scale(${z})">${m.svg}</div></div><div class="nmpop" hidden></div></div>`;
+  a.querySelector('.nmapv').scrollLeft = 0;
+  if (nMapPop) nMapPreview(nMapPop);
+}
+function nMapLayout(box) {
+  const ts = nTags(); if (!ts.length) return null;
   const ctx = document.createElement('canvas').getContext('2d'); ctx.font = '600 13px system-ui, -apple-system, sans-serif';
   const node = new Map(ts.map(t => [t.id, {t, l: nLevel(t), n: nCount(t.id), up: (t.parents || []).filter(p => ts.some(x => x.id === p)), down: nKids(t.id).map(k => k.id)}]));
-  node.forEach(d => { d.w = Math.ceil(ctx.measureText(nTagName(d.t)).width) + 30 + (d.n ? String(d.n).length * 7 + 8 : 0); });
+  node.forEach(d => { d.words = nTagWords(d.t.id); d.s = Math.min(2.1, 0.85 + 0.38 * Math.log10(1 + d.words));   // (bigger the more words it holds)
+    d.h = Math.round(30 * d.s); d.w = Math.ceil((ctx.measureText(nTagName(d.t)).width + 24 + (d.n ? String(d.n).length * 7 + 10 : 0) + 38) * d.s); });
   const lv = [...new Set([...node.values()].map(d => d.l))].sort((x, y) => y - x), rows = lv.map(l => [...node.values()].filter(d => d.l === l).sort((x, y) => nTagName(x.t).localeCompare(nTagName(y.t))));
-  const GAP = 14, H = 30, ROW = 96, LEFT = 74;
+  const GAP = 16, LEFT = 74, WRAP = Math.max(560, box - LEFT - 30);
   const pack = r => { let x = 0; r.forEach(d => { d.x = x; x += d.w + GAP; }); };
   rows.forEach(pack);
   const mid = d => d.x + d.w / 2, avg = l => l.length ? l.reduce((s, d) => s + mid(d), 0) / l.length : null;
@@ -725,28 +744,67 @@ function nMapSvg() {
     const down = pass % 2 === 0, seq = down ? rows.slice(1) : rows.slice(0, -1).reverse();
     seq.forEach(r => { r.forEach(d => { const b = avg((down ? d.up : d.down).map(id => node.get(id))); d.bc = b == null ? mid(d) : b; }); r.sort((x, y) => x.bc - y.bc); pack(r); });
   }
-  // then pull each tag toward the tags it's tied to, without overlapping
-  for (let pass = 0; pass < 4; pass++) rows.forEach((r, i) => {
+  // a row too wide for the page wraps onto more lines (in the same order); every line is centered under the widest
+  const lines = rows.map(r => { const out = [[]]; let w = 0; r.forEach(d => { if (w && w + d.w > WRAP) { out.push([]); w = 0; } out[out.length - 1].push(d); w += d.w + GAP; }); return out; });
+  lines.flat().forEach(pack);
+  // then pull each tag toward the tags it's tied to, without overlapping (one line at a time)
+  for (let pass = 0; pass < 4; pass++) lines.flat().forEach(r => {
     r.forEach(d => { const b = avg([...d.up, ...d.down].map(id => node.get(id))); d.want = b == null ? d.x : b - d.w / 2; });
-    r.forEach((d, k) => { d.x = Math.max(d.want, k ? r[k - 1].x + r[k - 1].w + GAP : 0); });
+    r.forEach((d, k) => { d.x = Math.max(d.want, k ? r[k - 1].x + r[k - 1].w + GAP : -1e9); });
     for (let k = r.length - 2; k >= 0; k--) r[k].x = Math.min(r[k].x, r[k + 1].x - GAP - r[k].w);
   });
-  const minX = Math.min(...[...node.values()].map(d => d.x)); node.forEach(d => { d.x += LEFT - minX; });
-  rows.forEach((r, i) => r.forEach(d => { d.y = 20 + i * ROW; }));
-  const W = Math.max(...[...node.values()].map(d => d.x + d.w)) + 20, HT = 20 + (rows.length - 1) * ROW + H + 20;
+  const all0 = [...node.values()], minX = Math.min(...all0.map(d => d.x)); all0.forEach(d => { d.x += LEFT - minX; });
+  const right = Math.max(...all0.map(d => d.x + d.w));   // (a line of tags tied to nothing sits in the middle)
+  lines.flat().forEach(r => { if (r.some(d => d.up.length || d.down.length)) return; const w = r[r.length - 1].x + r[r.length - 1].w - r[0].x, sh = LEFT + (right - LEFT - w) / 2 - r[0].x; r.forEach(d => { d.x += sh; }); });
+  let y = 16; const labels = [];
+  lines.forEach((ls, i) => { labels.push(`<text class="nml" x="0" y="${y + 18}">Level ${lv[i]}</text>`);
+    ls.forEach(r => { const hh = Math.max(...r.map(d => d.h)); r.forEach(d => { d.y = y + (hh - d.h) / 2; }); y += hh + 14; });
+    y += 60; });
+  const W = Math.max(...all0.map(d => d.x + d.w)) + 20, H = y - 60;
   const edges = [];
   node.forEach(d => d.down.forEach(id => { const k = node.get(id); if (!k) return;
-    const x1 = mid(d), y1 = d.y + H, x2 = mid(k), y2 = k.y, dy = Math.max(30, Math.abs(y2 - y1) / 2);
+    const x1 = mid(d), y1 = d.y + d.h, x2 = mid(k), y2 = k.y, dy = Math.max(30, Math.abs(y2 - y1) / 2);
     edges.push(`<path class="nme" data-a="${d.t.id}" data-b="${id}" d="M${x1},${y1} C${x1},${y1 + dy} ${x2},${y2 - dy} ${x2},${y2}" stroke="${nTagColor(k.t)}"/>`); }));
-  const labels = lv.map((l, i) => `<text class="nml" x="0" y="${20 + i * ROW + H / 2 + 4}">Level ${l}</text>`).join('');
-  const boxes = [...node.values()].map(d => { const c = nTagColor(d.t);
-    return `<g class="nmn${d.t.id === nId ? ' here' : ''}" data-act="nopen" data-v="${d.t.id}" transform="translate(${d.x},${d.y})"><rect width="${d.w}" height="${H}" rx="15" fill="${c}" fill-opacity=".16" stroke="${c}"/>
-      <circle cx="14" cy="${H / 2}" r="4" fill="${c}"/><text x="24" y="${H / 2 + 4.5}">${esc(nTagName(d.t))}</text>${d.n ? `<text class="nmc" x="${d.w - 12}" y="${H / 2 + 4.5}" text-anchor="end">${d.n}</text>` : ''}</g>`; }).join('');
-  return `<svg width="${W}" height="${HT}" viewBox="0 0 ${W} ${HT}">${labels}<g>${edges.join('')}</g>${boxes}</svg>`;
+  const boxes = all0.map(d => { const c = nTagColor(d.t), s = d.s, h = d.h;
+    return `<g class="nmn${d.t.id === nId ? ' here' : ''}" data-act="nopen" data-v="${d.t.id}" transform="translate(${d.x},${d.y})"><title>${d.words} word${d.words === 1 ? '' : 's'}</title><rect width="${d.w}" height="${h}" rx="${h / 2}" fill="${c}" fill-opacity=".16" stroke="${c}" stroke-width="${Math.max(1, s)}"/>
+      <circle cx="${14 * s}" cy="${h / 2}" r="${4 * s}" fill="${c}"/><text x="${24 * s}" y="${h / 2 + 4.5 * s}" style="font-size:${13 * s}px">${esc(nTagName(d.t))}</text>${d.n ? `<text class="nmc" x="${d.w - 34 * s}" y="${h / 2 + 4 * s}" text-anchor="end" style="font-size:${11 * s}px">${d.n}</text>` : ''}
+      <g class="nmx" data-act="nmapx" data-v="${d.t.id}"><circle cx="${d.w - 17 * s}" cy="${h / 2}" r="${9 * s}"/><path d="M${d.w - 21 * s},${h / 2 - 2 * s} l${4 * s},${4 * s} l${4 * s},${-4 * s}" transform="${nMapPop === d.t.id ? `rotate(180 ${d.w - 17 * s} ${h / 2})` : ''}"/></g></g>`; }).join('');
+  return {W, H, svg: `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${labels.join('')}<g>${edges.join('')}</g>${boxes}</svg>`};
 }
+// a quick look inside a tag from the map: its passages (the first few, cut short) and the tags inside it
+function nMapPreview(id) {
+  const pop = document.querySelector('.nmap .nmpop'), g = document.querySelector(`.nmap .nmn[data-v="${id}"]`), t = all.find(x => x.id === id);
+  if (!pop || !g || !t) { nMapPop = null; return; }
+  const its = nItems(t), shown = its.slice(0, 8), words = nTagWords(id);
+  pop.innerHTML = `<div class="nmph"><i style="background:${nTagColor(t)}"></i><b>${esc(nTagName(t))}</b><small>Level ${nLevel(t)} · ${words} word${words === 1 ? '' : 's'}</small></div>
+    ${shown.map(it => it.k ? `<button class="nrelc" style="--tc:${nTagColor(it.k)}" data-act="nmapx" data-v="${it.k.id}"><i></i>${esc(nTagName(it.k))}</button>`
+      : (x => x ? `<p>${esc(x.length > 220 ? x.slice(0, 220).replace(/\s+\S*$/, '') + '...' : x)}</p>` : '')(nDocText({cur: nSnipDoc(it.s).ops}).replace(/\s+/g, ' ').trim())).join('') || '<p class="mute">Nothing in it yet.</p>'}
+    ${its.length > shown.length ? `<small class="mute">and ${its.length - shown.length} more</small>` : ''}<button class="link" data-act="nopen" data-v="${id}">Open</button>`;
+  pop.hidden = false;
+  const mb = pop.parentElement.getBoundingClientRect(), r = g.querySelector('rect').getBoundingClientRect();
+  pop.style.left = Math.max(0, Math.min(mb.width - pop.offsetWidth, r.left - mb.left)) + 'px';
+  pop.style.top = (r.bottom - mb.top + 8) + 'px';
+}
+document.addEventListener('click', ev => {
+  if (page !== 'inp' || nArch !== 'map') return;
+  const b = ev.target.closest && ev.target.closest('[data-act="nmapx"],[data-act="nmapz"]');
+  if (!b) { if (nMapPop && !(ev.target.closest && ev.target.closest('.nmpop'))) { nMapPop = null; nMapDraw(); } return; }
+  ev.stopPropagation();
+  if (b.dataset.act === 'nmapz') { const v = +b.dataset.v, cur = nMapZ || +(document.querySelector('.nmapz').style.transform.match(/[\d.]+/) || [1])[0];
+    nMapZ = v ? Math.max(0.2, Math.min(2.5, cur * (v > 0 ? 1.25 : 0.8))) : null; return nMapDraw(); }
+  nMapPop = nMapPop === b.dataset.v ? null : b.dataset.v; nMapDraw();
+}, true);
+// pinch (or Ctrl + scroll) on the map zooms it
+document.addEventListener('wheel', ev => {
+  if (nArch !== 'map' || !ev.ctrlKey || !(ev.target.closest && ev.target.closest('.nmapv'))) return;
+  ev.preventDefault(); const cur = nMapZ || +(document.querySelector('.nmapz').style.transform.match(/[\d.]+/) || [1])[0];
+  nMapZ = Math.max(0.2, Math.min(2.5, cur * Math.exp(-ev.deltaY / 200))); clearTimeout(nMapWT); nMapWT = setTimeout(nMapDraw, 30);
+}, {passive: false});
+let nMapWT = 0;
+addEventListener('resize', () => { if (nArch === 'map' && !nMapZ) nMapDraw(); });
 // pointing at a tag on the map: it, every tag it's inside and every tag inside it stay lit; the rest fade
 document.addEventListener('mouseover', ev => {
-  const g = ev.target.closest && ev.target.closest('.nmap .nmn'), svg = ev.target.closest && ev.target.closest('.nmap svg'); if (!svg) return;
+  const g = ev.target.closest && ev.target.closest('.nmap .nmn:not(.nmx)'), svg = ev.target.closest && ev.target.closest('.nmap svg'); if (!svg) return;
   if (!g) { svg.classList.remove('focus'); return; }
   const id = g.dataset.v, lit = new Set([...nUnderTag(id)]), up = [id];
   while (up.length) { const u = up.pop(), t = all.find(x => x.id === u); (t && t.parents || []).forEach(p => { if (!lit.has(p)) { lit.add(p); up.push(p); } }); }
