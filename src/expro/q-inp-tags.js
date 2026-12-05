@@ -103,7 +103,7 @@ function nTBList() {
   l = q ? l.filter(t => key(nTagName(t)).includes(q)).sort((a, b) => (key(nTagName(b)).startsWith(q) - key(nTagName(a)).startsWith(q)) || ((used.get(b.id) || 0) - (used.get(a.id) || 0))) : l.sort((a, b) => (used.get(b.id) || 0) - (used.get(a.id) || 0) || (b.updated || '').localeCompare(a.updated || ''));
   l = l.slice(0, 8);
   const fresh = q && !nTags().some(t => key(nTagName(t)) === q);
-  return [...l.map(t => ({id: t.id, html: `<i class="qsw" style="background:${nTagColor(t)}"></i>${esc(nTagName(t))}`})), ...(fresh ? [{fresh: nTB.q.trim(), html: `+ New tag "${esc(nTB.q.trim())}"`}] : [])];
+  return [...l.map(t => ({id: t.id, html: `<i class="qsw" style="background:${nTagColor(t)}"></i>${esc(nTagName(t))}`})), ...(fresh ? [{fresh: nTB.q.trim(), html: q === 'meta' && nTB.target === 'text' ? '+ New tag named after these words' : `+ New tag "${esc(nTB.q.trim())}"`}] : [])];
 }
 function nTBDraw() {
   const el = $('nTagBox'); if (!nTB) return;
@@ -136,7 +136,27 @@ async function nPutInside(t, into) {
   if (t.id === into.id || nUnderTag(t.id).has(into.id)) return flash("A tag can't go inside itself or one of its own tags");
   await nUpsert([{...t, parents: [...new Set([...(t.parents || []), into.id])]}]); flash(`${nTagName(t)} is now inside ${nTagName(into)}`);
 }
+// "meta" isn't a tag: typing it names a new tag after the selected words themselves (each line's own words, when tagging
+// many lines one by one), and tags them with it
+async function nTBMeta() {
+  const name = (i, l) => nQ.getText(i, l).replace(/\s+/g, ' ').trim().slice(0, 300), tagOf = async n => nTags().find(x => key(nTagName(x)) === key(n)) || await nMakeTag(n);
+  if (nTB.lines && nTB.each) {
+    const put = [], made = [];
+    for (const [i, l] of nTB.lines) { const n = name(i, l), t = n && await tagOf(n); if (!t) continue; const id = await nTagSel(i, l, [t.id], null, put); if (id) { made.push([t, id]); nTB.snips.push(id); nTB.added.push(t.id); } }
+    if (put.length) await nUpsert(put);
+    for (const [t, id] of made) await nGapNew(t.id, id);
+    flash(`${made.length} new tag${made.length === 1 ? '' : 's'}, named after ${made.length === 1 ? 'its line' : 'their lines'}`);
+  } else {
+    const n = name(nTB.index, nTB.length), t = n && await tagOf(n); if (!t) return;
+    if (!nTB.snip) nTB.snip = await nTagSel(nTB.index, nTB.length, [t.id], nTB.memo);
+    else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: [...new Set([...s.tags, t.id])]}]); }
+    if (nTB.snip) await nGapNew(t.id, nTB.snip);
+    nTB.added.push(t.id); flash(`"${n.length > 60 ? n.slice(0, 57) + '...' : n}" is a tag now`);
+  }
+  nTB.q = ''; nTB.hi = -1; nSide(); nInfo(); nTagHead(); nDecor(); nTBDraw();
+}
 async function nTBPick(id, fresh) {
+  if (nTB && nTB.target === 'text' && key(((fresh || '') || nTagName(all.find(x => x.id === id))).trim()) === 'meta') return nTBMeta();
   let t = id ? all.find(x => x.id === id) : null;
   if (!t && fresh) { t = all.find(x => x.kind === 'note' && x.tag && key(nTagName(x)) === key(fresh)) || await nMakeTag(fresh); }
   if (!t || !nTB) return;
@@ -150,18 +170,6 @@ async function nTBPick(id, fresh) {
   else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: [...new Set([...s.tags, t.id])]}]); }
   if (nTB.target === 'text' && nTB.snip) await nGapNew(t.id, nTB.snip);   // (a blank line before it on the tag's page)
   nTB.added.push(t.id); nTB.q = ''; nTB.hi = -1;
-  if (nTB.target === 'text' && nTB.snips.length && key(nTagName(t)) === 'meta') {   // "meta" on many lines: each line becomes a tag
-    for (const id of nTB.snips) { const s = all.find(x => x.id === id), name = s ? s.text.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
-      const nt = name && (nTags().find(x => key(nTagName(x)) === key(name)) || await nMakeTag(name)); if (nt) { await nUpsert([{...s, tags: [...new Set([...s.tags, nt.id])]}]); await nGapNew(nt.id, s.id); } }
-    flash(`${nTB.snips.length} lines are tags now`);
-  }
-  if (nTB.target === 'text' && nTB.snip && key(nTagName(t)) === 'meta') {   // "meta": the words themselves become a tag (and stay tagged with it)
-    const s = all.find(x => x.id === nTB.snip), name = s ? s.text.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
-    if (name) {
-      const nt = nTags().find(x => key(nTagName(x)) === key(name)) || await nMakeTag(name);
-      if (nt) { await nUpsert([{...s, tags: [...new Set([...s.tags, nt.id])]}]); await nGapNew(nt.id, s.id); nTB.added.push(nt.id); flash(`"${name.length > 60 ? name.slice(0, 57) + '...' : name}" is a tag now`); }
-    }
-  }
   nSide(); nInfo(); nTagHead(); nDecor(); nTBDraw();
 }
 document.addEventListener('keydown', ev => {
@@ -384,3 +392,17 @@ document.addEventListener('click', async ev => {
     const r = nQ.getSelection(); nHere(r ? r.index : 0); nSide(); nDecor();
   }
 });
+
+// "meta" used to be a real tag as well; it comes off every passage and tag, and goes (once, when INP opens)
+let nMetaDone = false;
+async function nMetaClean() {
+  if (nMetaDone) return; nMetaDone = true;
+  const m = nTags().filter(t => key(nTagName(t).trim()) === 'meta'); if (!m.length) return;
+  const ids = new Set(m.map(t => t.id)), keep = [];
+  const rows = [...nSnips().filter(s => s.tags.some(x => ids.has(x))).flatMap(s => { const left = s.tags.filter(x => !ids.has(x)); if (!left.length) { s.tags.filter(x => ids.has(x)).forEach(x => keep.push(x)); return []; } return [{...s, tags: left}]; }),
+    ...nTags().filter(t => (t.parents || []).some(p => ids.has(p))).map(t => ({...t, parents: t.parents.filter(p => !ids.has(p))}))];
+  if (rows.length && !await nUpsert(rows)) return;
+  const gone = [...ids].filter(x => !keep.includes(x));   // (words tagged only "meta" keep it, so they stay a passage)
+  if (gone.length) { const {error} = await sb.from('items').delete().in('id', gone); if (!error) all = all.filter(x => !gone.includes(x.id)); }
+  if (page === 'inp') { nSide(); nTagHead(); nDecor(); }
+}

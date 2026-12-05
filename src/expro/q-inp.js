@@ -113,6 +113,7 @@ function renderInp() {
   // opening INP: the Dochub, at the end (made the first time)
   if (!nHub()) { nHubEnsure().then(() => { if (page === 'inp') renderInp(); }); return; }
   if (!nDoc) nLoadHub();
+  nMetaClean();
   const want = focus && all.some(x => x.id === focus && x.kind === 'note' && x.tag) ? focus : N_HUB;
   if (focus && want !== focus) history.replaceState(null, '', '/inp');
   if (want !== nId) { nOpen(want); setTimeout(nLand); }

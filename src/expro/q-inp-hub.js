@@ -361,13 +361,24 @@ function nTagHead() {
 }
 // a tag's place among the others, at a glance: the tags it's inside (they open) and the tags inside it (they take you to where it sits on this page)
 const nRelChip = (t, act) => `<button class="nrelc" style="--tc:${nTagColor(t)}" data-act="${act}" data-v="${t.id}"><i></i>${esc(nTagName(t))}</button>`;
-// tags that share passages count as one inside the other too: words tagged with a bigger tag and a smaller one put the
-// smaller one in the bigger (same level: neither). {up: bigger tags, down: smaller tags} (ids, not the ones put inside by hand)
+// tags whose words meet count as one inside the other too: words that carry a bigger tag and a smaller one (one passage
+// with both, or a passage inside or overlapping another in the Dochub) put the smaller in the bigger (same level: neither).
+// {up: bigger tags, down: smaller tags} (ids, besides the ones put inside by hand)
+const nPairMemo = {k: null, v: null};
+function nTagPairs() {   // every two tags whose words meet, as "a b" (worked out once per version of the Dochub and its passages)
+  const sn = nSnips().filter(s => !s.gone), k = [nDoc && nDoc.ops, sn.map(s => s.id + ':' + s.tags.join(',')).join('|')];
+  if (nPairMemo.k && nPairMemo.k[0] === k[0] && nPairMemo.k[1] === k[1]) return nPairMemo.v;
+  const P = new Set(), add = (x, y) => x.forEach(a => y.forEach(b => { if (a !== b) { P.add(a + ' ' + b); P.add(b + ' ' + a); } }));
+  sn.forEach(s => add(s.tags, s.tags));
+  sn.forEach(s => { const p = s.in && all.find(x => x.id === s.in); if (p && p.tags) add(s.tags, p.tags); });   // (tagged inside another passage's own words)
+  const pos = nDoc ? nSnipPos({cur: nDoc.ops}) : new Map(), rs = sn.filter(s => !s.cur && !s.in && pos.has(s.id)).map(s => ({a: pos.get(s.id)[0], b: pos.get(s.id)[1], tags: s.tags})).sort((x, y) => x.a - y.a);
+  for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length && rs[j].a < rs[i].b; j++) add(rs[i].tags, rs[j].tags);
+  nPairMemo.k = k; nPairMemo.v = P; return P;
+}
 function nShared(id) {
   const t = all.find(x => x.id === id), up = new Set(), down = new Set(); if (!t) return {up: [], down: []};
-  const l = nLevel(t), pos = nDoc ? nSnipPos({cur: nDoc.ops}) : null;
-  nSnips().forEach(s => { if (s.gone || !s.tags.includes(id) || (pos && !s.cur && !s.in && !pos.has(s.id))) return;
-    s.tags.forEach(o => { if (o === id) return; const k = all.find(x => x.id === o); if (!k || !k.tag) return; const kl = nLevel(k); if (kl > l) up.add(o); else if (kl < l) down.add(o); }); });
+  const l = nLevel(t);
+  nTagPairs().forEach(p => { const [a, o] = p.split(' '); if (a !== id) return; const k = all.find(x => x.id === o); if (!k || !k.tag) return; const kl = nLevel(k); if (kl > l) up.add(o); else if (kl < l) down.add(o); });
   (t.parents || []).forEach(p => up.delete(p)); nKids(id).forEach(k => down.delete(k.id));
   return {up: [...up], down: [...down]};
 }
