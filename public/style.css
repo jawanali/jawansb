@@ -1413,8 +1413,6 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 .ntref .ntrn{color:color-mix(in srgb, var(--tc) 55%, #fff)}
 .ntref .ntrb{border-left:0;padding-left:0}
 .ntref .ntref{margin:4px 0}
-.ntref.flash{animation:nflash 1.2s ease}
-@keyframes nflash{0%{background:color-mix(in srgb, var(--tc) 40%, transparent)}100%{}}
 .nmap{position:relative;padding:8px 0 30px}.nmap svg{display:block;font-family:system-ui,-apple-system,sans-serif}
 .nmap .nml{font-size:11px;fill:#5a5a5a;letter-spacing:.04em}
 .nmap .nme{fill:none;stroke-width:1.5;stroke-opacity:.45;transition:stroke-opacity .15s}
@@ -1437,3 +1435,7 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 
 .ntbm{display:flex;gap:4px}.ntbm button{flex:1;background:none;border:1px solid #3a3a3a;color:#8a8a8a;font-size:12px;padding:4px 6px;cursor:pointer}
 .ntbm button.on{color:var(--ink);border-color:#666;background:#2c2c2c}
+
+.nmap .nme.shared{stroke-dasharray:5 4}
+.nglow{position:absolute;z-index:4;pointer-events:none;border-radius:6px;animation:nglow 1.4s ease forwards}
+@keyframes nglow{0%{background:color-mix(in srgb, var(--tc) 38%, transparent)}100%{background:transparent}}

@@ -362,7 +362,12 @@ document.addEventListener('click', async ev => {
   if (a === 'nslv') { const sn = all.find(x => x.id === v); if (sn) { const auto = nSnipLevel({...sn, lvl: undefined}), now = nSnipLevel(sn), nx = Math.max(0, Math.min(auto, now + +k)); if (nx !== now) { await nUpsert([{...sn, lvl: nx >= auto ? undefined : nx}]); nDecor(); } nHovShow(); } }
   if (a === 'nhver') { nHovOpen.has(v) ? nHovOpen.delete(v) : nHovOpen.add(v); nHovShow(); }
   else if (a === 'nrefput') nRefPut(v);
-  else if (a === 'nrefgo') { const el = nQ.root.querySelector(`:scope > .ntref[data-v="${v}"]`); if (el) { el.scrollIntoView({block: 'center', behavior: 'smooth'}); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } }
+  else if (a === 'nrefgo') {   // to where it sits on this page (a tag that shares passages with this one: the first of them)
+    let el = nQ.root.querySelector(`:scope > .ntref[data-v="${v}"]`);
+    if (!el) { const ids = new Set(nSnips().filter(s => s.tags.includes(v)).map(s => s.id)); el = [...nQ.root.querySelectorAll('.nsnip')].find(x => x.dataset.s.split(' ').some(id => ids.has(id))); el = el && el.closest('p, li, h1, h2, h3, blockquote, td') || el; }
+    if (el) { el.scrollIntoView({block: 'center', behavior: 'smooth'}); const k = all.find(x => x.id === v);   // (a glow laid over it for a moment: the writing itself is left alone)
+      setTimeout(() => { const r = el.getBoundingClientRect(), f = document.body.appendChild(Object.assign(document.createElement('div'), {className: 'nglow'}));
+        Object.assign(f.style, {left: r.left - 6 + 'px', top: r.top - 3 + scrollY + 'px', width: r.width + 12 + 'px', height: r.height + 6 + 'px'}); f.style.setProperty('--tc', k ? nTagColor(k) : '#888'); setTimeout(() => f.remove(), 1400); }, 450); } }
   else if (a === 'nrefx') { nRefOpen.has(v) ? nRefOpen.delete(v) : nRefOpen.add(v); nQ.root.querySelectorAll(':scope > .ntref').forEach(nRefDraw); nDecor(); }
   else if (a === 'nunpage') { const p = all.find(x => x.id === nId); await nUpsert([{...p, parents: (p.parents || []).filter(x => x !== v)}]); nSide(); nInfo(); nTagHead(); }
   else if (a === 'nuntag') {

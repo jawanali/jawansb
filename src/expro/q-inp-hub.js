@@ -361,9 +361,21 @@ function nTagHead() {
 }
 // a tag's place among the others, at a glance: the tags it's inside (they open) and the tags inside it (they take you to where it sits on this page)
 const nRelChip = (t, act) => `<button class="nrelc" style="--tc:${nTagColor(t)}" data-act="${act}" data-v="${t.id}"><i></i>${esc(nTagName(t))}</button>`;
+// tags that share passages count as one inside the other too: words tagged with a bigger tag and a smaller one put the
+// smaller one in the bigger (same level: neither). {up: bigger tags, down: smaller tags} (ids, not the ones put inside by hand)
+function nShared(id) {
+  const t = all.find(x => x.id === id), up = new Set(), down = new Set(); if (!t) return {up: [], down: []};
+  const l = nLevel(t), pos = nDoc ? nSnipPos({cur: nDoc.ops}) : null;
+  nSnips().forEach(s => { if (s.gone || !s.tags.includes(id) || (pos && !s.cur && !s.in && !pos.has(s.id))) return;
+    s.tags.forEach(o => { if (o === id) return; const k = all.find(x => x.id === o); if (!k || !k.tag) return; const kl = nLevel(k); if (kl > l) up.add(o); else if (kl < l) down.add(o); }); });
+  (t.parents || []).forEach(p => up.delete(p)); nKids(id).forEach(k => down.delete(k.id));
+  return {up: [...up], down: [...down]};
+}
 function nRelHtml(t) {
-  const up = (t.parents || []).map(id => all.find(x => x.id === id)).filter(Boolean).sort((a, b) => nLevel(b) - nLevel(a) || nTagName(a).localeCompare(nTagName(b)));
-  const on = nView && nView.tag === t.id ? nView.segs.filter(x => x.kid).sort((a, b) => a.vs - b.vs).map(x => all.find(y => y.id === x.kid)).filter(Boolean) : nKids(t.id);
+  const sh = nShared(t.id), byLv = (a, b) => nLevel(b) - nLevel(a) || nTagName(a).localeCompare(nTagName(b));
+  const up = [...(t.parents || []), ...sh.up].map(id => all.find(x => x.id === id)).filter(Boolean).sort(byLv);
+  const on = [...(nView && nView.tag === t.id ? nView.segs.filter(x => x.kid).sort((a, b) => a.vs - b.vs).map(x => all.find(y => y.id === x.kid)).filter(Boolean) : nKids(t.id)),
+    ...sh.down.map(id => all.find(x => x.id === id)).filter(Boolean).sort(byLv)];
   return up.length || on.length ? `<div class="nrel">${up.length ? `<span><small>Inside</small>${up.map(x => nRelChip(x, 'nopen')).join('')}</span>` : ''}${on.length ? `<span><small>Holds</small>${on.map(x => nRelChip(x, 'nrefgo')).join('')}</span>` : ''}</div>` : '';
 }
 
@@ -732,6 +744,7 @@ function nMapLayout(box) {
   const ts = nTags(); if (!ts.length) return null;
   const ctx = document.createElement('canvas').getContext('2d'); ctx.font = '600 13px system-ui, -apple-system, sans-serif';
   const node = new Map(ts.map(t => [t.id, {t, l: nLevel(t), n: nCount(t.id), up: (t.parents || []).filter(p => ts.some(x => x.id === p)), down: nKids(t.id).map(k => k.id)}]));
+  node.forEach(d => { const sh = nShared(d.t.id); d.sdown = sh.down.filter(id => node.has(id)); d.up = [...d.up, ...sh.up.filter(id => node.has(id))]; d.down = [...d.down, ...d.sdown]; });   // (tags that share passages: tied too, drawn dashed)
   node.forEach(d => { d.words = nTagWords(d.t.id); d.s = Math.min(2.1, 0.85 + 0.38 * Math.log10(1 + d.words));   // (bigger the more words it holds)
     d.h = Math.round(30 * d.s); d.w = Math.ceil((ctx.measureText(nTagName(d.t)).width + 24 + (d.n ? String(d.n).length * 7 + 10 : 0) + 38) * d.s); });
   const lv = [...new Set([...node.values()].map(d => d.l))].sort((x, y) => y - x), rows = lv.map(l => [...node.values()].filter(d => d.l === l).sort((x, y) => nTagName(x.t).localeCompare(nTagName(y.t))));
@@ -764,7 +777,7 @@ function nMapLayout(box) {
   const edges = [];
   node.forEach(d => d.down.forEach(id => { const k = node.get(id); if (!k) return;
     const x1 = mid(d), y1 = d.y + d.h, x2 = mid(k), y2 = k.y, dy = Math.max(30, Math.abs(y2 - y1) / 2);
-    edges.push(`<path class="nme" data-a="${d.t.id}" data-b="${id}" d="M${x1},${y1} C${x1},${y1 + dy} ${x2},${y2 - dy} ${x2},${y2}" stroke="${nTagColor(k.t)}"/>`); }));
+    edges.push(`<path class="nme${d.sdown.includes(id) ? ' shared' : ''}" data-a="${d.t.id}" data-b="${id}" d="M${x1},${y1} C${x1},${y1 + dy} ${x2},${y2 - dy} ${x2},${y2}" stroke="${nTagColor(k.t)}"/>`); }));
   const boxes = all0.map(d => { const c = nTagColor(d.t), s = d.s, h = d.h;
     return `<g class="nmn${d.t.id === nId ? ' here' : ''}" data-act="nopen" data-v="${d.t.id}" transform="translate(${d.x},${d.y})"><title>${d.words} word${d.words === 1 ? '' : 's'}</title><rect width="${d.w}" height="${h}" rx="${h / 2}" fill="${c}" fill-opacity=".16" stroke="${c}" stroke-width="${Math.max(1, s)}"/>
       <circle cx="${14 * s}" cy="${h / 2}" r="${4 * s}" fill="${c}"/><text x="${24 * s}" y="${h / 2 + 4.5 * s}" style="font-size:${13 * s}px">${esc(nTagName(d.t))}</text>${d.n ? `<text class="nmc" x="${d.w - 34 * s}" y="${h / 2 + 4 * s}" text-anchor="end" style="font-size:${11 * s}px">${d.n}</text>` : ''}
@@ -806,8 +819,8 @@ addEventListener('resize', () => { if (nArch === 'map' && !nMapZ) nMapDraw(); })
 document.addEventListener('mouseover', ev => {
   const g = ev.target.closest && ev.target.closest('.nmap .nmn:not(.nmx)'), svg = ev.target.closest && ev.target.closest('.nmap svg'); if (!svg) return;
   if (!g) { svg.classList.remove('focus'); return; }
-  const id = g.dataset.v, lit = new Set([...nUnderTag(id)]), up = [id];
-  while (up.length) { const u = up.pop(), t = all.find(x => x.id === u); (t && t.parents || []).forEach(p => { if (!lit.has(p)) { lit.add(p); up.push(p); } }); }
+  const id = g.dataset.v, es = [...svg.querySelectorAll('.nme')].map(e => [e.dataset.a, e.dataset.b]), lit = new Set([id]);   // (following the lines: up from it, and down from it)
+  [[0, 1], [1, 0]].forEach(([from, to]) => { const go = [id], seen = new Set([id]); while (go.length) { const u = go.pop(); es.forEach(e => { if (e[to] === u && !seen.has(e[from])) { seen.add(e[from]); lit.add(e[from]); go.push(e[from]); } }); } });
   svg.classList.add('focus');
   svg.querySelectorAll('.nmn').forEach(n => n.classList.toggle('lit', lit.has(n.dataset.v)));
   svg.querySelectorAll('.nme').forEach(e => e.classList.toggle('lit', lit.has(e.dataset.a) && lit.has(e.dataset.b)));
