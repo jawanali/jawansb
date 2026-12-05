@@ -204,7 +204,7 @@ document.addEventListener('click', async ev => {
   if (!['nnewtag', 'nopen', 'nrestore', 'nnow', 'nexp', 'nexpall', 'ndel'].includes(a)) return;
   if (a === 'nnewtag') { await nFlush(); const t = await nMakeTag(''); if (t) { nav('/inp/' + t.id); setTimeout(() => $('nTitle').focus()); } }
   else if (a === 'nopen' && v === N_HUB && nId === N_HUB) { await nFlush(); nArchOff(); nWinShow(nWinTail()); nWinBar(); nLand(); }
-  else if (a === 'nopen') { await nFlush(); nav(v === N_HUB ? '/inp' : '/inp/' + v); }
+  else if (a === 'nopen') { await nFlush(); nArchOff(); nav(v === N_HUB ? '/inp' : '/inp/' + v); }
   else if (a === 'nnow') nHistOff();
   else if (a === 'nrestore') {   // the old version comes back as a new change, so the history keeps everything
     const back = nHist.d; nQ.enable(true); nHist = null;

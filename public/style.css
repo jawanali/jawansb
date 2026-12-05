@@ -1304,7 +1304,7 @@ textarea{
 .nsnip{transition:background .15s}
 #nEditor .ql-editor{tab-size:4}
 #nHov .nlvb{padding:0 5px;margin:0;font-size:14px;line-height:1}
-#nTagHead{display:flex;align-items:center;gap:4px;margin:-12px 0 20px;font-family:system-ui,-apple-system,sans-serif}
+#nTagHead{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:-12px 0 20px;font-family:system-ui,-apple-system,sans-serif}
 #nTagHead:empty{display:none}
 .nlvn{font-size:12px;color:#6a6a6a;margin-right:4px}
 #nTagHead button{background:none;border:0;color:#4a4a4a;font:inherit;font-size:12px;padding:2px 6px;cursor:pointer;opacity:0;transition:opacity .15s}
@@ -1401,3 +1401,23 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 #nRefRes{display:grid;gap:2px}#nRefRes:empty{display:none}
 .nrefpick{display:grid;gap:1px;text-align:left;background:none;border:0;padding:4px 6px;margin:0;color:#d0d0d0;font:13px system-ui,-apple-system,sans-serif;cursor:pointer}
 .nrefpick:hover,.nrefpick:focus{background:#2e2e2e}.nrefpick small{color:#8a8a8a;font-size:11px}.nrefpick .nrefx{font-family:Georgia,serif;font-size:12px}.nrefpick b{color:#e0e0e0;font-weight:600}
+
+/* INP: a tag's place among the others (under its name), tags inside a page in their color, and the map */
+.nrel{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px}
+.nrel span{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.nrel small{font-size:11px;color:#6a6a6a;letter-spacing:.04em;margin-right:2px}
+#nTagHead .nrel button.nrelc{opacity:1;display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:11px;color:#d6d6d6;font-size:12px;
+  background:color-mix(in srgb, var(--tc) 14%, transparent);border:1px solid color-mix(in srgb, var(--tc) 45%, transparent)}
+#nTagHead .nrel button.nrelc:hover{background:color-mix(in srgb, var(--tc) 26%, transparent);color:#fff}
+.nrelc i{width:6px;height:6px;border-radius:50%;background:var(--tc)}
+.ntref{--tc:#666;border-left:3px solid var(--tc);padding:6px 0 6px 14px;margin:6px 0;background:linear-gradient(90deg, color-mix(in srgb, var(--tc) 9%, transparent), transparent 70%);border-radius:0 6px 6px 0}
+.ntref .ntrn{color:color-mix(in srgb, var(--tc) 55%, #fff)}
+.ntref .ntrb{border-left:0;padding-left:0}
+.ntref .ntref{margin:4px 0}
+.ntref.flash{animation:nflash 1.2s ease}
+@keyframes nflash{0%{background:color-mix(in srgb, var(--tc) 40%, transparent)}100%{}}
+.nmap{overflow-x:auto;padding:8px 0 30px}.nmap svg{display:block;font-family:system-ui,-apple-system,sans-serif}
+.nmap .nml{font-size:11px;fill:#5a5a5a;letter-spacing:.04em}
+.nmap .nme{fill:none;stroke-width:1.5;stroke-opacity:.45;transition:stroke-opacity .15s}
+.nmap .nmn{cursor:pointer;transition:opacity .15s}.nmap .nmn text{font-size:13px;font-weight:600;fill:#e6e6e6}.nmap .nmn .nmc{font-weight:400;fill:#8a8a8a;font-size:11px}
+.nmap .nmn:hover rect{fill-opacity:.3}.nmap .nmn.here rect{stroke-width:2.5;fill-opacity:.3}
+.nmap svg.focus .nmn:not(.lit){opacity:.22}.nmap svg.focus .nme{stroke-opacity:.08}.nmap svg.focus .nme.lit{stroke-opacity:.9;stroke-width:2}

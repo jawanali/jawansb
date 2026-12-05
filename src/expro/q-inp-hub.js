@@ -85,13 +85,14 @@ function nLand() {
 /* --- what's drawn around the writing: tag colors in the Dochub, and the days in the Dochub's margin --- */
 let nDecT = 0;
 const nDecor = () => { clearTimeout(nDecT); nDecT = setTimeout(() => { nIndent(); nDaysNow(); nGrips(); nToolsNow(); }, 120); };
-function nIndent() {   // in the Dochub, tagged words get a faint wash in the color of the smallest tag they're in
+function nIndent() {   // tagged words get a faint wash in the color of the smallest tag they're in (on a tag's page: of their other tags)
   const st = $('nLvStyle') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nLvStyle'}));
-  if (!nQ || nView || nHist) { st.textContent = ''; return; }
+  if (!nQ || nHist) { st.textContent = ''; return; }
+  const page = nView && nView.tag;
   const seen = new Set(), css = [];
   nQ.getContents().ops.forEach(o => { const v = o.attributes && o.attributes.snip; if (!v || seen.has(v)) return; seen.add(v);
     const c = [];   // every tag on these words, with when it was put on (a tie between levels goes to the one tagged first)
-    v.split(' ').forEach(id => { const sn = all.find(x => x.id === id); if (sn && !sn.gone) (sn.tags || []).forEach((tid, k) => { const t = all.find(x => x.id === tid); if (t) c.push({t, l: nLevel(t), w: sn.created || '', k}); }); });
+    v.split(' ').forEach(id => { const sn = all.find(x => x.id === id); if (sn && !sn.gone) (sn.tags || []).forEach((tid, k) => { const t = tid !== page && all.find(x => x.id === tid); if (t) c.push({t, l: nLevel(t), w: sn.created || '', k}); }); });
     c.sort((a, b) => a.l - b.l || a.w.localeCompare(b.w) || a.k - b.k); const best = c[0] && c[0].t;
     if (best) css.push(`#nEditor .nsnip[data-s="${v}"]{background:color-mix(in srgb, ${nTagColor(best)} 16%, transparent)}`); });
   st.textContent = css.join('\n');
@@ -347,7 +348,7 @@ async function nMoveItem(i, dir) {
 function nOrderBar() {
   const el = $('nOrder'); if (!el) return;
   const t = nView && all.find(x => x.id === nView.tag);
-  el.innerHTML = t ? `<button class="${t.sort !== 'custom' ? 'on' : ''}" data-act="nmode" data-v="chrono">When written</button><button class="${t.sort === 'custom' ? 'on' : ''}" data-act="nmode" data-v="custom">Your order</button>` : '';
+  el.innerHTML = t && !nArch ? `<button class="${t.sort !== 'custom' ? 'on' : ''}" data-act="nmode" data-v="chrono">When written</button><button class="${t.sort === 'custom' ? 'on' : ''}" data-act="nmode" data-v="custom">Your order</button>` : '';
 }
 function nTagHead() {
   const head = $('nTagHead'); if (!head) return;
@@ -355,7 +356,15 @@ function nTagHead() {
   if (!t || !t.tag) { head.innerHTML = ''; return; }
   const lvl = nLevel(t), over = t.level ? nKids(t.id).filter(k => nLevel(k) >= t.level) : [];
   head.innerHTML = `<span class="nlvn">Level ${lvl}</span><button data-act="nlvd" aria-label="Smaller">-</button><button data-act="nlvu" aria-label="Bigger">+</button>${t.level ? '<button data-act="nlva">automatic</button>' : ''}
-    ${over.length ? `<small class="nwarn">${over.map(k => esc(nTagName(k))).join(', ')} inside it ${over.length > 1 ? 'are' : 'is'} level ${Math.max(...over.map(k => nLevel(k)))}</small>` : ''}`;
+    ${over.length ? `<small class="nwarn">${over.map(k => esc(nTagName(k))).join(', ')} inside it ${over.length > 1 ? 'are' : 'is'} level ${Math.max(...over.map(k => nLevel(k)))}</small>` : ''}`
+    + nRelHtml(t);
+}
+// a tag's place among the others, at a glance: the tags it's inside (they open) and the tags inside it (they take you to where it sits on this page)
+const nRelChip = (t, act) => `<button class="nrelc" style="--tc:${nTagColor(t)}" data-act="${act}" data-v="${t.id}"><i></i>${esc(nTagName(t))}</button>`;
+function nRelHtml(t) {
+  const up = (t.parents || []).map(id => all.find(x => x.id === id)).filter(Boolean).sort((a, b) => nLevel(b) - nLevel(a) || nTagName(a).localeCompare(nTagName(b)));
+  const on = nView && nView.tag === t.id ? nView.segs.filter(x => x.kid).sort((a, b) => a.vs - b.vs).map(x => all.find(y => y.id === x.kid)).filter(Boolean) : nKids(t.id);
+  return up.length || on.length ? `<div class="nrel">${up.length ? `<span><small>Inside</small>${up.map(x => nRelChip(x, 'nopen')).join('')}</span>` : ''}${on.length ? `<span><small>Holds</small>${on.map(x => nRelChip(x, 'nrefgo')).join('')}</span>` : ''}</div>` : '';
 }
 
 /* --- moving lines on a tag's page by dragging the handle at their left --- */
@@ -390,7 +399,7 @@ let nSort = (() => { try { return localStorage.getItem('nSort') || 'level'; } ca
 function nSide() {
   const box = $('nList'); if (!box) return;
   const q = key(nQ0.trim());
-  box.innerHTML = `<button class="nrow nhubrow${nId === N_HUB ? ' on' : ''}" data-act="nopen" data-v="${N_HUB}"><span>Dochub</span><small>0</small></button><button class="nrow${nArch ? ' on' : ''}" data-act="narch"><span>Calendar</span></button>` + (q ? nFindHtml(q) : nTagsHtml());
+  box.innerHTML = `<button class="nrow nhubrow${nId === N_HUB ? ' on' : ''}" data-act="nopen" data-v="${N_HUB}"><span>Dochub</span><small>0</small></button><button class="nrow${nArch === true ? ' on' : ''}" data-act="narch"><span>Calendar</span></button><button class="nrow${nArch === 'map' ? ' on' : ''}" data-act="nmap"><span>Map</span></button>` + (q ? nFindHtml(q) : nTagsHtml());
 }
 const nTagRow = (t, pad = 10) => `<button class="nrow ntrow${t.id === nId ? ' on' : ''}" style="padding-left:${pad}px" draggable="true" data-act="nopen" data-v="${t.id}" data-drop="tag"><i style="background:${nTagColor(t)}"></i><span>${esc(nTagName(t))}</span><small>${nCount(t.id) || ''}</small></button>`;
 function nTagsHtml() {
@@ -519,7 +528,8 @@ function nWinBar() {
     ${prev ? `<button class="nsb" data-act="nwday" data-v="${prev}">Earlier day</button>` : ''}${next ? `<button class="nsb" data-act="nwday" data-v="${next}">Later day</button>` : ''}
     <button class="nsb" data-act="narch">Calendar</button>${nWin.day ? `<button class="nsb" data-act="nopen" data-v="${N_HUB}">Back to now</button>` : ''}</div>`;
 }
-function nArchOff() { if (!nArch) return; nArch = false; $('nArch').hidden = true; $('nArch').innerHTML = ''; $('nEdWrap').hidden = false; nSide(); nToolsNow(); }
+function nArchOff() { if (!nArch) return; nArch = false; $('nArch').hidden = true; $('nArch').innerHTML = ''; $('nEdWrap').hidden = false;
+  const n = all.find(x => x.id === nId); $('nTitle').hidden = !(n && n.tag); nTagHead(); nWinBar(); nSide(); nToolsNow(); nOrderBar(); nDecor(); }
 async function nArchOpen() {
   await nFlush();
   if (nId !== N_HUB) { nJump = null; nav('/inp'); }
@@ -540,6 +550,7 @@ document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b || page !== 'inp') return;
   const a = b.dataset.act;
   if (a === 'narch') nArchOpen();
+  else if (a === 'nmap') nArch === 'map' ? nArchOff() : nMapOpen();
   else if (a === 'nwday') {
     await nFlush(); if (nId !== N_HUB) { nav('/inp'); }
     nArchOff(); const w = nWinDay(b.dataset.v); nWinShow(w); nWinBar(); nDecor();
@@ -690,3 +701,56 @@ async function nGraveUndo(ins) {   // words that come back (undo, or pasted back
   if (back.length) nSide();
 }
 addEventListener('pagehide', () => { if (nGrave) nGraveNow(); });
+
+/* --- the map: every tag and what's inside what, at a glance. Biggest level at the top; a line runs from a tag down to each
+       tag inside it. Pointing at a tag lights up everything it's inside and everything inside it; clicking opens it. --- */
+function nMapOpen() {
+  nHovHide(); nArch = 'map';
+  $('nEdWrap').hidden = true; $('nTitle').hidden = true; $('nWinBar').innerHTML = ''; $('nTagHead').innerHTML = '';
+  const a = $('nArch'); a.hidden = false; a.innerHTML = `<div class="nmap">${nMapSvg()}</div>`;
+  scrollTo(0, 0); nSide(); nToolsNow(); nOrderBar();
+}
+function nMapSvg() {
+  const ts = nTags(); if (!ts.length) return '<p class="mute">No tags yet. Select words and press Tab.</p>';
+  const ctx = document.createElement('canvas').getContext('2d'); ctx.font = '600 13px system-ui, -apple-system, sans-serif';
+  const node = new Map(ts.map(t => [t.id, {t, l: nLevel(t), n: nCount(t.id), up: (t.parents || []).filter(p => ts.some(x => x.id === p)), down: nKids(t.id).map(k => k.id)}]));
+  node.forEach(d => { d.w = Math.ceil(ctx.measureText(nTagName(d.t)).width) + 30 + (d.n ? String(d.n).length * 7 + 8 : 0); });
+  const lv = [...new Set([...node.values()].map(d => d.l))].sort((x, y) => y - x), rows = lv.map(l => [...node.values()].filter(d => d.l === l).sort((x, y) => nTagName(x.t).localeCompare(nTagName(y.t))));
+  const GAP = 14, H = 30, ROW = 96, LEFT = 74;
+  const pack = r => { let x = 0; r.forEach(d => { d.x = x; x += d.w + GAP; }); };
+  rows.forEach(pack);
+  const mid = d => d.x + d.w / 2, avg = l => l.length ? l.reduce((s, d) => s + mid(d), 0) / l.length : null;
+  // order each row by where the tags it's tied to sit, a few times down and up (fewer crossing lines)
+  for (let pass = 0; pass < 6; pass++) {
+    const down = pass % 2 === 0, seq = down ? rows.slice(1) : rows.slice(0, -1).reverse();
+    seq.forEach(r => { r.forEach(d => { const b = avg((down ? d.up : d.down).map(id => node.get(id))); d.bc = b == null ? mid(d) : b; }); r.sort((x, y) => x.bc - y.bc); pack(r); });
+  }
+  // then pull each tag toward the tags it's tied to, without overlapping
+  for (let pass = 0; pass < 4; pass++) rows.forEach((r, i) => {
+    r.forEach(d => { const b = avg([...d.up, ...d.down].map(id => node.get(id))); d.want = b == null ? d.x : b - d.w / 2; });
+    r.forEach((d, k) => { d.x = Math.max(d.want, k ? r[k - 1].x + r[k - 1].w + GAP : 0); });
+    for (let k = r.length - 2; k >= 0; k--) r[k].x = Math.min(r[k].x, r[k + 1].x - GAP - r[k].w);
+  });
+  const minX = Math.min(...[...node.values()].map(d => d.x)); node.forEach(d => { d.x += LEFT - minX; });
+  rows.forEach((r, i) => r.forEach(d => { d.y = 20 + i * ROW; }));
+  const W = Math.max(...[...node.values()].map(d => d.x + d.w)) + 20, HT = 20 + (rows.length - 1) * ROW + H + 20;
+  const edges = [];
+  node.forEach(d => d.down.forEach(id => { const k = node.get(id); if (!k) return;
+    const x1 = mid(d), y1 = d.y + H, x2 = mid(k), y2 = k.y, dy = Math.max(30, Math.abs(y2 - y1) / 2);
+    edges.push(`<path class="nme" data-a="${d.t.id}" data-b="${id}" d="M${x1},${y1} C${x1},${y1 + dy} ${x2},${y2 - dy} ${x2},${y2}" stroke="${nTagColor(k.t)}"/>`); }));
+  const labels = lv.map((l, i) => `<text class="nml" x="0" y="${20 + i * ROW + H / 2 + 4}">Level ${l}</text>`).join('');
+  const boxes = [...node.values()].map(d => { const c = nTagColor(d.t);
+    return `<g class="nmn${d.t.id === nId ? ' here' : ''}" data-act="nopen" data-v="${d.t.id}" transform="translate(${d.x},${d.y})"><rect width="${d.w}" height="${H}" rx="15" fill="${c}" fill-opacity=".16" stroke="${c}"/>
+      <circle cx="14" cy="${H / 2}" r="4" fill="${c}"/><text x="24" y="${H / 2 + 4.5}">${esc(nTagName(d.t))}</text>${d.n ? `<text class="nmc" x="${d.w - 12}" y="${H / 2 + 4.5}" text-anchor="end">${d.n}</text>` : ''}</g>`; }).join('');
+  return `<svg width="${W}" height="${HT}" viewBox="0 0 ${W} ${HT}">${labels}<g>${edges.join('')}</g>${boxes}</svg>`;
+}
+// pointing at a tag on the map: it, every tag it's inside and every tag inside it stay lit; the rest fade
+document.addEventListener('mouseover', ev => {
+  const g = ev.target.closest && ev.target.closest('.nmap .nmn'), svg = ev.target.closest && ev.target.closest('.nmap svg'); if (!svg) return;
+  if (!g) { svg.classList.remove('focus'); return; }
+  const id = g.dataset.v, lit = new Set([...nUnderTag(id)]), up = [id];
+  while (up.length) { const u = up.pop(), t = all.find(x => x.id === u); (t && t.parents || []).forEach(p => { if (!lit.has(p)) { lit.add(p); up.push(p); } }); }
+  svg.classList.add('focus');
+  svg.querySelectorAll('.nmn').forEach(n => n.classList.toggle('lit', lit.has(n.dataset.v)));
+  svg.querySelectorAll('.nme').forEach(e => e.classList.toggle('lit', lit.has(e.dataset.a) && lit.has(e.dataset.b)));
+});

@@ -328,10 +328,10 @@ function nRefInner(k, base, seen) {
     .reduce((g, r) => { const last = g[g.length - 1]; if (last && r.a < last.b) { last.b = Math.max(last.b, r.b); last.ids.push(r.id); } else g.push({a: r.a, b: r.b, ids: [r.id]}); return g; }, [])
     .forEach(g => g.ids.forEach(id => cl.set(id, g)));
   const words = it => { const g = cl.get(it.s.id); if (!g) return nSnipDoc(it.s); if (g.shown) return null; g.shown = true; return nDoc.slice(g.a, g.b); };
-  return `<div class="ntrh"><button class="ntrn" data-act="nopen" data-v="${k.id}">${esc(nTagName(k))}</button><button class="ntrx" data-act="nrefx" data-v="${k.id}">${open ? 'Collapse' : 'Expand'}</button></div>${open ? `<div class="ntrb">${its.map(it => { if (it.k) return `<div class="ntref" data-v="${it.k.id}">${nRefInner(it.k, base, s2)}</div>`;
+  return `<div class="ntrh"><button class="ntrn" data-act="nopen" data-v="${k.id}">${esc(nTagName(k))}</button><button class="ntrx" data-act="nrefx" data-v="${k.id}">${open ? 'Collapse' : 'Expand'}</button></div>${open ? `<div class="ntrb">${its.map(it => { if (it.k) return `<div class="ntref" data-v="${it.k.id}" style="--tc:${nTagColor(it.k)}">${nRefInner(it.k, base, s2)}</div>`;
       const w = words(it); return w ? `<p class="nrp">${esc(nDocText({cur: w.ops})).replace(/\n/g, '<br>')}</p>` : ''; }).join('') || '<p class="nrp mute">Nothing in it yet.</p>'}</div>` : ''}`;
 }
-function nRefDraw(n) { const k = all.find(x => x.id === n.dataset.v); n.innerHTML = k && nView ? nRefInner(k, nViewBase(), new Set([nId])) : k ? `<div class="ntrh"><span class="ntrn">${esc(nTagName(k))}</span></div>` : ''; }
+function nRefDraw(n) { const k = all.find(x => x.id === n.dataset.v); if (k) n.style.setProperty('--tc', nTagColor(k)); n.innerHTML = k && nView ? nRefInner(k, nViewBase(), new Set([nId])) : k ? `<div class="ntrh"><span class="ntrn">${esc(nTagName(k))}</span></div>` : ''; }
 
 /* --- clicks --- */
 document.addEventListener('click', async ev => {
@@ -340,6 +340,7 @@ document.addEventListener('click', async ev => {
   if (a === 'nslv') { const sn = all.find(x => x.id === v); if (sn) { const auto = nSnipLevel({...sn, lvl: undefined}), now = nSnipLevel(sn), nx = Math.max(0, Math.min(auto, now + +k)); if (nx !== now) { await nUpsert([{...sn, lvl: nx >= auto ? undefined : nx}]); nDecor(); } nHovShow(); } }
   if (a === 'nhver') { nHovOpen.has(v) ? nHovOpen.delete(v) : nHovOpen.add(v); nHovShow(); }
   else if (a === 'nrefput') nRefPut(v);
+  else if (a === 'nrefgo') { const el = nQ.root.querySelector(`:scope > .ntref[data-v="${v}"]`); if (el) { el.scrollIntoView({block: 'center', behavior: 'smooth'}); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } }
   else if (a === 'nrefx') { nRefOpen.has(v) ? nRefOpen.delete(v) : nRefOpen.add(v); nQ.root.querySelectorAll(':scope > .ntref').forEach(nRefDraw); nDecor(); }
   else if (a === 'nunpage') { const p = all.find(x => x.id === nId); await nUpsert([{...p, parents: (p.parents || []).filter(x => x !== v)}]); nSide(); nInfo(); nTagHead(); }
   else if (a === 'nuntag') {
