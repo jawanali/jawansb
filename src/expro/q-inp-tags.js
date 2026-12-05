@@ -245,8 +245,47 @@ function nMenuDraw() {
   const ids = (m.ids || []).filter(id => all.some(x => x.id === id));
   const st = $('nHovStyle') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nHovStyle'}));
   st.textContent = ids.length ? ids.map(id => `#nEditor .nsnip[data-s~="${id}"]`).join(',') + '{background:rgba(232,181,46,.16)!important;box-shadow:0 1px 0 rgba(232,181,46,.6)}' : '';
-  $('nHov').innerHTML = (m.memo ? '<div class="nhovs"><button class="link" data-act="nmtag">Tag this memo</button><small>The recording and its whole transcript</small></div>' : '') + (m.sel && m.sel.length ? '<div class="nhovs"><button class="link" data-act="ntagsel">Tag these words</button></div>' : '') + ids.map(nHovCard).join('');
+  $('nHov').innerHTML = (m.memo ? '<div class="nhovs"><button class="link" data-act="nmtag">Tag this memo</button><small>The recording and its whole transcript</small></div>' : '') + (m.sel && m.sel.length ? '<div class="nhovs"><button class="link" data-act="ntagsel">Tag these words</button></div>' : '') + ids.map(nHovCard).join('')
+    + (m.ref ? `<div class="nhovs nrefs"><input id="nRefQ" placeholder="Put a tag here" value="${esc(m.q || '')}" autocomplete="off" spellcheck="false"><div id="nRefRes">${nRefFind(m.q)}</div></div>` : '');
 }
+/* --- putting a tag here: right-click on a tag's page (on a blank line, or on words you typed to find it), type a tag's name
+       or words from inside one, pick it: it goes inside this tag, at that spot --- */
+function nRefFind(q) {
+  const here = nView && nView.tag; q = (q || '').trim().toLowerCase(); if (!here || !q) return '';
+  const ok = k => k.id !== here && !nUnderTag(k.id).has(here), inside = new Set(nKids(here).map(k => k.id));
+  const row = (k, sub) => `<button class="nrefpick" data-act="nrefput" data-v="${k.id}"><span>${esc(nTagName(k))}${inside.has(k.id) ? ' <small>already inside: moves it here</small>' : ''}</span>${sub || ''}</button>`;
+  const named = nTags().filter(k => ok(k) && key(nTagName(k)).includes(q))
+    .sort((a, b) => (key(nTagName(a)).startsWith(q) ? 0 : 1) - (key(nTagName(b)).startsWith(q) ? 0 : 1) || nTagName(a).localeCompare(nTagName(b))).slice(0, 8);
+  const seen = new Set(named.map(k => k.id)), hits = [];
+  if (q.length > 1) for (const sn of nSnips()) {   // words inside a tag: that tag
+    if (hits.length >= 6) break; if (sn.gone) continue;
+    const txt = nDocText({cur: nSnipDoc(sn).ops}).replace(/\s+/g, ' '), i = txt.toLowerCase().indexOf(q); if (i < 0) continue;
+    sn.tags.forEach(tid => { const k = all.find(x => x.id === tid); if (k && ok(k) && !seen.has(tid) && hits.length < 6) { seen.add(tid); hits.push(row(k, `<small class="nrefx">${i > 24 ? '...' : ''}${esc(txt.slice(Math.max(0, i - 24), i))}<b>${esc(txt.slice(i, i + q.length))}</b>${esc(txt.slice(i + q.length, i + q.length + 40))}</small>`)); } });
+  }
+  return named.map(k => row(k)).join('') + hits.join('') || '<small>No tag found</small>';
+}
+async function nRefPut(kid) {
+  const m = nMenuAt, V = nView, t = V && all.find(x => x.id === V.tag), k = all.find(x => x.id === kid); nHovHide();
+  if (!m || !t || !k) return;
+  if (kid === t.id || nUnderTag(kid).has(t.id)) return flash("A tag can't go inside itself or one of its own tags");
+  let at = m.at, gone = null;
+  // the words you typed to find it, if that's all they were (just written, the whole line): they make way for the tag
+  const s = m.sel && nSegAt(m.sel.index);
+  if (s && !s.own && !s.inSrc && nFresh.has(s.snip) && nQ.getText(m.sel.index, m.sel.length).trim() === nQ.getText(s.vs, s.len).trim()) {
+    at = s.vs; gone = s.snip; nQ.deleteText(s.vs, s.len, 'user');
+  }
+  if (!(k.parents || []).includes(t.id)) await nUpsert([{...k, parents: [...(k.parents || []), t.id]}]);
+  if (gone) { const sn = all.find(x => x.id === gone); if (sn && !(sn.tags || []).some(x => x !== t.id)) { await sb.from('items').delete().eq('id', gone); all = all.filter(x => x.id !== gone); } }
+  const order = [...nView.segs].sort((a, b) => a.vs - b.vs).filter(x => nSegId(x) !== kid && !(x.snip && x.snip === gone)).map(nSegId);
+  const want = [...order.filter((id, i, l) => { const x = nView.segs.find(y => nSegId(y) === id); return x.vs < at || (!x.kid && x.vs <= at && at <= x.vs + x.len); }), kid];
+  const ids = [...want, ...order.filter(id => !want.includes(id))], tt = all.find(x => x.id === t.id), g = {...(tt.gaps || {})}, i = ids.indexOf(kid);
+  if (i > 0 && !g[ids[i - 1]]) g[ids[i - 1]] = 1; if (i < ids.length - 1 && !g[kid]) g[kid] = 1;   // (a chunk of its own: a blank line before and after it)
+  const custom = tt.sort === 'custom' || nItems(tt).map(x => x.id).join() !== ids.join();   // (not where it would fall by date: it's your order now)
+  await nUpsert([{...tt, gaps: Object.keys(g).length ? g : undefined, ...(custom ? {sort: 'custom', order: ids} : {})}]);
+  nRebuild(); nSide(); nInfo(); nTagHead(); nOrderBar(); nDecor();
+}
+document.addEventListener('input', ev => { if (ev.target.id !== 'nRefQ' || !nMenuAt) return; nMenuAt.q = ev.target.value; $('nRefRes').innerHTML = nRefFind(nMenuAt.q); });
+document.addEventListener('keydown', ev => { if (ev.target.id !== 'nRefQ' || ev.key !== 'Enter') return; ev.preventDefault(); const b = document.querySelector('#nRefRes [data-act="nrefput"]'); if (b) nRefPut(b.dataset.v); });
 function nMenuShow(x, y) {
   nMenuDraw(); const c = $('nHov'); if (!c.innerHTML) return nHovHide();
   c.hidden = false;
@@ -258,10 +297,16 @@ function nHovHide() { const c = $('nHov'); if (c) c.hidden = true; nHovKey = '';
 document.addEventListener('contextmenu', ev => {
   if (page !== 'inp' || !nQ || nHist || !ev.target.closest || !ev.target.closest('#nEditor')) return;
   const sp = ev.target.closest('#nEditor .nsnip'), r = nQ.getSelection(), sel = r && r.length ? {index: r.index, length: r.length} : null;
-  if (!sp && !sel) return;   // (nothing tagged here and nothing selected: the usual menu)
+  if (!sp && !sel && !nView) return;   // (in the Dochub, nothing tagged here and nothing selected: the usual menu)
+  if (ev.target.closest('.ntref')) return;
   ev.preventDefault();
-  nMenuAt = {ids: sp ? sp.dataset.s.split(' ') : [], sel, x: ev.clientX, y: ev.clientY, when: Date.now()}; nHovSpan = sp;
+  let at = sel ? sel.index : null;   // (where you right-clicked: a tag put here goes there)
+  if (at == null) { const cr = document.caretRangeFromPoint && document.caretRangeFromPoint(ev.clientX, ev.clientY), bl = cr && Quill.find(cr.startContainer, true); if (bl && bl.offset) at = bl.offset(nQ.scroll) + (cr.startContainer.nodeType === 3 ? cr.startOffset : 0); }
+  if (at == null) at = r ? r.index : nQ.getLength() - 1;
+  const q = sel ? nQ.getText(sel.index, sel.length).replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+  nMenuAt = {ids: sp ? sp.dataset.s.split(' ') : [], sel, at, ref: !!nView, q, x: ev.clientX, y: ev.clientY, when: Date.now()}; nHovSpan = sp;
   nMenuShow(ev.clientX, ev.clientY);
+  const i = $('nRefQ'); if (i && (!sp || sel)) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 });
 document.addEventListener('mousedown', ev => { if (page === 'inp' && nMenuAt && !(ev.target.closest && ev.target.closest('#nHov'))) nHovHide(); }, true);
 document.addEventListener('keydown', ev => { if (page === 'inp' && nMenuAt && ev.key === 'Escape') { ev.preventDefault(); nHovHide(); } else if (page === 'inp' && nMenuAt && !(ev.target.closest && ev.target.closest('#nHov'))) nHovHide(); });
@@ -294,6 +339,7 @@ document.addEventListener('click', async ev => {
   const a = b.dataset.act, v = b.dataset.v, k = b.dataset.k;
   if (a === 'nslv') { const sn = all.find(x => x.id === v); if (sn) { const auto = nSnipLevel({...sn, lvl: undefined}), now = nSnipLevel(sn), nx = Math.max(0, Math.min(auto, now + +k)); if (nx !== now) { await nUpsert([{...sn, lvl: nx >= auto ? undefined : nx}]); nDecor(); } nHovShow(); } }
   if (a === 'nhver') { nHovOpen.has(v) ? nHovOpen.delete(v) : nHovOpen.add(v); nHovShow(); }
+  else if (a === 'nrefput') nRefPut(v);
   else if (a === 'nrefx') { nRefOpen.has(v) ? nRefOpen.delete(v) : nRefOpen.add(v); nQ.root.querySelectorAll(':scope > .ntref').forEach(nRefDraw); nDecor(); }
   else if (a === 'nunpage') { const p = all.find(x => x.id === nId); await nUpsert([{...p, parents: (p.parents || []).filter(x => x !== v)}]); nSide(); nInfo(); nTagHead(); }
   else if (a === 'nuntag') {

@@ -12,6 +12,8 @@
        kept with its time). Right-clicking tagged words shows their level, tags and edit history, and tags selected words.
        Tab on a line makes it smaller; Shift+Tab bigger again (Tab on an empty line first sets the level of what you're
        about to write). Drag the handle at a line's left (or Option + up/down) to move it.
+       Right-clicking a blank line (or words you just typed) finds a tag by its name or by words inside it and puts it
+       inside this tag, right there.
    Older data: passages once had their own edited copy (cur); nFoldBack puts those words back into the Dochub (keeping the old copy as was).
    - Sidebar: the Dochub, then tags by level (highest first), most recent, or A to Z. Drag words onto a tag to tag them,
      a tag onto a tag to put it inside, a tag onto a level to set it. --- */
@@ -157,7 +159,7 @@ function nViewBuild() {
     .reduce((g, r) => { const last = g[g.length - 1]; if (last && r.a < last.b) { last.b = Math.max(last.b, r.b); last.ids.push(r.id); } else g.push({a: r.a, b: r.b, ids: [r.id]}); return g; }, [])
     .forEach(g => g.ids.forEach(id => cl.set(id, g)));
   its.forEach(it => {
-    if (it.k) { lineEnd(); prev = null; segs.push({kid: it.k.id, vs: d.length(), len: 1}); d = d.insert({ntag: it.k.id}); return; }
+    if (it.k) { lineEnd(); prev = null; segs.push({kid: it.k.id, vs: d.length(), len: 1}); d = d.insert({ntag: it.k.id}); if (gaps[it.k.id]) d = d.insert('\n'.repeat(gaps[it.k.id])); return; }   // (and the blank lines you left after it)
     if (it.s.cur) {   // an edited version: its own words
       const c = new (nDelta())(it.s.cur);
       return put({snip: it.s.id, len: c.length(), own: true}, c.compose(nSnipDelta(c, 0, c.length(), it.s.id)));
@@ -291,9 +293,9 @@ function nGapScan() {
   const V = nView, t = V && all.find(x => x.id === V.tag); if (!t) return;
   const txt = nDocText({cur: nQ.getContents().ops}), starts = new Set(V.segs.map(x => x.vs)), g = {...(t.gaps || {})};
   V.segs.forEach(x => {
-    if (x.kid) return; const end = x.vs + x.len; let n = 0;
-    if (txt[end] === '\n') { let i = end + 1; while (txt[i] === '\n' && !starts.has(i)) { n++; i++; } if (i >= txt.length) n = Math.max(0, n - 1); }   // (the last line is the one for new writing)
-    if (n) g[x.snip] = n; else delete g[x.snip];
+    const end = x.vs + x.len; let n = 0;   // (a tag inside is a line of its own, with no line break of its own after it)
+    if (x.kid ? txt[end] === '\n' && !starts.has(end) : txt[end] === '\n') { let i = x.kid ? end : end + 1; while (txt[i] === '\n' && !starts.has(i)) { n++; i++; } if (i >= txt.length) n = Math.max(0, n - 1); }   // (the last line is the one for new writing)
+    const id = nSegId(x); if (n) g[id] = n; else delete g[id];
   });
   if (JSON.stringify(g) === JSON.stringify(t.gaps || {})) return;
   t.gaps = Object.keys(g).length ? g : undefined;
