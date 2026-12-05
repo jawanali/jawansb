@@ -76,8 +76,18 @@ function nTabKey(ev) {
     nTBOpen({target: 'text', index: r.index, length: r.length}, {left: box.left + b.left, bottom: box.top + b.bottom, top: box.top + b.top});
   }   // (Tab with nothing selected: an ordinary indent, as in any writing)
 }
+// the lines in a selection that have words (a table counts as one): selecting many lines tags each on its own
+function nSelLines(index, length) {
+  const out = []; let i = index;
+  nQ.getLines(index, length).forEach(line => {
+    const at = nQ.getIndex(line), a = Math.max(index, at), b = Math.min(index + length, at + line.length() - 1), tbl = line.formats && line.formats().table;
+    if (b > a && /\S/.test(nQ.getText(a, b - a))) { const last = out[out.length - 1]; if (tbl && last && last.tbl && last.b + 1 >= at) last.b = b; else out.push({a, b, tbl: !!tbl}); }
+  });
+  return out.map(x => [x.a, x.b - x.a]);
+}
 function nTBOpen(o, at) {
-  nTB = {...o, snip: null, added: [], q: '', hi: -1};
+  const lines = o.target === 'text' && o.length && !o.memo ? nSelLines(o.index, o.length) : [];
+  nTB = {...o, snip: null, added: [], q: '', hi: -1, lines: lines.length > 1 ? lines : null, each: lines.length > 1, snips: []};
   const el = $('nTagBox'); el.hidden = false;
   el.style.left = Math.max(8, Math.min(innerWidth - 330, at.left)) + 'px'; el.style.top = (at.bottom + 6) + 'px';
   nTBDraw(); setTimeout(() => { const i = $('nTBIn'); if (i) i.focus(); });
@@ -98,21 +108,22 @@ function nTBList() {
 function nTBDraw() {
   const el = $('nTagBox'); if (!nTB) return;
   const items = nTBList(), hi = nTB.hi < 0 || !items.length ? -1 : nTB.hi % items.length;
-  const what = nTB.target === 'title' ? 'Put this tag inside' : 'Tag these words';
+  const what = nTB.target === 'title' ? 'Put this tag inside' : nTB.lines && nTB.each ? `Tag these ${nTB.lines.length} lines` : 'Tag these words';
+  const mode = nTB.lines && !nTB.snip && !nTB.snips.length ? `<div class="ntbm"><button class="${nTB.each ? 'on' : ''}" data-ntbm="each">Each line on its own</button><button class="${nTB.each ? '' : 'on'}" data-ntbm="one">As one passage</button></div>` : '';
   el.innerHTML = `<small class="ntbh">${what}${nTB.added.length ? ': ' + nTB.added.map(id => esc(nTagName(all.find(x => x.id === id)))).join(', ') : ''}</small>
-    <input id="nTBIn" value="${esc(nTB.q)}" placeholder="Tag name, then Enter" autocomplete="off" spellcheck="false">
+    ${mode}<input id="nTBIn" value="${esc(nTB.q)}" placeholder="Tag name, then Enter" autocomplete="off" spellcheck="false">
     <div class="ntbl">${items.map((it, i) => `<button class="${i === hi ? 'hi' : ''}" data-ntb="${it.id || ''}" data-new="${esc(it.fresh || '')}">${it.html}</button>`).join('') || '<small class="mute">Type a name for a new tag.</small>'}</div>
     <small class="ntbk">Enter adds · Tab adds and stays · Esc closes</small>`;
   const i = $('nTBIn'); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
 }
 // some words become a passage with these tags (on a tag's page: the same words in the Dochub)
-async function nTagSel(index, length, tags, memo) {   // (memo: the whole voice memo, its recording included)
+async function nTagSel(index, length, tags, memo, put) {   // (memo: the whole voice memo, its recording included; put: save it later, with others)
   let a = index, b = index + length, src = null;
   if (nView) { const r = nViewRange(index, length); if (!r) { flash('Only words you have written can be tagged'); return null; } ({a, b, src} = r); }
   const par = src && all.find(x => x.id === src), pd = par && new (nDelta())(par.cur || []);
   const text = (pd ? nDocText({cur: pd.ops}) : nView ? nDocText({cur: nDoc.ops}) : nQ.getContents().ops.map(o => typeof o.insert === 'string' ? o.insert : ' ').join('')).slice(a, b);   // (a voice memo's player counts as one place, as in the editor)
   const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, in: src || undefined, memo: memo || undefined, tags, created: new Date().toISOString(), text, versions: [{t: Date.now(), text}]};
-  if (!await nUpsert([s])) return null;
+  if (put) { put.push(s); all.push(s); } else if (!await nUpsert([s])) return null;
   if (!nView) nQ.updateContents(nSnipDelta(nQ.getContents(), a, b - a, s.id), 'user');
   else if (pd) {   // words in an edited version: the new passage lives there (marked in that version's words)
     par.cur = pd.compose(nSnipDelta(pd, a, b - a, s.id)).ops; nOwnDirty.add(par.id); nDirty = true; nSoon();
@@ -130,10 +141,20 @@ async function nTBPick(id, fresh) {
   if (!t && fresh) { t = all.find(x => x.kind === 'note' && x.tag && key(nTagName(x)) === key(fresh)) || await nMakeTag(fresh); }
   if (!t || !nTB) return;
   if (nTB.target === 'title') await nPutInside(all.find(x => x.id === nId), t);
+  else if (nTB.lines && nTB.each) {   // many lines: each its own passage (all saved at once)
+    if (!nTB.snips.length) { const put = []; for (const [i, l] of nTB.lines) { const id = await nTagSel(i, l, [t.id], null, put); if (id) nTB.snips.push(id); } if (put.length) await nUpsert(put); }
+    else await nUpsert(nTB.snips.map(id => all.find(x => x.id === id)).filter(Boolean).map(s => ({...s, tags: [...new Set([...s.tags, t.id])]})));
+    await nGapNew(t.id, nTB.snips);
+  }
   else if (!nTB.snip) nTB.snip = await nTagSel(nTB.index, nTB.length, [t.id], nTB.memo);   // the first tag makes the passage
   else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: [...new Set([...s.tags, t.id])]}]); }
   if (nTB.target === 'text' && nTB.snip) await nGapNew(t.id, nTB.snip);   // (a blank line before it on the tag's page)
   nTB.added.push(t.id); nTB.q = ''; nTB.hi = -1;
+  if (nTB.target === 'text' && nTB.snips.length && key(nTagName(t)) === 'meta') {   // "meta" on many lines: each line becomes a tag
+    for (const id of nTB.snips) { const s = all.find(x => x.id === id), name = s ? s.text.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+      const nt = name && (nTags().find(x => key(nTagName(x)) === key(name)) || await nMakeTag(name)); if (nt) { await nUpsert([{...s, tags: [...new Set([...s.tags, nt.id])]}]); await nGapNew(nt.id, s.id); } }
+    flash(`${nTB.snips.length} lines are tags now`);
+  }
   if (nTB.target === 'text' && nTB.snip && key(nTagName(t)) === 'meta') {   // "meta": the words themselves become a tag (and stay tagged with it)
     const s = all.find(x => x.id === nTB.snip), name = s ? s.text.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
     if (name) {
@@ -160,6 +181,7 @@ document.addEventListener('mousedown', ev => {
   if (!nTB) return;
   const b = ev.target.closest('[data-ntb]');
   if (b) { ev.preventDefault(); nTBPick(b.dataset.ntb || null, b.dataset.new || null); return; }
+  const m = ev.target.closest('[data-ntbm]'); if (m) { ev.preventDefault(); nTB.each = m.dataset.ntbm === 'each'; nTBDraw(); return; }
   if (!ev.target.closest('#nTagBox')) nTBClose(false);
 });
 

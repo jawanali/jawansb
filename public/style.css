@@ -1434,3 +1434,6 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 .nmpop p{margin:0;font-family:Georgia,serif;font-size:14px;line-height:1.5;color:#bdbdbd}
 .nmpop .nrelc{display:inline-flex;align-items:center;gap:6px;justify-self:start;padding:2px 9px;border-radius:11px;color:#d6d6d6;font-size:12px;cursor:pointer;background:color-mix(in srgb, var(--tc) 14%, transparent);border:1px solid color-mix(in srgb, var(--tc) 45%, transparent)}
 .nmpop .link{justify-self:start;padding:0;font-size:12px;color:#bdbdbd}
+
+.ntbm{display:flex;gap:4px}.ntbm button{flex:1;background:none;border:1px solid #3a3a3a;color:#8a8a8a;font-size:12px;padding:4px 6px;cursor:pointer}
+.ntbm button.on{color:var(--ink);border-color:#666;background:#2c2c2c}

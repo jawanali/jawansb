@@ -279,12 +279,12 @@ function nViewChange(d, old) {
 }
 // a passage newly tagged (from the Dochub or anywhere): on that tag's page it starts as a chunk of its own, with a blank line
 // before it (and after it, if it lands between two others). Only the tag's page changes: never the Dochub.
-async function nGapNew(tagId, snipId) {
+async function nGapNew(tagId, snipIds) {   // (one passage, or many tagged at once: then they come in as one chunk, a blank line around it)
   const t = all.find(x => x.id === tagId); if (!t || (nView && nView.tag === tagId)) return;
-  const its = nItems(t), i = its.findIndex(x => x.id === snipId); if (i < 0) return;
-  const g = {...(t.gaps || {})}, prev = its[i - 1], next = its[i + 1];
+  const ids = [].concat(snipIds), its = nItems(t), at = ids.map(id => its.findIndex(x => x.id === id)).filter(i => i >= 0); if (!at.length) return;
+  const g = {...(t.gaps || {})}, first = Math.min(...at), last = Math.max(...at), prev = its[first - 1], next = its[last + 1];
   if (prev && prev.s && !g[prev.id]) g[prev.id] = 1;
-  if (next && !g[snipId]) g[snipId] = 1;
+  if (next && !g[its[last].id]) g[its[last].id] = 1;
   if (JSON.stringify(g) !== JSON.stringify(t.gaps || {})) await nUpsert([{...t, gaps: g}]);
 }
 // blank lines between passages on a tag's page: they aren't in any passage, so the page remembers how many follow each one
