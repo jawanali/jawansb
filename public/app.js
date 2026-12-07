@@ -391,7 +391,8 @@ const cardFor = x => x.kind === 'post' ? bcard : card;   // the right card drawi
 let showPriv = (() => { try { return localStorage.getItem('showPriv') === '1'; } catch (e) { return false; } })();
 function render() {
   const E0 = ents(), E = owner && !showPriv ? E0.filter(e => e.is_public) : E0, filtered = KINDS.some(([k]) => sel[k].size);
-  const f = E.filter(e => KINDS.every(([k]) => !sel[k].size || tagsOf(e, k).some(t => sel[k].has(key(t))))).sort(cmp), sh = agg(f);
+  const hit = e => KINDS.every(([k]) => !sel[k].size || tagsOf(e, k).some(t => sel[k].has(key(t))));
+  const f = E.filter(hit).sort(cmp), all0 = E0.filter(hit), sh = agg(all0);   // (the numbers count every quest, private ones too, whatever the feed shows)
   // page switching + theme
   document.documentElement.dataset.page = page === 'blog' ? 'blog' : page === 'port' ? 'port' : page === 'inp' ? 'inp' : page === 'expro' && xpReady() ? exproTheme() : 'exp';   // INP is always dark   // each page's colors
   document.documentElement.dataset.view = page;   // which page is open (the newsletter design page uses it to take the right column's space)
@@ -403,7 +404,7 @@ function render() {
   $('nvP').classList.toggle('cur', page === 'port'); $('nvE').classList.toggle('cur', page === 'exp' || page === 'set' || page === 'stats'); $('nvB').classList.toggle('cur', page === 'blog');
   $('nvX').hidden = !owner; $('nvX').classList.toggle('cur', page === 'expro'); $('nvI').hidden = !owner; $('nvI').classList.toggle('cur', page === 'inp');
   // top cards show the filtered numbers while a filter is on
-  $('totExp').textContent = sh.exp.toLocaleString(); $('totQ').textContent = sh.n ? sh.qol.toFixed(2) : '—'; const isSub = e => !!(e.parentLog || e.parentTitle), nSub = f.filter(isSub).length;   // a sidequest's log is labelled with its quest
+  $('totExp').textContent = sh.exp.toLocaleString(); $('totQ').textContent = sh.n ? sh.qol.toFixed(2) : '—'; const isSub = e => !!(e.parentLog || e.parentTitle), nSub = all0.filter(isSub).length;   // a sidequest's log is labelled with its quest
   $('totN').textContent = sh.n - nSub; $('totSub').textContent = `${nSub.toLocaleString()} sidequest${nSub === 1 ? '' : 's'} completed`;
   $('lblExp').textContent = filtered ? 'FILTERED EXP' : 'TOTAL EXP'; $('lblQ').textContent = filtered ? 'FILTERED QoL' : 'QUALITY OF LIFE'; $('lblN').textContent = filtered ? 'MATCHING QUESTS' : 'QUESTS COMPLETED';
   $('side').hidden = page !== 'exp';   // stats and filters only on the EXP page
@@ -412,7 +413,7 @@ function render() {
   $('fcount').textContent = filtered ? ' · ' + KINDS.reduce((n, [k]) => n + sel[k].size, 0) + ' active' : '';
   // filter buttons, colored like their tags, with each tag's own EXP and QoL
   const rows = ([k, l]) => {
-    const m = {}; E.forEach(e => tagsOf(e, k).forEach(n => { n = canon(k, n); (m[n] = m[n] || []).push(e); }));
+    const m = {}; E0.forEach(e => tagsOf(e, k).forEach(n => { n = canon(k, n); (m[n] = m[n] || []).push(e); }));
     const r = Object.entries(m).map(([n, v]) => [n, agg(v)]).sort((a, b) => b[1].exp - a[1].exp)
       .map(([n, a]) => `<button class="tag ftag ${sel[k].has(key(n)) ? 'on' : ''}" style="${ts(k, n)};border-color:transparent" data-act="flt" data-k="${k}" data-v="${esc(n)}" title="${a.exp} EXP · ${a.qol.toFixed(2)} QoL"><b>${esc(n)}</b><span>${a.exp} · ${a.qol.toFixed(2)}</span></button>`).join('');
     return `<h3>${l.toUpperCase()}</h3><div class="tl ftl">${r || '<span class="mute">Nothing yet.</span>'}</div>`;
