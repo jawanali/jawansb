@@ -387,8 +387,10 @@ const bcard = (p, pv, movable) => {
 };
 const cardFor = x => x.kind === 'post' ? bcard : card;   // the right card drawing for an experience or a blog post
 
+// EXP for your own eyes: only public quests, unless you choose to see the private ones too (remembered on this device)
+let showPriv = (() => { try { return localStorage.getItem('showPriv') === '1'; } catch (e) { return false; } })();
 function render() {
-  const E = ents(), filtered = KINDS.some(([k]) => sel[k].size);
+  const E0 = ents(), E = owner && !showPriv ? E0.filter(e => e.is_public) : E0, filtered = KINDS.some(([k]) => sel[k].size);
   const f = E.filter(e => KINDS.every(([k]) => !sel[k].size || tagsOf(e, k).some(t => sel[k].has(key(t))))).sort(cmp), sh = agg(f);
   // page switching + theme
   document.documentElement.dataset.page = page === 'blog' ? 'blog' : page === 'port' ? 'port' : page === 'inp' ? 'inp' : page === 'expro' && xpReady() ? exproTheme() : 'exp';   // INP is always dark   // each page's colors
@@ -416,7 +418,9 @@ function render() {
     return `<h3>${l.toUpperCase()}</h3><div class="tl ftl">${r || '<span class="mute">Nothing yet.</span>'}</div>`;
   };
   const opt = (v, l) => `<button class="tag ${sortBy === v ? 'on' : ''}" data-act="sortBy" data-v="${v}">${l}</button>`;
-  $('tags').innerHTML = KINDS.map(rows).join('') + `<h3>SORT BY</h3><div class="tl srt">${opt('date', 'Date')}${opt('exp', 'EXP')}${opt('rating', 'Rating')}${dirBtn()}</div>`;
+  const nPriv = owner ? E0.filter(e => !e.is_public).length : 0;
+  $('tags').innerHTML = KINDS.map(rows).join('') + `<h3>SORT BY</h3><div class="tl srt">${opt('date', 'Date')}${opt('exp', 'EXP')}${opt('rating', 'Rating')}${dirBtn()}</div>`
+    + (nPriv ? `<h3>SHOW</h3><div class="tl srt"><button class="tag ${showPriv ? 'on' : ''}" data-act="showPriv">Private quests (${nPriv.toLocaleString()})</button></div>` : '');
   tagSearch();
   // journal + blog ("focus" is set when someone opened one item by its link: its number, or its id from an old #e-/#b- link)
   const one = (p, list) => {
@@ -433,7 +437,7 @@ function render() {
   $('bside').hidden = page !== 'blog';
   $('bside').innerHTML = `<h3>SORT BY</h3><div class="tl srt"><button class="tag on">Date</button>${dirBtn()}</div>`;
   if (list) {
-    const blog = page === 'blog', shown = blog ? one('blog', P) : one('exp', f), w = blog ? 'post' : 'experience';
+    const blog = page === 'blog', shown = blog ? one('blog', P) : one('exp', focus ? E0 : f), w = blog ? 'post' : 'experience';
     if (shown.length && !focus) drawBoard(shown);
     else {
       boardRO.disconnect(); $('journal').innerHTML = '';
@@ -830,6 +834,7 @@ document.addEventListener('click', ev => {
   else if (a === 'rmI') { removePic(draft.imgs[+v].key); draft.imgs.splice(+v, 1); drawDraft(); }   // also takes it out of the text
   else if (a === 'pin') pinToggle(+v);
   else if (a === 'sortBy') { sortBy = v; render(); }
+  else if (a === 'showPriv') { showPriv = !showPriv; try { localStorage.setItem('showPriv', showPriv ? '1' : '0'); } catch (e) {} render(); }
   else if (a === 'saveintro') saveSettings({introTitle: $('sIntroT').value.trim() || undefined, intro: $('sIntro').value.trim() || undefined}).then(ok => ok && flash('Intro saved'));
   else if (a === 'resetintro') saveSettings({introTitle: undefined, intro: undefined}).then(ok => ok && flash('Intro reset to the original'));
   else if (a === 'intro') { introHidden = !introHidden; drawIntro(); }
