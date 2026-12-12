@@ -14,9 +14,13 @@ NODE="$(command -v node)"
 mkdir -p "$CONF"; chmod 700 "$CONF"
 cp tools/inp-backup.mjs "$CONF/inp-backup.mjs"   # (its own copy, so moving the jawansb folder doesn't stop it)
 
+if ! npx -y wrangler@4 whoami 2>/dev/null | grep -qi "associated with"; then
+  echo "First, log in to Cloudflare (a browser page opens; approve it there, then come back here)."
+  npx -y wrangler@4 login
+fi
 [ -s "$CONF/key" ] || (umask 077; openssl rand -hex 32 > "$CONF/key")
 echo "Giving the site the backup key..."
-tr -d '\n' < "$CONF/key" | npx wrangler secret put BACKUP_KEY
+tr -d '\n' < "$CONF/key" | npx -y wrangler@4 secret put BACKUP_KEY
 
 if [ "$1" != "--skip-supabase" ]; then
   echo
@@ -25,7 +29,7 @@ if [ "$1" != "--skip-supabase" ]; then
   echo "(Nothing shows as you paste; press Return after.)"
   read -rs SBKEY; echo
   [ -n "$SBKEY" ] || { echo "Nothing pasted. Run this again when you have it."; exit 1; }
-  printf '%s' "$SBKEY" | npx wrangler secret put SB_SERVICE
+  printf '%s' "$SBKEY" | npx -y wrangler@4 secret put SB_SERVICE
   unset SBKEY
 fi
 
