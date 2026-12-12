@@ -99,6 +99,18 @@ function readable(items) {
   const keep = new Set();
   tags.forEach(t => {
     const up = (t.parents || []).map(id => tags.find(x => x.id === id)).filter(Boolean), down = kids(t.id);
+    // tags tied by shared words (as in the app): the same passage, or passages overlapping in the Dochub; bigger level holds smaller
+    const mine = snips.filter(s => s.tags.includes(t.id)), tied = new Set();
+    mine.forEach(s => {
+      s.tags.forEach(x => tied.add(x));
+      if (s.in) tied.add(s.in);
+      if (!pos.has(s.id)) return; const [a0, a1] = pos.get(s.id);
+      snips.forEach(o => { if (!pos.has(o.id)) return; const [b0, b1] = pos.get(o.id); if (b0 < a1 && a0 < b1) o.tags.forEach(x => tied.add(x)); });
+    });
+    tied.delete(t.id);
+    const upH = [...up], downH = [...down];
+    tied.forEach(id => { const o = tags.find(x => x.id === id); if (!o || level(o) === level(t)) return;
+      if (level(o) > level(t)) { if (!upH.includes(o)) upH.push(o); } else if (!downH.includes(o)) downH.push(o); });
     const its = [
       ...snips.filter(s => s.tags.includes(t.id) && (s.cur || pos.has(s.id))).map(s => ({id: s.id, s, at: pos.has(s.id) ? pos.get(s.id)[0] : Infinity, t: s.created || ''})),
       ...down.map(k => ({id: k.id, k, at: Math.min(Infinity, ...snips.filter(s => s.tags.includes(k.id) && pos.has(s.id)).map(s => pos.get(s.id)[0])), t: k.created || ''}))];
@@ -113,7 +125,7 @@ function readable(items) {
       const also = [...new Set(over.flatMap(x => x.tags))].filter(x => x !== t.id).map(x => tags.find(y => y.id === x)).filter(Boolean).map(name);
       return md(words).trim() + (also.length ? `\n\n*Also tagged: ${also.join(', ')}*` : '');
     }).filter(Boolean);
-    const head = [`# ${name(t)}`, '', `Level ${level(t)}${up.length ? ` · Inside: ${up.map(x => `[${name(x)}](${encodeURI(files.get(x.id))})`).join(', ')}` : ''}${down.length ? ` · Holds: ${down.map(x => `[${name(x)}](${encodeURI(files.get(x.id))})`).join(', ')}` : ''}`, '', '---', ''];
+    const head = [`# ${name(t)}`, '', `Level ${level(t)}${upH.length ? ` · Inside: ${upH.map(x => `[${name(x)}](${encodeURI(files.get(x.id))})`).join(', ')}` : ''}${downH.length ? ` · Holds: ${downH.map(x => `[${name(x)}](${encodeURI(files.get(x.id))})`).join(', ')}` : ''}`, '', '---', ''];
     put(path.join(tdir, files.get(t.id)), head.join('\n') + '\n' + (body.join('\n\n') || '*Nothing in it yet.*') + '\n');
     keep.add(files.get(t.id));
   });
