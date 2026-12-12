@@ -8,7 +8,8 @@
    /api/schedule    (you only) hand this issue to Resend to send to everyone at the chosen time
    /api/unschedule  (you only) cancel a scheduled issue
    /api/health      says whether the key is set up (never shows the key)
-   /api/gcal/...    (you only) EXPRO's link to your Google Calendar: see GOOGLE CALENDAR below */
+   /api/gcal/...    (you only) EXPRO's link to your Google Calendar: see GOOGLE CALENDAR below
+   /api/backup/...  (your Mac's backup only) everything saved, for the copy on your Mac: see BACKUP below */
 
 const OWNER = 'jawanali@gmail.com';
 // EXPRO's code: kept out of public/ and bundled into this server as text, so only your login can get it (/api/expro)
@@ -234,7 +235,34 @@ async function inpApi(req, env, u, p) {
   return json({error: 'Not found'}, 404);
 }
 
+/* BACKUP: your Mac copies everything here, on its own, every hour (tools/inp-backup.mjs). It needs the backup key (the
+   BACKUP_KEY secret, also kept on your Mac) and reads the database with the SB_SERVICE secret (Supabase's secret key),
+   which never leaves this server. Read only: nothing here can change or delete anything.
+   /api/backup/items?offset=0   up to 1000 saved items (every page, post, log, tag, passage and change), in order
+   /api/backup/audio            the list of voice memo recordings;  /api/backup/audio?id=mm-...  one recording */
+async function backupApi(req, env, u, p) {
+  const k = req.headers.get('x-backup-key') || '';
+  const want = env.BACKUP_KEY || '', ok = want.length >= 32 && k.length === want.length && crypto.subtle.timingSafeEqual(new TextEncoder().encode(k), new TextEncoder().encode(want));   // (compared without giving away how close a guess was)
+  if (!ok) return json({error: 'Not allowed.'}, 401);
+  if (p === 'backup/items') {
+    if (!env.SB_SERVICE) return json({error: 'The SB_SERVICE secret is not set.'}, 500);
+    const off = Math.max(0, parseInt(u.searchParams.get('offset') || '0', 10) || 0), h = {apikey: env.SB_SERVICE};
+    if (env.SB_SERVICE.startsWith('eyJ')) h.authorization = 'Bearer ' + env.SB_SERVICE;   // (the older kind of key)
+    const r = await fetch(`${SB_URL}/rest/v1/items?select=*&order=id.asc&limit=1000&offset=${off}`, {headers: h});
+    if (!r.ok) return json({error: 'Database: ' + r.status + ' ' + (await r.text()).slice(0, 300)}, 502);
+    return new Response(await r.text(), {headers: {'content-type': 'application/json', 'cache-control': 'no-store'}});
+  }
+  if (p === 'backup/audio') {
+    const id = u.searchParams.get('id');
+    if (!id) { const keys = []; let cur; do { const l = await env.AUDIO.list({cursor: cur}); l.keys.forEach(x => keys.push({id: x.name, type: x.metadata && x.metadata.type, at: x.metadata && x.metadata.at})); cur = l.list_complete ? null : l.cursor; } while (cur); return json({memos: keys}); }
+    const r = await env.AUDIO.getWithMetadata(id, {type: 'arrayBuffer'}); if (!r.value) return json({error: 'Not found'}, 404);
+    return new Response(r.value, {headers: {'content-type': (r.metadata && r.metadata.type) || 'audio/webm', 'cache-control': 'no-store'}});
+  }
+  return json({error: 'Not found'}, 404);
+}
+
 async function api(req, env, u) {
+  if (u.pathname.startsWith('/api/backup/')) return backupApi(req, env, u, u.pathname.slice(5));
   if (u.pathname.startsWith('/api/inp/')) return inpApi(req, env, u, u.pathname.slice(5));
   const p = u.pathname.slice(5), body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
   if (p.startsWith('gcal/')) return gcal(req, env, u, p, body);
