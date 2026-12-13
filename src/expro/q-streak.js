@@ -1,7 +1,7 @@
-/* ===== EXPRO: STREAKS. Every quest and every type you've finished on 2 or more different days is tracked, per day,
+/* ===== EXPRO: STREAKS. Every type (at any level) you've finished on 2 or more different days is tracked, per day,
    week or month depending on how often you do it: how many in a row, the best run, and how many periods with and without.
    Good or bad for you: EXPRO compares your quality of life on days with it and days without (once there are 3 of each).
-   Until then a draining quest or type counts as bad, anything else as neither. A run of something good, or a run without
+   Until then a draining type counts as bad, anything else as neither. A run of something good, or a run without
    something bad, shows green; a run of something bad shows red.
    You pick which ones are important (cards); the rest are counted quietly underneath. EXPRO asks about anything you've
    done on 3 of the last 14 days. Kept in qcfg.imp {id: true | false}. --- */
@@ -14,8 +14,7 @@ function qHabits() {
   const done = qLogs().filter(l => qStateOf(l) === 'done' && l.day), used = new Set(done.map(l => l.day));
   const list = [];
   const add = (id, n, days, drain) => { if (days.size >= 2) list.push({id, n, days, drain}); };
-  qQuests().forEach(q => { const ids = new Set([q.id, ...qDescendants(q.id)]); add('q:' + q.id, q.title, new Set(done.filter(l => ids.has(l.quest)).map(l => l.day)), qDrain(q)); });
-  qTypes().forEach(t => { const under = qUnder(t.id); add('t:' + t.id, t.name + ' (type)', new Set(done.filter(l => { const q = qGet(l.quest); return q && qTypeIds(q).some(id => under.has(id)); }).map(l => l.day)), qChain(t).some(x => x.drain)); });
+  qTypes().forEach(t => { const u = qUnder(t.id); add('t:' + t.id, t.name, new Set(done.filter(l => u.has(l.type) || (l.parts || []).some(p => p.done && u.has(p.type))).map(l => l.day)), qDrain(t)); });
   qStreakMemo = list.map(h => qStreakCount(h, used));
   return qStreakMemo;
 }

@@ -1,16 +1,16 @@
 /* ===== BRAINS (JavaScript) =====
-   "all" holds everything you have saved: logs (the EXP posts, no "kind"), blog posts (kind "post"), the "settings" item,
-   and, for you only, your types and quests. render() redraws the screen whenever something changes.
-   A LOG is one time you did (or will do) a quest: {quest, title, types (type names), tc (their colors), day, start, end,
-   dateOnly, len, minutes, state: done | due | running | failed | archived, rating, f (field values), tags, drain, ...}.
-   EXPRO's code (types, quests, the log form, the calendar) is only sent to your login: see /api/expro in src/worker.js. */
+   "all" holds everything you have saved: quests (the EXP posts, no "kind"), blog posts (kind "post"), the "settings" item,
+   and, for you only, your types. render() redraws the screen whenever something changes.
+   A QUEST is one thing you did (or will do): {type, path (its types, broadest first: Health, Exercise, Lift), title, tc (the
+   types' colors), day, start, end, dateOnly, len, minutes, bonus, state: done | due | running | failed | archived, rating,
+   parts (what's inside it), f (field values), tags, drain, ...}. More in src/expro/q-model.js.
+   EXPRO's code (types, the quest form, the calendar) is only sent to your login: see /api/expro in src/worker.js. */
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Copied links start with your site's address, e.g. https://jawansb.com
 const BASE = location.origin;
-// what visitors can filter the board by
-const KINDS = [['types', 'Type']];
-const sel = {types: new Set()};
+// what the board is filtered by: types, each written as its path in lowercase ("health/exercise/lift")
+const sel = new Set();
 let all = [], loaded = false, assets = true, page = 'exp', focus = null, sortBy = 'date', sortDir = 'desc', draft = null;
 // Drafts are saved like normal items but marked draft: true, so they stay out of the board, the blog and numbering.
 // The board shows finished logs only (not ones still due, running, failed or archived).
@@ -46,7 +46,12 @@ const uniq = (k, names) => [...new Map(names.map(n => [key(n), canon(k, n)])).va
 let TC = {};
 const tcol = (k, n) => TC[key(n)] || auto(k + canon(k, n));
 const ts = (k, n) => { const b = tcol(k, n); return `background:${b};color:${ink(b)}`; };
-const chip = (k, n) => `<span class="chip" style="${ts(k, n)}" data-act="tagflt" data-k="${k}" data-v="${esc(n)}" title="Show only “${esc(n)}”">${esc(n)}</span>`;
+// a quest's types, broadest first; clicking one shows everything in it
+const pathOf = e => e.path || (e.types || []).slice(0, 1);
+const pathKey = p => p.map(key).join('/');
+const prefixes = p => p.map((_, i) => p.slice(0, i + 1));
+const pathsOf = e => [pathOf(e), ...(e.parts || []).map(p => p.path || [])].flatMap(prefixes);   // every type it's in, and those of what's inside it
+const typeChip = (e, p) => { const n = p[p.length - 1], c = (e.tc || {})[n] || tcol('types', n); return `<span class="chip" style="background:${c};color:${ink(c)}" data-act="tagflt" data-v="${esc(pathKey(p))}" title="Show only ${esc(p.join(' / '))}">${esc(n)}</span>`; };
 
 /* --- SUPABASE: your online database + login. The URL and publishable key are safe to be public;
        the rules you created in Supabase are what keep private items private. --- */
@@ -111,7 +116,7 @@ function xpLoadCode() {
     const r = await fetch('/api/expro', {headers: {authorization: 'Bearer ' + (s ? s.access_token : '')}, cache: 'no-store'});
     if (!r.ok) throw new Error('EXPRO could not load (' + r.status + ')');
     const el = document.createElement('script'); el.textContent = await r.text(); document.head.appendChild(el);
-    render();
+    render(); if (loaded && typeof qAfterLoad === 'function') qAfterLoad();
   })().catch(e => { xpCode = null; flash(e.message); });
   return xpCode;
 }
@@ -181,10 +186,10 @@ async function doLogin() {
   $('login').hidden = true; $('lpass').value = ''; $('lerr').textContent = '';
 }
 
-/* --- MATH: EXP = minutes (a log with only a date: 1). A draining quest takes its minutes away; a failed one costs what it
-       would have earned. Quality of life = the star average, weighted by minutes. --- */
+/* --- MATH: EXP = minutes (a log with only a date: 1). A bonus you set is added when it's finished. A draining quest takes its
+       minutes away; a failed one costs what it would have earned. Quality of life = the star average, weighted by minutes. --- */
 const minsOf = e => Math.max(1, e.minutes || e.len || 0);
-const expOf = e => { const st = e.state || 'done'; return st === 'done' ? (e.drain ? -1 : 1) * minsOf(e) : st === 'failed' ? -minsOf(e) : 0; };
+const expOf = e => { const st = e.state || 'done'; return st === 'done' ? (e.drain ? -1 : 1) * minsOf(e) + (e.worked ? 0 : e.bonus || 0) : st === 'failed' ? -minsOf(e) : 0; };
 const agg = l => { l = l.filter(e => (e.state || 'done') === 'done'); const exp = l.reduce((a, e) => a + expOf(e), 0), w = l.filter(e => e.rating), wm = w.reduce((a, e) => a + minsOf(e), 0);
   return {exp, n: l.length, qol: wm ? w.reduce((a, e) => a + e.rating * minsOf(e), 0) / wm : 0}; };
 const stars = r => `<span>${[1, 2, 3, 4, 5].map(i => `<span class="st" data-i="${i}"><i style="width:${Math.max(0, Math.min(1, r - i + 1)) * 100}%">★</i>★</span>`).join('')}</span>`;
@@ -277,13 +282,14 @@ const assemble = (e, parts, pv, movable) => orderOf(e).filter(k => (!pv || pv.in
 // movable = in "Edit preview card": each part is wrapped with a ⠿ handle so you can drag it up or down on the card
 const card = (e, pv, movable) => {
   const s = new Date(e.start), en = e.end && new Date(e.end), tm = x => x.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}), x = expOf(e);
-  const types = tagsOf(e, 'types').length ? `<div class="types">${tagsOf(e, 'types').map(n => chip('types', n)).join('')}</div>` : '';
+  const types = tagsOf(e, 'types').length ? `<div class="types">${prefixes(pathOf(e)).map(p => typeChip(e, p)).join('')}</div>` : '';
+  const inside = (e.parts || []).length ? `<ul class="eparts">${e.parts.map(p => `<li class="${p.done ? 'done' : ''}"><b>${esc(p.label || p.name || '')}</b>${[p.vals, ...Object.values(p.tags || {}).map(v => v.join(', ')), p.note].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</li>`).join('')}</ul>` : '';
   const tg = Object.entries(e.tags || {}).filter(([, v]) => v && v.length);   // tag fields: {"People": ["Sam"], "Location": ["Home"]}
   const ptags = tg.map(([n, v]) => `<span class="grp"><em>${esc(n.toLowerCase())}</em>${v.map(t => `<span class="chip tchip">${esc(t)}</span>`).join('')}</span>`).join('');
   const parts = {
-    title: ttl('exp', e) + (e.parentTitle ? `<p class="ofq">${esc(e.parentTitle)}</p>` : ''),
-    time: `<div class="top"><span>${s.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'})}${e.dateOnly || !en ? '' : ` · ${tm(s)}–${tm(en)}`}</span><span>${e.complete ? `Finished · ${dur(e.total)} in all` : `${e.dateOnly && !e.len ? '' : dur(minsOf(e)) + ' · '}${x < 0 ? '' : '+'}${x} EXP`}</span></div>`,
-    type: types,
+    title: ttl('exp', e),
+    time: `<div class="top"><span>${s.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'})}${e.dateOnly || !en ? '' : ` · ${tm(s)}–${tm(en)}`}</span><span>${e.dateOnly && !e.len ? '' : dur(minsOf(e)) + ' · '}${x < 0 ? '' : '+'}${x} EXP</span></div>`,
+    type: types + inside,
     tags: ptags ? `<div class="ptags">${ptags}</div>` : '',
     rating: e.rating ? `<div class="rt">${stars(e.rating)}</div>` : '',
     desc: rich(e.html, e) || (e.desc ? `<p>${esc(e.desc)}</p>` : ''),
@@ -296,7 +302,7 @@ const card = (e, pv, movable) => {
        The board is a grid of narrow columns and 10px rows. Each card spans some columns (pvC, default 2) and as many rows as it is tall
        (pvR if you've sized it in "Edit preview card", otherwise its natural height, up to 300px). "dense" packing lets small cards fill gaps left by big ones.
        ↗ on a card expands it to a full post right where it is; the grid repacks around it. ↙ shrinks it back. --- */
-const PV_PARTS = [['title', 'Title'], ['time', 'Date & EXP'], ['type', 'Type'], ['tags', 'Tags'], ['rating', 'Rating'], ['desc', 'Description'], ['photos', 'Photos']];
+const PV_PARTS = [['title', 'Title'], ['time', 'Date & EXP'], ['type', 'Type'], ['tags', 'Tags'], ['rating', 'Rating'], ['desc', 'Notes'], ['photos', 'Photos']];
 const PV_DEFAULT = ['title', 'time', 'type', 'rating', 'desc', 'photos'];   // what a card shows until you choose
 const ROW = 10, GAP = 10, FULL_COLS = 6;   // grid row height, space between cards, columns an expanded card spans
 const opened = new Set();   // ids of the cards you've expanded
@@ -390,8 +396,8 @@ const cardFor = x => x.kind === 'post' ? bcard : card;   // the right card drawi
 // EXP for your own eyes: only public quests, unless you choose to see the private ones too (remembered on this device)
 let showPriv = (() => { try { return localStorage.getItem('showPriv') === '1'; } catch (e) { return false; } })();
 function render() {
-  const E0 = ents(), E = owner && !showPriv ? E0.filter(e => e.is_public) : E0, filtered = KINDS.some(([k]) => sel[k].size);
-  const hit = e => KINDS.every(([k]) => !sel[k].size || tagsOf(e, k).some(t => sel[k].has(key(t))));
+  const E0 = ents(), E = owner && !showPriv ? E0.filter(e => e.is_public) : E0, filtered = sel.size > 0;
+  const hit = e => !sel.size || pathsOf(e).some(p => sel.has(pathKey(p)));
   const f = E.filter(hit).sort(cmp), all0 = E0.filter(hit), sh = agg(all0);   // (the numbers count every quest, private ones too, whatever the feed shows)
   // page switching + theme
   document.documentElement.dataset.page = page === 'blog' ? 'blog' : page === 'port' ? 'port' : page === 'inp' ? 'inp' : page === 'expro' && xpReady() ? exproTheme() : 'exp';   // INP is always dark   // each page's colors
@@ -400,27 +406,26 @@ function render() {
   $('pgList').hidden = !list; $('pgSet').hidden = page !== 'set'; $('pgPort').hidden = page !== 'port';
   $('pgNews').hidden = !['news', 'write', 'design'].includes(page); $('pgExpro').hidden = page !== 'expro'; $('pgInp').hidden = page !== 'inp';
   drawIntro(); drawNlBar();
-  $('fab').hidden = !list || !owner; $('gear').hidden = !owner; $('status').hidden = !owner; $('status').textContent = 'Owner mode'; actDraw(); $('lock').textContent = owner ? 'Log out' : 'Owner login'; $('fab').textContent = page === 'blog' ? '+ Blog' : '+ Log';
+  $('fab').hidden = !list || !owner; $('gear').hidden = !owner; $('status').hidden = !owner; $('status').textContent = 'Owner mode'; actDraw(); $('lock').textContent = owner ? 'Log out' : 'Owner login'; $('fab').textContent = page === 'blog' ? '+ Blog' : '+ Quest';
   $('nvP').classList.toggle('cur', page === 'port'); $('nvE').classList.toggle('cur', page === 'exp' || page === 'set' || page === 'stats'); $('nvB').classList.toggle('cur', page === 'blog');
   $('nvX').hidden = !owner; $('nvX').classList.toggle('cur', page === 'expro'); $('nvI').hidden = !owner; $('nvI').classList.toggle('cur', page === 'inp');
   // top cards show the filtered numbers while a filter is on
-  $('totExp').textContent = sh.exp.toLocaleString(); $('totQ').textContent = sh.n ? sh.qol.toFixed(2) : '—'; const isSub = e => !!(e.parentLog || e.parentTitle), nSub = all0.filter(isSub).length;   // a sidequest's log is labelled with its quest
-  $('totN').textContent = sh.n - nSub; $('totSub').textContent = `${nSub.toLocaleString()} sidequest${nSub === 1 ? '' : 's'} completed`;
+  $('totExp').textContent = sh.exp.toLocaleString(); $('totQ').textContent = sh.n ? sh.qol.toFixed(2) : '—';
+  $('totN').textContent = sh.n;
   $('lblExp').textContent = filtered ? 'FILTERED EXP' : 'TOTAL EXP'; $('lblQ').textContent = filtered ? 'FILTERED QoL' : 'QUALITY OF LIFE'; $('lblN').textContent = filtered ? 'MATCHING QUESTS' : 'QUESTS COMPLETED';
   $('side').hidden = page !== 'exp';   // stats and filters only on the EXP page
   $('statsLink').hidden = true;   // the stats page comes back later
   $('statsBox').classList.toggle('hot', filtered);
-  $('fcount').textContent = filtered ? ' · ' + KINDS.reduce((n, [k]) => n + sel[k].size, 0) + ' active' : '';
-  // filter buttons, colored like their tags, with each tag's own EXP and QoL
-  const rows = ([k, l]) => {
-    const m = {}; E0.forEach(e => tagsOf(e, k).forEach(n => { n = canon(k, n); (m[n] = m[n] || []).push(e); }));
-    const r = Object.entries(m).map(([n, v]) => [n, agg(v)]).sort((a, b) => b[1].exp - a[1].exp)
-      .map(([n, a]) => `<button class="tag ftag ${sel[k].has(key(n)) ? 'on' : ''}" style="${ts(k, n)};border-color:transparent" data-act="flt" data-k="${k}" data-v="${esc(n)}" title="${a.exp} EXP · ${a.qol.toFixed(2)} QoL"><b>${esc(n)}</b><span>${a.exp} · ${a.qol.toFixed(2)}</span></button>`).join('');
-    return `<h3>${l.toUpperCase()}</h3><div class="tl ftl">${r || '<span class="mute">Nothing yet.</span>'}</div>`;
-  };
+  $('fcount').textContent = filtered ? ' · ' + sel.size + ' active' : '';
+  // filter buttons: Type 1 first; picking one opens the level under it. Each shows its own EXP and QoL. (The search box looks in every level.)
+  const nodes = new Map(); E0.forEach(e => new Map(pathsOf(e).map(p => [pathKey(p), p])).forEach((p, k) => { const n = nodes.get(k) || {p, k, l: [], c: (e.tc || {})[p[p.length - 1]]}; n.l.push(e); nodes.set(k, n); }));
+  const openAt = k => [...sel].some(s => s === k || s.startsWith(k + '/')), upOf = k => k.split('/').slice(0, -1).join('/');
+  const level = (up, d) => { const r = [...nodes.values()].filter(n => n.p.length === d && upOf(n.k) === up).map(n => [n, agg(n.l)]).sort((a, b) => b[1].exp - a[1].exp); if (!r.length) return '';
+    return `<div class="tl ftl" style="--d:${d - 1}"${d > 1 && !openAt(up) ? ' data-shut="1" hidden' : ''}>${r.map(([n, a]) => { const nm = n.p[d - 1], c = n.c || tcol('types', nm);
+      return `<button class="tag ftag ${openAt(n.k) ? 'on' : ''}" style="background:${c};color:${ink(c)};border-color:transparent" data-act="flt" data-v="${esc(n.k)}" title="${esc(n.p.join(' / '))}: ${a.exp} EXP · ${a.qol.toFixed(2)} QoL"><b>${esc(nm)}</b><span>${a.exp} · ${a.qol.toFixed(2)}</span></button>`; }).join('')}</div>${r.map(([n]) => level(n.k, d + 1)).join('')}`; };
   const opt = (v, l) => `<button class="tag ${sortBy === v ? 'on' : ''}" data-act="sortBy" data-v="${v}">${l}</button>`;
   const nPriv = owner ? E0.filter(e => !e.is_public).length : 0;
-  $('tags').innerHTML = KINDS.map(rows).join('') + `<h3>SORT BY</h3><div class="tl srt">${opt('date', 'Date')}${opt('exp', 'EXP')}${opt('rating', 'Rating')}${dirBtn()}</div>`
+  $('tags').innerHTML = `<h3>TYPE</h3>${level('', 1) || '<span class="mute">Nothing yet.</span>'}<h3>SORT BY</h3><div class="tl srt">${opt('date', 'Date')}${opt('exp', 'EXP')}${opt('rating', 'Rating')}${dirBtn()}</div>`
     + (nPriv ? `<h3>SHOW</h3><div class="tl srt"><button class="tag ${showPriv ? 'on' : ''}" data-act="showPriv">Private quests (${nPriv.toLocaleString()})</button></div>` : '');
   tagSearch();
   // journal + blog ("focus" is set when someone opened one item by its link: its number, or its id from an old #e-/#b- link)
@@ -443,7 +448,7 @@ function render() {
     else {
       boardRO.disconnect(); $('journal').innerHTML = '';
       $('feat').innerHTML = back(w) + (shown.length ? `<div class="feat">${cardFor(shown[0])(shown[0])}</div>`
-        : none(w, `<p class="mute">${blog ? 'No posts yet.' : 'Nothing here yet.'}${owner ? (blog ? ' Tap “+ Blog” to write one.' : ' Tap “+ Log” to record an experience.') : ''}</p>`));
+        : none(w, `<p class="mute">${blog ? 'No posts yet.' : 'Nothing here yet.'}${owner ? (blog ? ' Tap “+ Blog” to write one.' : ' Tap “+ Quest” to add one.') : ''}</p>`));
     }
   }
   if (page === 'set') renderSet();
@@ -465,7 +470,10 @@ function fsOpen(want) {
 $('fs').querySelector('summary').addEventListener('click', ev => { ev.preventDefault(); fsOpen(!$('fs').open); });
 function tagSearch() {
   const q = $('tq').value.trim().toLowerCase();
-  document.querySelectorAll('#tags [data-act="flt"]').forEach(b => b.hidden = !!q && !b.dataset.v.toLowerCase().includes(q));
+  document.querySelectorAll('#tags .ftl').forEach(r => {   // searching looks in every level; otherwise only the open ones show
+    const bs = [...r.querySelectorAll('[data-act="flt"]')]; bs.forEach(b => b.hidden = !!q && !b.dataset.v.split('/').pop().includes(q));
+    r.hidden = q ? bs.every(b => b.hidden) : !!r.dataset.shut;
+  });
 }
 $('tq').addEventListener('input', tagSearch);
 // totals the newsletter uses
@@ -488,7 +496,7 @@ const wasDraft = () => !!(draft.old && draft.old.draft);
 const goLabel = () => draft.editId && !wasDraft() ? 'SAVE CHANGES' : draft.kind === 'b' ? 'POST' : 'LOG';
 const btnReset = () => { $('go').disabled = $('sd').disabled = false; $('go').textContent = goLabel(); $('sd').textContent = 'SAVE DRAFT'; };
 function drawDraft() {
-  if (draft.kind === 'e' && typeof qFormDraw === 'function') qFormDraw();   // EXPRO's part: quest, sidequests, when, fields
+  if (draft.kind === 'e' && typeof qFormDraw === 'function') qFormDraw();   // EXPRO's part: types, when, fields, what's inside
   drawStars();
   $('ph').innerHTML = draft.imgs.map((im, i) => rz(im.url, im.h, ` data-i="${i}"`, `<button class="x1" data-act="rmI" data-v="${i}" title="Remove this photo">✕</button><button class="pin" data-act="pin" data-v="${i}"></button>`).replace('class="rz"', 'class="rz pv"')).join('');
   drawPins();
@@ -595,8 +603,8 @@ function openModal(kind, old, preset) {
   if (old) draft = {...draft, rating: old.rating || 0, imgs: (old.images || []).map((r, i) => ({key: r, ref: r, url: imgSrc(r), h: (old.imgH || [])[i] || null})), editId: old.id, old};
   $('t').value = old ? old.title : (preset && preset.title) || ''; edSet(old); $('fi').value = '';
   document.querySelectorAll('.xe').forEach(x => x.hidden = kind === 'b');
-  $('mh').textContent = (old && !wasDraft() ? 'Edit ' : 'New ') + (kind === 'b' ? 'post' : 'log') + (wasDraft() ? ' · draft' : '');
-  $('dl').textContent = kind === 'b' ? 'Body' : 'Description';
+  $('mh').textContent = (old && !wasDraft() ? 'Edit ' : 'New ') + (kind === 'b' ? 'post' : 'quest') + (wasDraft() ? ' · draft' : '');
+  $('dl').textContent = kind === 'b' ? 'Body' : 'Notes'; $('tl').textContent = 'Title'; $('t').placeholder = '';
   $('pub').checked = old ? !!(old.draft ? old.wantPublic : old.is_public) : false;
   // the preview card's settings, edited in the "Edit preview card" panel (blog posts aren't on the board, so they don't get one)
   draft.pv = {c: old && old.pvC, r: old && old.pvR, show: (old && old.pvShow) || PV_DEFAULT, order: (old && old.pvOrder) || null, img: old && old.pvImg, imgH: old && old.pvImgH};
@@ -604,7 +612,7 @@ function openModal(kind, old, preset) {
   $('sd').hidden = !!old && !wasDraft();   // no "Save draft" when editing a post that's already published
   btnReset(); $('err').textContent = '';
   if (kind === 'e') qFormOpen(old, preset || {});
-  drawDraft(); drawDrafts(); $('modal').hidden = false; if (!$('t').value) $('t').focus();
+  drawDraft(); drawDrafts(); $('modal').hidden = false; const first = kind === 'b' ? $('t') : $('qTFind'); if (first && !first.value && !old && innerWidth > 700) first.focus();
 }
 // Photos are shrunk in your browser before saving, so uploads stay small and fast.
 const asData = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
@@ -674,7 +682,7 @@ function draftItem() {   // the post as currently typed into the form
   const {text, html} = edGet();
   const pics = draft.imgs.map(im => ({key: im.key, src: im.url, h: im.h}));
   if (draft.kind === 'b') return {id: 'pv', kind: 'post', title: $('t').value.trim() || 'Untitled', created: (draft.old && draft.old.created) || new Date().toISOString(), body: text, html, pics, pvImg: draft.pv.img, pvImgH: draft.pv.imgH};
-  return {id: 'pv', title: $('t').value.trim() || 'Untitled', start: new Date().toISOString(), ...(typeof qFormItem === 'function' ? qFormItem() : {}),
+  return {id: 'pv', title: 'Untitled', start: new Date().toISOString(), ...(typeof qFormItem === 'function' ? qFormItem() : {}),
     rating: draft.rating, desc: text, html, pics, pvImg: draft.pv.img, pvImgH: draft.pv.imgH};
 }
 function pvMode(on) {
@@ -750,7 +758,7 @@ $('fi').addEventListener('change', async ev => {
 });
 async function save(asDraft) {
   const b = draft.kind === 'b';
-  // EXPRO's part of a log (quest, when, sidequests, fields): it checks the form and says what to save with it
+  // EXPRO's part of a quest (types, when, fields, what's inside): it checks the form and says what to save with it
   let lg = null;
   if (!b) { lg = await qFormSave(asDraft); if (lg === false) return; }
   const t = (lg && lg.title) || $('t').value.trim();
@@ -783,7 +791,7 @@ async function save(asDraft) {
   if (lg && lg.after) await lg.after(o);
   const gone = draft.old ? (draft.old.images || []).filter(i => !images.includes(i)) : [];   // photos you removed: delete their files
   if (gone.length) await sb.storage.from('photos').remove(gone);
-  if (asDraft) { draft.editId = id; draft.old = o; $('mh').textContent = 'New ' + (b ? 'post' : 'log') + ' · draft'; btnReset(); drawDrafts(); flash('Draft saved'); return; }   // keep writing
+  if (asDraft) { draft.editId = id; draft.old = o; $('mh').textContent = 'New ' + (b ? 'post' : 'quest') + ' · draft'; btnReset(); drawDrafts(); flash('Draft saved'); return; }   // keep writing
   $('modal').hidden = true;
 }
 
@@ -810,7 +818,7 @@ async function copyLink(v) {
 document.addEventListener('click', ev => {
   if (ev.target.closest('#pvCard')) return;   // the card in "Edit preview card" is look-only
   const b = ev.target.closest('[data-act]'); if (!b) return;
-  const a = b.dataset.act, v = b.dataset.v, k = b.dataset.k, tog = set => set.has(key(v)) ? set.delete(key(v)) : set.add(key(v));   // filters store tag names in lowercase
+  const a = b.dataset.act, v = b.dataset.v;
   if (a === 'go') { if (ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); nav('/' + v); }   // Cmd/Ctrl-click still opens a new tab
   else if (a === 'settings') nav('/settings');
   else if (a === 'open') openModal(page === 'blog' ? 'b' : 'e');
@@ -827,9 +835,14 @@ document.addEventListener('click', ev => {
   else if (a === 'pvauto') { draft.pv.c = draft.pv.r = undefined; sizePvCard(); }
   else if (a === 'savedraft') save(true);
   else if (a === 'loaddraft') { const x = all.find(y => y.id === v); if (x) openModal(x.kind === 'post' ? 'b' : 'e', x); $('drf').open = true; }
-  else if (a === 'flt') { tog(sel[k]); render(); }
+  else if (a === 'flt') {   // deeper replaces the level above; off again goes back up to it
+    const up = v.split('/').slice(0, -1);
+    if (sel.has(v)) { [...sel].filter(x => x === v || x.startsWith(v + '/')).forEach(x => sel.delete(x)); if (up.length && ![...sel].some(x => x.startsWith(up.join('/') + '/'))) sel.add(up.join('/')); }
+    else { up.forEach((_, i) => sel.delete(up.slice(0, i + 1).join('/'))); [...sel].filter(x => x.startsWith(v + '/')).forEach(x => sel.delete(x)); sel.add(v); }
+    render();
+  }
   else if (a === 'tagflt') {   // tag on an entry: filter by it, or clear that filter if it's already on
-    tog(sel[k]); const on = sel[k].has(key(v)); if (on) fsOpen(true);
+    const on = !(sel.size === 1 && sel.has(v)); sel.clear(); if (on) { sel.add(v); fsOpen(true); }
     if (focus) nav('/exp'); else { render(); if (on) scrollTo(0, 0); }
   }
   else if (a === 'rmI') { removePic(draft.imgs[+v].key); draft.imgs.splice(+v, 1); drawDraft(); }   // also takes it out of the text

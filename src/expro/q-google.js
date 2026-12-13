@@ -1,12 +1,14 @@
-/* ===== EXPRO: GOOGLE CALENDAR. You connect once (the gear-free "Connect Google Calendar" link under the calendar).
-   - YOUR LOGS GO TO GOOGLE: every log with a time (due, running or done) becomes an event with just its name and time,
-     on the calendar you pick (or, per type, another calendar or none: a type's settings). Change or delete the log here and
-     its Google copy follows. Move the Google copy in Google and the log moves here.
-   - GOOGLE'S EVENTS SHOW HERE, in their calendar's color, on the calendars you pick. They are only shown: EXPRO never
-     changes or deletes anything it didn't make (the server checks every change for EXPRO's own label, see src/worker.js).
+/* ===== EXPRO: GOOGLE CALENDAR. You connect once (the "Connect Google Calendar" link under the calendar).
+   - GOOGLE'S EVENTS SHOW HERE, in their calendar's color, on the calendars you pick. Click one to give it a home: types, a
+     name, notes, stars. All of that stays here.
+   - A NEW QUEST WITH A TIME becomes an event on the calendar you pick (or its type's, or none), with just its name and time.
+   - AFTER THAT ONLY THE DATE AND TIMES EVER MOVE BETWEEN THE TWO, both ways, for the events you gave a home and the ones made
+     here alike. Nothing here renames or deletes a Google event (the server can't: see src/worker.js). Delete a quest and its
+     event simply has no home again.
    Syncs when you open EXPRO, every 5 minutes while it's open, and a few seconds after you change something.
    Covers 30 days back to 120 days ahead. Kept in the private settings record: qcfg.gcal = {blob (Google's pass, locked
-   by the server), name, last, cals: [{id, name, color, write, on}], target}, qcfg.gmap = {log id: {gid, cal, sig, upd}}. --- */
+   by the server), name, last, cals: [{id, name, color, write, on}], target}, and qcfg.gmap = {quest id: {gid, cal, upd, t (its
+   name in Google), sig (the times both sides last agreed on), span (days, all-day ones), want (a calendar picked by hand), gone}}. --- */
 
 let qGBusy = false, qGTimer = 0, qGErr = '', qGEvents = [], qGPick = null;
 const qGOn = () => !!(qCfg().gcal && qCfg().gcal.blob);
@@ -24,85 +26,85 @@ async function qGApi(path, body, again) {
   return o;
 }
 
-/* --- which calendar a log goes to: its type's choice (or the nearest parent type's), else the one you picked --- */
-function qGDest(l) {
-  if (l.gcal) return l.gcal;   // picked on the log itself (the Log form)
-  const q = qGet(l.quest); if (!q) return 'none';
-  return qGDestTypes(qTypeIds(q));
-}
-function qGDestTypes(ids) {   // a type's choice (or the nearest parent type's), else the one you picked
-  for (const t of ids.map(qGet).filter(Boolean)) { const c = qChain(t).reverse().find(x => x.gcal); if (c) return c.gcal; }
-  return qGTarget();
-}
-// the Log form's choice of Google calendar for one log (quest or sidequest); none picked = its type's, or your usual one
-function qGPickLogHtml(e) {
+/* --- which calendar a new quest goes to: picked on the quest itself, else its type's (or the nearest level above's), else your usual one --- */
+const qGDestType = t => { const c = t && qNear(t, x => x.gcal); return c ? c.gcal : qGTarget(); };
+const qGDest = l => ((qCfg().gmap || {})[l.id] || {}).want || qGDestType(qGet(l.type));
+function qGPickLogHtml() {
   if (!qGOn()) return '';
-  const cals = ((qCfg().gcal || {}).cals || []).filter(c => c.write), d = qGDestTypes(qEntTypes(e));
+  const cals = ((qCfg().gcal || {}).cals || []).filter(c => c.write), d = qGDestType(qFT());
   return `<label class="qgcalpick">Google Calendar<select data-eg>
     <option value="">${d === 'none' ? "Usual: don't send" : 'Usual: ' + esc(qGName(d))}</option>
-    ${cals.map(c => `<option value="${esc(c.id)}"${e.gcal === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
-    <option value="none"${e.gcal === 'none' ? ' selected' : ''}>Don't send this one</option></select></label>`;
+    ${cals.map(c => `<option value="${esc(c.id)}"${qF.want === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
+    <option value="none"${qF.want === 'none' ? ' selected' : ''}>Don't send this one</option></select></label>`;
 }
-function qGWant(l, from, to) {   // should this log be on Google, and as what
-  if (!l.quest || l.gsrc || l.draft || l.dateOnly || !l.start || !['due', 'running', 'done'].includes(qStateOf(l)) || l.day < from || l.day > to) return null;
-  const cal = qGDest(l); if (cal === 'none') return null;
-  const s = new Date(l.start), e = l.end ? new Date(l.end) : new Date(+s + Math.max(30, l.len || 0) * 6e4);
-  const ev = {summary: l.title, start: {dateTime: s.toISOString(), timeZone: qTZ()}, end: {dateTime: e.toISOString(), timeZone: qTZ()}, transparency: 'opaque'};
-  return {cal, ev, sig: [cal, l.title, s.toISOString(), e.toISOString()].join('|')};
+/* --- the date and times, the only thing the two sides share --- */
+const qGSigOf = (cal, dateOnly, day, s, e) => dateOnly ? cal + '|d|' + day : [cal, new Date(s).toISOString(), new Date(e).toISOString()].join('|');
+const qGEnd = l => l.end || new Date(+new Date(l.start) + Math.max(30, l.len || 0) * 6e4).toISOString();
+const qGSig = (l, cal) => qGSigOf(cal, l.dateOnly, l.day, l.start, qGEnd(l));
+const qGTimes = (l, span) => l.dateOnly ? {start: {date: l.day, dateTime: null, timeZone: null}, end: {date: qShift(l.day, span || 1), dateTime: null, timeZone: null}}
+  : {start: {dateTime: l.start, timeZone: qTZ(), date: null}, end: {dateTime: qGEnd(l), timeZone: qTZ(), date: null}};
+const qGLive = (l, from, to) => !!l && !l.draft && !l.noDue && !!l.start && ['due', 'running', 'done'].includes(qStateOf(l)) && l.day >= from && l.day <= to;
+const qGCanWrite = cal => { const c = ((qCfg().gcal || {}).cals || []).find(x => x.id === cal); return !c || !!c.write; };
+function qGOps(gm, from, to) {   // what changed here since the last sync
+  const ops = [];
+  qLogs().forEach(l => {
+    if (!qGLive(l, from, to)) return; const m = gm[l.id];
+    if (m && m.gid) { if (!m.gone && m.sig !== qGSig(l, m.cal) && m.no !== qGSig(l, m.cal) && qGCanWrite(m.cal)) ops.push({op: 'times', gid: m.gid, cal: m.cal, ref: l.id, ev: qGTimes(l, m.span)}); return; }
+    if (l.dateOnly || (m && m.no)) return;   // (only quests with a time make an event)
+    const cal = qGDest(l); if (cal === 'none') return;
+    const t = qGTimes(l); ops.push({op: 'insert', cal, ref: l.id, ev: {summary: l.title, start: {dateTime: t.start.dateTime, timeZone: qTZ()}, end: {dateTime: t.end.dateTime, timeZone: qTZ()}, transparency: 'opaque'}});
+  });
+  return ops;
 }
 const qGRange = () => [qShift(qToday(), -30), qShift(qToday(), 120)];
-function qGDirty() {   // anything waiting to go to Google?
-  if (!qGOn()) return false;
-  const gm = qCfg().gmap || {}, [from, to] = qGRange();
-  if (Object.keys(gm).some(id => !qGet(id))) return true;
-  return qLogs().some(l => { const w = qGWant(l, from, to), m = gm[l.id]; return w ? !m || m.sig !== w.sig : !!m; });
-}
+const qGDirty = () => qGOn() && qGOps(qCfg().gmap || {}, ...qGRange()).length > 0;   // anything waiting to go to Google?
 const qGSoon = () => { clearTimeout(qGTimer); qGTimer = setTimeout(() => qGSync(), 4000); };
-function qAfterLoad() { if (qGOn() && !qGBusy && qGDirty()) qGSoon(); }
+function qAfterLoad() { if (qNeedsConvert()) return qConvert(); if (qGOn() && !qGBusy && qGDirty()) qGSoon(); }
 
 async function qGSync(loud) {
-  if (!qGOn() || qGBusy || !owner) return;
+  if (!qGOn() || qGBusy || !owner || qNeedsConvert()) return;
   qGBusy = true; qGErr = '';
-  const [from, to] = qGRange(), c0 = qCfg(), gm = {...(c0.gmap || {})}, ops = [];
   try {
-    if (!c0.gcal.cals) await qGLoadCals(true);
-    // 1. what changed here: new logs, changed logs, and logs that are gone (or shouldn't be on Google any more)
-    Object.entries(gm).forEach(([id, m]) => { const l = qGet(id), w = l && qGWant(l, from, to);
-      if (!w || w.cal !== m.cal) ops.push({op: 'delete', gid: m.gid, cal: m.cal, ref: 'del:' + id}); });
-    qLogs().forEach(l => { const w = qGWant(l, from, to); if (!w) return; const m = gm[l.id];
-      if (!m || m.cal !== w.cal) ops.push({op: 'insert', cal: w.cal, ref: l.id, ev: w.ev});
-      else if (m.sig !== w.sig) ops.push({op: 'patch', gid: m.gid, cal: m.cal, ref: l.id, ev: w.ev}); });
-    // 2. send them, and get the picked calendars' events back
-    const r = await qGApi('sync', {blob: c0.gcal.blob, ops, cals: [...new Set([...qGCals(), ...Object.values(gm).map(m => m.cal)])], timeMin: new Date(from + 'T00:00').toISOString(), timeMax: new Date(to + 'T00:00').toISOString()});
+    if (!qCfg().gcal.cals) await qGLoadCals(true);
+    const [from, to] = qGRange(), gm0 = qCfg().gmap || {}, ch = {}, at = id => ch[id] || (qCfg().gmap || {})[id], ops = qGOps(gm0, from, to);
+    const sent = new Map(ops.map(o => { const l = qGet(o.ref); return [o.ref, qGSig(l, o.cal)]; }));
+    // 1. send them, and get the picked calendars' events back
+    const r = await qGApi('times', {blob: qCfg().gcal.blob, ops, cals: [...new Set([...qGCals(), ...Object.values(gm0).map(m => m.cal).filter(Boolean)])], timeMin: new Date(from + 'T00:00').toISOString(), timeMax: new Date(to + 'T00:00').toISOString()});
     for (const x of r.results) {
-      if (x.ref.startsWith('del:')) { delete gm[x.ref.slice(4)]; continue; }
-      const l = qGet(x.ref), w = l && qGWant(l, from, to);
-      if (x.error) { if (w && !gm[x.ref]) gm[x.ref] = {gid: '', cal: w.cal, sig: w.sig, failed: true}; continue; }   // Google said no: don't keep retrying
-      if (w) gm[x.ref] = {gid: x.gid, cal: x.cal, sig: w.sig, upd: x.updated};
+      const m = at(x.ref) || {}, sig = sent.get(x.ref);
+      if (x.gone) ch[x.ref] = {...m, gone: true};   // deleted in Google: the quest stays here
+      else if (x.error) ch[x.ref] = {...m, no: sig};   // Google said no: don't keep retrying these times
+      else { const l = qGet(x.ref); ch[x.ref] = {...m, gid: x.gid, cal: x.cal, sig, upd: x.updated, t: m.t || (l && l.title), no: undefined}; }
     }
-    // 3. your logs' Google copies that you moved in Google: the log moves here too
-    const moved = [];
-    r.events.filter(g => g.mine && gm[g.mine] && gm[g.mine].gid === g.id && g.updated > (gm[g.mine].upd || '') && !g.allDay).forEach(g => {
-      const l = qGet(g.mine); if (!l) return; const w = qGWant(l, from, to); if (!w || w.sig !== gm[l.id].sig) return;   // changed here too: EXPRO's version wins
-      const s = new Date(g.start.dateTime), e = new Date(g.end.dateTime), min = Math.max(1, Math.round((e - s) / 6e4));
-      const n = {...l, start: s.toISOString(), end: e.toISOString(), day: qDay(s), ...(qStateOf(l) === 'done' ? {minutes: min} : {len: min})};
-      moved.push(n); gm[l.id] = {...gm[l.id], sig: qGWant(n, from, to).sig, upd: g.updated};
+    // 2. events you moved in Google: their quests move here too
+    const moved = [], byG = new Map(Object.keys({...gm0, ...ch}).map(id => [id, at(id)]).filter(([, m]) => m && m.gid).map(([id, m]) => [m.cal + ':' + m.gid, id]));
+    r.events.forEach(g => {
+      const id = byG.get(g.cal + ':' + g.id), l = id && qGet(id), m = id && at(id); if (!l || !(g.updated > (m.upd || ''))) return;
+      const day = g.allDay ? g.start.date : qDay(new Date(g.start.dateTime)), span = g.allDay ? Math.max(1, qGap(day, g.end.date || qShift(day, 1))) : undefined;
+      const sig = qGSigOf(m.cal, g.allDay, day, g.allDay ? null : g.start.dateTime, g.allDay ? null : g.end.dateTime), next = {...m, upd: g.updated, t: g.title, span};
+      if (sig === m.sig || !qGLive(l, '0000', '9999') || qGSig(l, m.cal) !== m.sig) { ch[id] = next; return; }   // its times didn't change there, or they changed here too (here wins)
+      const len = g.allDay ? 0 : Math.max(1, Math.round((new Date(g.end.dateTime) - new Date(g.start.dateTime)) / 6e4)), was = qStateOf(l);
+      const n = {...l, day, start: g.allDay ? qAt(day, 720) : new Date(g.start.dateTime).toISOString(), end: g.allDay || was === 'running' ? null : new Date(g.end.dateTime).toISOString(), dateOnly: g.allDay || undefined,
+        ...(g.allDay ? {} : was === 'done' ? {minutes: len} : {len})};
+      moved.push(n); ch[id] = {...next, sig: qGSig(n, m.cal)};
     });
-    // 4. everything else on your calendars: shown, never changed
-    const show = new Set(qGCals()), claimed = new Set(qLogs().map(l => l.gsrc).filter(Boolean)), old = (qCfg().gcal || {}).showOld;
-    qGEvents = r.events.filter(g => !g.mine && show.has(g.cal) && !claimed.has(g.cal + ':' + g.id) && (old || !qGOldCopy(g))).map(g => {
+    // 3. everything on the calendars you picked that has no quest: shown, waiting for a home
+    const show = new Set(qGCals()), old = (qCfg().gcal || {}).showOld;
+    qGEvents = r.events.filter(g => show.has(g.cal) && (old || !qGOldCopy(g))).map(g => {
       const allDay = !!g.start.date, s = allDay ? new Date(g.start.date + 'T12:00') : new Date(g.start.dateTime), e = allDay ? null : new Date(g.end.dateTime);
-      return {id: 'g:' + g.cal + ':' + g.id, gsrc: g.cal + ':' + g.id, g: true, title: g.title, cal: g.cal, day: allDay ? g.start.date : qDay(s), start: s.toISOString(), end: e && e.toISOString(), dateOnly: allDay, span: allDay ? Math.max(1, qGap(g.start.date, g.end.date || qShift(g.start.date, 1))) : 1};
+      return {id: 'g:' + g.cal + ':' + g.id, gid: g.id, g: true, title: g.title, cal: g.cal, upd: g.updated, day: allDay ? g.start.date : qDay(s), start: s.toISOString(), end: e && e.toISOString(), dateOnly: allDay, span: allDay ? Math.max(1, qGap(g.start.date, g.end.date || qShift(g.start.date, 1))) : 1};
     });
-    await qPut([...moved, {...qCfg(), gmap: gm, gcal: {...qCfg().gcal, name: r.calendar || c0.gcal.name, last: new Date().toISOString()}}]);
-    if (loud) flash(`Synced with Google Calendar: ${ops.length} change${ops.length === 1 ? '' : 's'} sent, ${qGEvents.length} event${qGEvents.length === 1 ? '' : 's'} shown`);
+    const cfg = qCfg();
+    await qPut([...moved, {...cfg, gmap: {...(cfg.gmap || {}), ...ch}, gcal: {...cfg.gcal, name: r.calendar || cfg.gcal.name, last: new Date().toISOString()}}]);
+    if (loud) flash(`Synced with Google Calendar: ${ops.length} change${ops.length === 1 ? '' : 's'} sent`);
   } catch (e) { qGErr = e.message; if (loud || e.code === 'reconnect') flash('Google Calendar: ' + qGErr); }
   finally { qGBusy = false; if (page === 'expro') renderExpro(); }
 }
-// Google's events on a day (an all-day one that runs several days shows on each)
 // a copy of something logged in the old EXPRO (sleep, bathroom...): its label isn't a planned event's (those started "ev-")
 const qGOldCopy = g => !!g.old && !String(g.old).startsWith('ev-');
-const qGOnDay = k => { const claimed = new Set(qLogs().map(l => l.gsrc).filter(Boolean)); return qGEvents.filter(e => !claimed.has(e.gsrc) && (e.dateOnly ? k >= e.day && k < qShift(e.day, e.span) : e.day === k)); };   // (one you've logged as a quest shows as that quest)
+// Google's events on a day that have no quest yet (an all-day one that runs several days shows on each)
+const qGTaken = () => new Set(Object.entries(qCfg().gmap || {}).filter(([id, m]) => m.gid && qGet(id)).map(([, m]) => m.cal + ':' + m.gid));
+const qGOnDay = k => { const t = qGTaken(); return qGEvents.filter(e => !t.has(e.cal + ':' + e.gid) && (e.dateOnly ? k >= e.day && k < qShift(e.day, e.span) : e.day === k)); };
 
 /* --- connecting, and picking calendars --- */
 async function qGConnect() {
@@ -134,8 +136,8 @@ function qGPickHtml() {
   return `<div class="qov"><div class="qcard"><h2>Your Google calendars</h2>
     <label>Show in EXPRO</label><div class="qgcals">${p.cals.map(c => `<label class="chk"><input type="checkbox" data-qgcal="${esc(c.id)}"${c.on ? ' checked' : ''}><i style="background:${esc(c.color || '#888')}"></i>${esc(c.name)}</label>`).join('')}</div>
     <label class="chk"><input type="checkbox" id="qgOld"${p.old ? ' checked' : ''}> Show copies of things logged in the old EXPRO (sleep, bathroom, outfits...)</label>
-    ${w.length ? `<label>Your logs go to</label><select id="qgTarget">${w.map(c => `<option value="${esc(c.id)}"${c.id === p.target ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
-      <p class="mute qsmall">A type can send its logs somewhere else, or nowhere: its settings.</p>` : ''}
+    ${w.length ? `<label>New quests with a time go to</label><select id="qgTarget">${w.map(c => `<option value="${esc(c.id)}"${c.id === p.target ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      <p class="mute qsmall">A type can use another calendar, or none: its settings.</p>` : ''}
     <div class="xlbtns"><button class="go" data-act="qgocalsave">SAVE</button><button class="go2" data-act="qgocalx">CANCEL</button></div></div></div>`;
 }
 document.addEventListener('click', ev => {
@@ -152,7 +154,7 @@ document.addEventListener('click', ev => {
     qCfgSave({gcal: {...qCfg().gcal, cals: p.cals, target, showOld}}, 'Calendars saved').then(() => qGSync());
   }
   else if (a === 'qgooff') {
-    if (!confirm('Disconnect Google Calendar? Nothing is deleted in Google: the copies of your logs already there stay.')) return;
+    if (!confirm('Disconnect Google Calendar? Nothing changes in Google.')) return;
     qGEvents = []; qCfgSave({gcal: undefined, gmap: undefined}, 'Google Calendar disconnected');
   }
 });
@@ -165,13 +167,12 @@ function qGOnRender() {   // called whenever EXPRO draws
 }
 let qGTried = false;
 
-/* --- a Google event as a quest: the Log form, filled in from it. It becomes a log here (type, stars, EXP) and isn't shown
-       twice; the Google event itself is left exactly as it is. Its name is remembered: the next event named the same way
-       (numbers aside, "Session 23/30", "Session 24/30") starts on the same quest. --- */
+/* --- giving a Google event a home: the quest form, filled in from it. Its name in Google is remembered, so the next event
+       named the same way (numbers aside, "Session 23/30", "Session 24/30") starts with the same types. --- */
 const qGNorm = t => key(t || '').replace(/[0-9#/:.,()-]+/g, ' ').replace(/\s+/g, ' ').trim();
 function qGLogIt(g) {
   if (!g) return;
-  const prev = qLogs().filter(l => l.gtitle && qGNorm(l.gtitle) === qGNorm(g.title)).sort((a, b) => (b.logged || '').localeCompare(a.logged || ''))[0];
-  const q = (prev && qGet(prev.quest)) || qByName(qQuests(), g.title);
-  openModal('e', null, {title: q ? q.title : g.title, quest: q ? q.id : undefined, day: g.day, s: g.dateOnly ? '' : qHM(g.start), e: g.dateOnly || !g.end ? '' : qHM(g.end), gsrc: g.gsrc, gtitle: g.title});
+  const gm = qCfg().gmap || {}, prev = qLogs().filter(l => l.type && gm[l.id] && gm[l.id].t && qGNorm(gm[l.id].t) === qGNorm(g.title)).sort((a, b) => (b.logged || '').localeCompare(a.logged || ''))[0];
+  openModal('e', null, {title: g.title, type: prev ? prev.type : undefined, day: g.day, s: g.dateOnly ? '' : qHM(g.start), e: g.dateOnly || !g.end ? '' : qHM(g.end),
+    g: {cal: g.cal, gid: g.gid, upd: g.upd, t: g.title, span: g.dateOnly ? g.span : undefined, sig: qGSigOf(g.cal, g.dateOnly, g.day, g.start, g.end)}});
 }

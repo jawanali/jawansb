@@ -1,10 +1,13 @@
-/* ===== EXPRO, part 1: TYPES, QUESTS and LOGS (only your login gets this code; see /api/expro in src/worker.js).
-   TYPE  {kind "type", name, parent (type id), color (none = automatic), fields: [{id, name, kind, options, unit}], pub, drain}
-         Nested like folders: Health > Workout > Strength. A sub-type asks for its parents' fields too, and is drawn in its
-         top type's color, a little darker at each level, unless you pick one.
-   QUEST {kind "quest", title, types: [type ids] (it can sit in several folders), parents: [quest ids] (it's a sidequest of those),
-          pub (true / false / none = its type's), drain, repeat {per 'd' | 'w', n}, archived}
-   LOG   an EXP item (no kind): one time you did, are doing or will do a quest. See the top of public/app.js.
+/* ===== EXPRO, part 1: TYPES and QUESTS (only your login gets this code; see /api/expro in src/worker.js).
+   TYPE  {kind "type", name, parent (type id), color (none = automatic), fields: [{id, name, kind, options, unit}], pub, drain,
+          repeat {per 'd' | 'w', n}, games: [video game ids], gcal, archived}
+         Levels, as deep as you like: Type 1 Health > Type 2 Exercise > Type 3 Lift > Type 4 Bench. Each level asks for its own
+         fields on top of the ones above it, and is drawn in its Type 1's color, a little darker each time, unless you pick one.
+   QUEST an EXP item (no kind): one thing you did, are doing or will do. It has a type and a date; nothing else has an ID.
+         {type (id of its deepest type), path (the type names, top first), name (yours, optional), title (name, or the last type's),
+          day, start, end, dateOnly, noDue (open until you say it's done), len, minutes, bonus (EXP added when it's finished),
+          state, worked, rating, f (field answers by field id), parts, ...}. See the top of public/app.js.
+   PARTS what's inside a quest, added whenever you like (Bench inside Lift): [{k, type, name, done, at, f, note, + path, label, vals}].
    Field kinds: text, number (unit), choice (a dropdown whose list grows), multi (pick several), tags (chips), sets (weight x reps), date. */
 
 const qId = p => p + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -23,10 +26,8 @@ const qHMmin = s => { const [h, m] = (s || '').split(':').map(Number); return is
 
 /* --- reading --- */
 const qTypes = () => all.filter(x => x.kind === 'type');
-const qQuests = () => all.filter(x => x.kind === 'quest');
-const qLogs = () => all.filter(x => isLog(x) && x.quest);
+const qLogs = () => all.filter(isLog);
 const qGet = id => id ? all.find(x => x.id === id) : null;
-const qByName = (l, n) => l.find(x => key(x.name || x.title || '') === key(n.trim()));
 const qKids = p => qTypes().filter(t => (t.parent || null) === (p || null)).sort((a, b) => a.name.localeCompare(b.name));
 const qChain = t => { const l = []; for (let x = t, n = 0; x && n < 20; x = qGet(x.parent), n++) l.unshift(x); return l; };   // top type first
 const qPath = t => qChain(t).map(x => x.name).join(' / ');
@@ -45,36 +46,18 @@ function qColor(t) {
   return p && p !== t ? qDarker(qColor(p)) : auto('types' + t.name);
 }
 function qColorsInto(tc) { qTypes().forEach(t => { tc[key(t.name)] = qColor(t); }); }   // app.js: chips and the board use these
-// logs whose saved type colors are out of date (after a type's color or name changed)
-function qRetint() {
-  const byName = new Map(qTypes().map(t => [key(t.name), qColor(t)]));
-  return qLogs().filter(l => (l.types || []).length).map(l => { const tc = Object.fromEntries(l.types.map(n => [n, byName.get(key(n)) || (l.tc || {})[n]]).filter(x => x[1]));
-    return JSON.stringify(tc) === JSON.stringify(l.tc || {}) ? null : {...l, tc}; }).filter(Boolean);
-}
 const qChipStyle = t => { const c = qColor(t); return `background:${c};color:${ink(c)}`; };
 
-/* --- quests --- */
-const qSubs = id => qQuests().filter(q => (q.parents || []).includes(id)).sort((a, b) => (a.created || '').localeCompare(b.created || ''));
-const qTops = q => { const l = [], seen = new Set(); (function up(x) { if (!x || seen.has(x.id)) return; seen.add(x.id); const ps = (x.parents || []).map(qGet).filter(Boolean); if (!ps.length) l.push(x); ps.forEach(up); })(q); return l; };
-// a quest's types: its own, else its parent quests' (a sidequest is tagged like its quest unless you say otherwise)
-function qTypeIds(q, seen = new Set()) {
-  if (!q || seen.has(q.id)) return []; seen.add(q.id);
-  if ((q.types || []).length) return q.types.filter(qGet);
-  return [...new Set((q.parents || []).flatMap(p => qTypeIds(qGet(p), seen)))];
-}
-const qTypesOf = q => qTypeIds(q).map(qGet).filter(Boolean);
-// every field a quest's logs ask for: each type's own and its parents' (top first), once each
-function qFields(q) {
-  const seen = new Set(), out = [];
-  qTypesOf(q).forEach(t => qChain(t).forEach(x => (x.fields || []).forEach(f => { if (!seen.has(f.id)) { seen.add(f.id); out.push({...f, from: x}); } })));
-  return out;
-}
-const qDrain = q => !!q && (q.drain || qTypesOf(q).some(t => qChain(t).some(x => x.drain)));
-const qTypePub = t => { const c = qChain(t).reverse().find(x => x.pub != null); return c ? c.pub : false; };   // a type's public setting, or the nearest parent's
-const qPubDefault = q => !q ? false : q.pub != null ? q.pub : qTypesOf(q).some(qTypePub);
-const qLogsOf = id => qLogs().filter(l => l.quest === id);
-const qUsual = q => { const l = qLogsOf(q.id).filter(x => x.state === 'done' && !x.dateOnly && x.minutes).slice(-5); return l.length ? Math.round(l.reduce((s, x) => s + x.minutes, 0) / l.length) : 60; };
+/* --- what a type asks for, and how it behaves (its own setting, else the nearest level above that has one) --- */
+const qNear = (t, f) => qChain(t).reverse().find(f);
+const qFields = t => t ? qChain(t).flatMap(x => (x.fields || []).map(f => ({...f, from: x}))) : [];   // every level's fields, top first
+const qDrain = t => qChain(t).some(x => x.drain);
+const qTypePub = t => { const c = qNear(t, x => x.pub != null); return c ? c.pub : false; };
 const qStateOf = l => l.state || 'done';
+// every quest of a type or anything under it, and quests with one of those inside them
+const qHas = (l, under) => under.has(l.type) || (l.parts || []).some(p => under.has(p.type));
+const qLogsOf = id => { const u = qUnder(id); return qLogs().filter(l => qHas(l, u)); };
+const qUsual = t => { const l = qLogsOf(t.id).filter(x => x.state === 'done' && !x.dateOnly && x.minutes).slice(-5); return l.length ? Math.round(l.reduce((s, x) => s + x.minutes, 0) / l.length) : 60; };
 
 /* --- EXPRO's private settings: one record (Google Calendar, which streaks are important, what's folded away) --- */
 const qCfg = () => all.find(x => x.id === 'qcfg') || {id: 'qcfg', kind: 'qcfg', is_public: false};
@@ -95,29 +78,28 @@ async function qDel(ids, msg) {
   flash(msg || `Deleted ${old.length}`, old); await load();
 }
 
-/* --- a log's fields from its quest: its title, types (names and colors, so visitors see them too), and whether it drains EXP --- */
-function qStamp(q, log = {}) {
-  const ts = qTypesOf(q), tops = qTops(q).filter(t => t.id !== q.id);
-  return {quest: q.id, title: q.title, types: ts.map(t => t.name), tc: Object.fromEntries(ts.map(t => [t.name, qColor(t)])),
-    drain: qDrain(q) || undefined, parentTitle: tops.length ? tops.map(t => t.title).join(', ') : undefined};
+/* --- what a quest carries from its types, so visitors see it too: the names, the colors, what's inside it in words --- */
+const qValText = (f, v) => f.kind === 'sets' ? v.map(s => `${s.w}${s.w !== '' && s.r !== '' ? 'x' : ''}${s.r}`).join(', ') : [].concat(v).join(', ') + (f.unit ? ' ' + f.unit : '');
+const qTagsOut = (fds, vals) => { const out = {}; fds.filter(f => f.kind === 'tags').forEach(f => { const v = (vals || {})[f.id]; if (v && v.length) out[f.name] = [...(out[f.name] || []), ...v]; }); return Object.keys(out).length ? out : undefined; };
+function qStamp(l) {
+  const t = qGet(l.type), chain = qChain(t), above = new Set(chain.map(x => x.id)), tc = {};
+  const parts = (l.parts || []).map(p => {
+    const c = qGet(p.type) ? qChain(qGet(p.type)) : chain, own = c.filter(x => !above.has(x.id)), fds = own.flatMap(x => x.fields || []);
+    own.forEach(x => { tc[x.name] = qColor(x); });
+    return {...p, path: c.map(x => x.name), label: p.name || (own.length ? own.map(x => x.name).join(' / ') : 'Item'),
+      vals: fds.filter(f => p.f && p.f[f.id] != null && f.kind !== 'tags').map(f => qValText(f, p.f[f.id])).join(', ') || undefined, tags: qTagsOut(fds, p.f)};
+  });
+  if (!t) return {title: l.name || l.title || 'Untitled', parts: parts.length ? parts : undefined};
+  chain.forEach(x => { tc[x.name] = qColor(x); });
+  return {type: t.id, path: chain.map(x => x.name), types: chain.map(x => x.name), tc, title: l.name || t.name, drain: qDrain(t) || undefined, parts: parts.length ? parts : undefined};
 }
-// a log as it shows on the calendar
+// quests whose stamped names or colors are out of date (after a type was renamed, moved or recolored)
+const qRestamp = () => all.filter(x => !x.kind && x.type && qGet(x.type)).map(l => { const n = {...l, ...qStamp(l)}; return JSON.stringify(n) === JSON.stringify(l) ? null : n; }).filter(Boolean);
+
+// a quest as it shows on the calendar
 const qLogMin = l => l.dateOnly || !l.start ? null : qMin(l.start);
 const qLogLen = l => { const s = qStateOf(l); if (s === 'running') return Math.max(15, Math.round((Date.now() - new Date(l.start)) / 6e4)); return l.end ? Math.max(1, Math.round((new Date(l.end) - new Date(l.start)) / 6e4)) : l.len || l.minutes || 30; };
-// open = due (or running), not finished: shown on every day before it's due, so you can chip away at it
-// a sidequest's log always sits under a log of its quest: one on the same day, or one still open while it's open too.
-// Logs made on their own (or whose quest's log was deleted) get tied, or untied, here; renderExpro saves what changed.
-function qAdoptFix() {
-  const L = qLogs().filter(l => !l.draft), open = l => ['due', 'running'].includes(qStateOf(l)), out = [];
-  const above = (p, l) => { for (let x = p, n = 0; x && n < 30; x = qGet(x.parentLog), n++) if (x.id === l.id) return true; return false; };
-  L.forEach(l => {
-    if (l.parentLog && qGet(l.parentLog)) return;
-    const q = qGet(l.quest), ps = q ? q.parents || [] : [];
-    const c = ps.length ? L.filter(p => p.id !== l.id && ps.includes(p.quest) && !['archived', 'failed'].includes(qStateOf(p)) && (p.day === l.day || (open(p) && open(l))) && !above(p, l))
-      .sort((a, b) => Math.abs(qGap(a.day, l.day)) - Math.abs(qGap(b.day, l.day)))[0] : null;
-    if (c) out.push({...l, parentLog: c.id, parentTitle: c.title});
-    else if (l.parentLog) out.push({...l, parentLog: undefined});
-  });
-  return out;
-}
-const qOpen = () => qLogs().filter(l => ['due', 'running'].includes(qStateOf(l)) && !l.draft).sort((a, b) => (a.day || '').localeCompare(b.day || ''));
+// open = due, running, or with no due date: on your list every day until you say it's done
+const qNoDue = l => !!l.noDue && qStateOf(l) === 'due';
+const qOpen = () => qLogs().filter(l => ['due', 'running'].includes(qStateOf(l))).sort((a, b) => qNoDue(a) - qNoDue(b) || (qStateOf(b) === 'running') - (qStateOf(a) === 'running') || (a.day || '').localeCompare(b.day || ''));
+const qPartsDone = l => (l.parts || []).filter(p => p.done).length;

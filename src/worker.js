@@ -14,7 +14,7 @@
 const OWNER = 'jawanali@gmail.com';
 // EXPRO's code: kept out of public/ and bundled into this server as text, so only your login can get it (/api/expro)
 import q1 from './expro/q-model.js'; import q2 from './expro/q-set.js'; import q3 from './expro/q-log.js'; import q4 from './expro/q-cal.js';
-import q5 from './expro/q-google.js'; import q6 from './expro/q-mood.js'; import q7 from './expro/q-streak.js'; import q8 from './expro/q-page.js'; import q9 from './expro/q-fresh.js'; import q10 from './expro/q-inp.js'; import q11 from './expro/q-inp-tags.js'; import q12 from './expro/q-inp-hub.js'; import q13 from './expro/q-inp-memo.js'; import q14 from './expro/q-game.js';
+import q5 from './expro/q-google.js'; import q6 from './expro/q-mood.js'; import q7 from './expro/q-streak.js'; import q8 from './expro/q-page.js'; import q9 from './expro/q-convert.js'; import q10 from './expro/q-inp.js'; import q11 from './expro/q-inp-tags.js'; import q12 from './expro/q-inp-hub.js'; import q13 from './expro/q-inp-memo.js'; import q14 from './expro/q-game.js';
 const EXPRO_CODE = [q1, q2, q3, q4, q5, q6, q7, q14, q8, q9, q10, q11, q12, q13].join('\n;\n');
 const FROM_ADDR = 'newsletter@jawansb.com';
 const LIST = 'Newsletter';   // the name of the subscriber list (a "segment") in Resend; made automatically if missing
@@ -89,7 +89,7 @@ const confirmEmail = link => `<div style="background:#313E50;padding:40px 16px;f
        /api/gcal/start     (you) the Google "allow EXPRO" page to send you to
        /api/gcal/callback  Google sends you back here; on to /expro with the locked pass
        /api/gcal/calendars (you) your calendars, to pick which ones EXPRO shows
-       /api/gcal/sync      (you) make the changes EXPRO sends, then return the picked calendars' events in a date range --- */
+       /api/gcal/times     (you) make new events and move existing ones (date and times only), then return the picked calendars' events in a date range --- */
 // events on any of your calendars, and the list of calendars you have (names and colors only)
 const GCAL_SCOPE = 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly';
 const GAPI = 'https://www.googleapis.com/calendar/v3';
@@ -147,7 +147,8 @@ async function gcal(req, env, u, p, body) {
       return Response.redirect(o + '/expro#gcal=' + await gLock(env, t.refresh_token), 303);
     } catch (e) { return Response.redirect((okOrigin(o) ? o : 'https://jawansb.com') + '/expro#gcalerr=' + encodeURIComponent(e.message), 303); }
   }
-  if ((p === 'gcal/sync' || p === 'gcal/calendars') && req.method === 'POST') {
+  if (p === 'gcal/sync') return json({error: 'EXPRO was updated: reload the page'}, 409);   // a tab left open from before version 0.0.6
+  if ((p === 'gcal/times' || p === 'gcal/calendars') && req.method === 'POST') {
     if (!await isOwner(req)) return json({error: 'Log in first.'}, 401);
     let tok;
     try { tok = (await gToken(env, {grant_type: 'refresh_token', refresh_token: await gUnlock(env, body.blob || '')})).access_token; }
@@ -159,25 +160,26 @@ async function gcal(req, env, u, p, body) {
       return json({ok: true, calendars: (l.items || []).filter(c => !c.deleted).map(c => ({id: c.primary ? 'primary' : c.id, name: c.summaryOverride || c.summary, color: c.backgroundColor,
         write: ['owner', 'writer'].includes(c.accessRole), shown: !!c.selected, primary: !!c.primary}))});
     }
-    // SAFETY: EXPRO only ever changes or deletes events it made itself (they carry its hidden label "jsbq").
-    // Before any change or deletion the event is read from Google; anything without the label is refused, so nothing
-    // else on your calendars can be touched from here.
-    const ours = async (c, gid) => { try { const g = await gFetch(tok, 'GET', c + '/events/' + encodeURIComponent(gid)); return !!(g.extendedProperties && g.extendedProperties.private && g.extendedProperties.private.jsbq); } catch (e) { return null; } };
+    // SAFETY: this can make a new event, and change the date and times of one that exists. Nothing else: whatever is asked,
+    // only start and end are passed on to Google, and there is no way to rename or delete an event from here.
+    const when = t => { const o = {}; ['date', 'dateTime', 'timeZone'].forEach(k => { if (t && k in t) o[k] = t[k]; }); return o; };
     const results = [];
     for (const op of (body.ops || []).slice(0, 200)) {   // EXPRO's changes, in order
       try {
         const c = gCal(op.cal);   // the calendar it's on (or goes to)
         if (op.op === 'insert') {
           const ev = {...op.ev, extendedProperties: {private: {jsbq: String(op.ref)}}};
-          const g = await gFetch(tok, 'POST', c + '/events', ev); results.push({ref: op.ref, gid: g.id, updated: g.updated, cal: op.cal});
+          // already made once (the answer got lost on the way back)? Use that one, never a second copy
+          const was = ((await gFetch(tok, 'GET', c + '/events?' + new URLSearchParams({privateExtendedProperty: 'jsbq=' + op.ref, maxResults: '1'}))).items || []).find(x => x.status !== 'cancelled');
+          const g = was ? await gFetch(tok, 'PATCH', c + '/events/' + encodeURIComponent(was.id) + '?sendUpdates=none', {start: when(op.ev.start), end: when(op.ev.end)}) : await gFetch(tok, 'POST', c + '/events?sendUpdates=none', ev);
+          results.push({ref: op.ref, gid: g.id, updated: g.updated, cal: op.cal});
         }
-        else if (op.op === 'patch' || op.op === 'delete') {
-          const mine = await ours(c, op.gid);
-          if (mine === null) { results.push({ref: op.ref, gone: true}); continue; }   // already gone from Google
-          if (!mine) { results.push({ref: op.ref, error: 'not made by EXPRO: left alone'}); continue; }
-          if (op.op === 'patch') { const ev = {...op.ev}; delete ev.extendedProperties; const g = await gFetch(tok, 'PATCH', c + '/events/' + encodeURIComponent(op.gid), ev); results.push({ref: op.ref, gid: g.id, updated: g.updated, cal: op.cal}); }
-          else { await gFetch(tok, 'DELETE', c + '/events/' + encodeURIComponent(op.gid)); results.push({ref: op.ref, gone: true}); }
+        else if (op.op === 'times') {
+          const at = c + '/events/' + encodeURIComponent(op.gid), cur = await gFetch(tok, 'GET', at).catch(e => { if (/not found|said 404/i.test(e.message)) return {}; throw e; });
+          if (!cur.id || cur.status === 'cancelled') { results.push({ref: op.ref, gone: true}); continue; }   // deleted in Google
+          const g = await gFetch(tok, 'PATCH', at + '?sendUpdates=none', {start: when(op.ev.start), end: when(op.ev.end)}); results.push({ref: op.ref, gid: g.id, updated: g.updated, cal: op.cal});
         }
+        else results.push({ref: op.ref, error: 'not allowed'});
       } catch (e) { results.push({ref: op.ref, error: e.message}); }
     }
     const events = [], read = [], failed = [];

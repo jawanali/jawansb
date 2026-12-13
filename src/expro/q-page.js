@@ -1,67 +1,74 @@
 /* ===== EXPRO, part 5: THE PAGE (loads last). Library on the left, what's open and the calendar in the middle, numbers on the right.
-   - LIBRARY: every quest in its type folders (Type > Type > Quest > Sidequest). Drag a quest onto the calendar, or tap it
-     to log it or plan it. The gear on a type or quest opens its settings.
-   - OPEN: everything due or running, on every day until it's done, so you can work on it (or its sidequests) any time.
-     Repeating quests show here too while they still need doing.
-   - SETUP: the library, big, for making your types and quests. It opens by itself until you have a type. --- */
+   - LIBRARY: your types, level by level. Drag one onto the calendar, or tap it to log it, start it, plan it or see its history.
+     The gear opens its settings. Searching finds types, and your quests by name, notes or anything in their fields.
+   - HISTORY: every time you did a type, or anything under it, newest first.
+   - OPEN: everything due or running, every day until it's done; things with no due date sit at the end until you say so.
+     Repeating types show here too while they still need doing.
+   - SETUP: the library, big, for making your types. It opens by itself until you have one. --- */
 
 const exproTheme = () => { const h = new Date().getHours(); return h >= 5 && h < 17 ? 'xplight' : 'exp'; };   // app.js: light from 5am to 5pm
-let qSetup = false, qLibOpen = new Set(), qLibQ = '', qLibPick = null, qThemeT = 0, qWTop = null;
+let qSetup = false, qLibOpen = new Set(), qLibQ = '', qLibPick = null, qThemeT = 0, qWTop = null, qHist = null, qHistQ = '';
 
 /* --- the library --- */
+const qTextOf = l => key([l.title, ...(l.path || []), l.desc || '', ...Object.values(l.tags || {}).flat(), ...qFields(qGet(l.type)).filter(f => l.f && l.f[f.id] != null).map(f => qValText(f, l.f[f.id])),
+  ...(l.parts || []).flatMap(p => [p.label, ...(p.path || []), p.vals || '', p.note || '', ...Object.values(p.tags || {}).flat()])].join(' '));
 function qLibHtml(big) {
   const s = key(qLibQ.trim());
-  if (s) {   // searching: a flat list with where each one lives
-    const hits = qQuests().filter(q => key(q.title).includes(s)).sort((a, b) => a.title.localeCompare(b.title)).slice(0, 40);
-    const th = qTypes().filter(t => key(t.name).includes(s)).slice(0, 10);
-    return `${th.map(t => qTypeRow(t, 0, big)).join('')}${hits.map(q => qQuestRow(q, 0, [q.title, ...qTypesOf(q).map(qPath)].slice(1).join(' · '))).join('') || (th.length ? '' : '<p class="mute qsmall">Nothing by that name.</p>')}`;
+  if (s && !big) {   // searching: types by name, then quests by anything in them
+    const th = qTypes().filter(t => key(t.name).includes(s)).sort((a, b) => qPath(a).localeCompare(qPath(b))).slice(0, 12), hits = qLogs().filter(l => qTextOf(l).includes(s)).sort((a, b) => (b.start || '').localeCompare(a.start || ''));
+    return `${th.map(t => qTypeRow(t, 0, false, true)).join('')}${hits.length ? `<p class="qh qhitsh">QUESTS (${hits.length})</p>${hits.slice(0, 30).map(qHitHtml).join('')}` : th.length ? '' : '<p class="mute qsmall">Nothing by that name.</p>'}`;
   }
-  const loose = qQuests().filter(q => !qTypeIds(q).length && !(q.parents || []).length);
-  return qKids(null).map(t => qTypeRow(t, 0, big)).join('') + (loose.length ? `<div class="qlt"><div class="qltr"><span class="qsw" style="background:#888"></span><b>No type</b></div>${loose.map(q => qQuestRow(q, 1)).join('')}</div>` : '');
+  const arch = qTypes().filter(t => t.archived), none = qLogs().filter(l => !qGet(l.type));
+  return qKids(null).filter(t => !t.archived).map(t => qTypeRow(t, 0, big)).join('') + (none.length ? `<p class="qh qhitsh">NO TYPE</p>${none.map(qHitHtml).join('')}` : '')
+    + (arch.length ? `<p class="mute qsmall qarch">Archived: ${arch.map(t => `<button class="link" data-act="qltype" data-v="${t.id}">${esc(t.name)}</button>`).join(', ')}</p>` : '');
 }
-function qTypeRow(t, d, big) {
-  const open = qLibOpen.has(t.id) || big, inside = qQuests().filter(q => (q.types || []).includes(t.id) && !(q.parents || []).length).sort((a, b) => a.title.localeCompare(b.title));
-  const n = qQuests().filter(q => qTypeIds(q).some(id => qUnder(t.id).has(id))).length;
-  return `<div class="qlt" style="--d:${d}"><div class="qltr"><button class="qltn" data-act="qltog" data-v="${t.id}"><span class="qcar">${open ? '-' : '+'}</span><span class="qsw" style="background:${qColor(t)}"></span><b>${esc(t.name)}</b><small>${n || ''}</small></button>
+const qHitHtml = l => `<button class="qhit" style="--c:${qColorOfLog(l)}" data-act="${qNoDue(l) ? 'qcedit' : 'qcgoto'}" data-v="${l.id}"><b>${esc(l.title)}</b><small>${qNoDue(l) ? 'no due date' : qFmt(l.day, {month: 'short', day: 'numeric', year: 'numeric'})}</small></button>`;
+function qTypeRow(t, d, big, flat) {
+  const kids = flat ? [] : qKids(t.id).filter(x => !x.archived), open = !flat && (big || qLibOpen.has(t.id)), L = qLogsOf(t.id).filter(l => qStateOf(l) === 'done'), last = L.reduce((m, l) => l.day > m ? l.day : m, ''), on = qLibPick === t.id && !big;
+  return `<div class="qlt" style="--d:${d}"><div class="qltr${on ? ' on' : ''}" draggable="true" data-qtype="${t.id}">${kids.length && !big ? `<button class="qcar" data-act="qltog" data-v="${t.id}" aria-label="${open ? 'Close' : 'Open'}">${open ? '-' : '+'}</button>` : '<span class="qcar"></span>'}
+      <button class="qltn" data-act="${big ? 'qltype' : 'qlpick'}" data-v="${t.id}" title="${esc(qPath(t))}"><span class="qsw" style="background:${qColor(t)}"></span><b>${esc(flat ? qPath(t) : t.name)}</b><small>${L.length ? `${L.length}${last ? ', ' + qFmt(last, {month: 'short', day: 'numeric'}) : ''}` : ''}</small></button>
       <button class="ib qgear" data-act="qltype" data-v="${t.id}" title="${esc(t.name)}: settings" aria-label="Settings">${Q_GEAR}</button></div>
-    ${open ? `<div class="qlin">${qKids(t.id).map(x => qTypeRow(x, d + 1, big)).join('')}${inside.filter(q => !q.archived).map(q => qQuestRow(q, d + 1)).join('')}
-      ${inside.some(q => q.archived) ? `<p class="mute qsmall qarch">Archived: ${inside.filter(q => q.archived).map(q => `<button class="link" data-act="qlquest" data-v="${q.id}">${esc(q.title)}</button>`).join(', ')}</p>` : ''}
-      <div class="qladd qladdin"><button class="link" data-act="qlnewq" data-v="${t.id}">+ Quest in ${esc(t.name)}</button><button class="link" data-act="qlnewt" data-v="${t.id}">+ Type inside ${esc(t.name)}</button></div></div>` : ''}</div>`;
-}
-function qQuestRow(q, d, where) {
-  const subs = qSubs(q.id).filter(x => !x.archived), open = qLibOpen.has(q.id), last = qLogsOf(q.id).filter(l => qStateOf(l) === 'done').sort((a, b) => (b.start || '').localeCompare(a.start || ''))[0];
-  return `<div class="qlq" style="--d:${d}"><div class="qlqr${qLibPick === q.id ? ' on' : ''}" draggable="true" data-qquest="${q.id}">
-      ${subs.length ? `<button class="qcar" data-act="qltog" data-v="${q.id}" aria-label="Sidequests">${open ? '-' : '+'}</button>` : '<span class="qcar"></span>'}
-      <button class="qlqn" data-act="qlpick" data-v="${q.id}"><b>${esc(q.title)}</b><small>${where ? esc(where) : last ? 'last ' + qFmt(last.day, {month: 'short', day: 'numeric'}) : ''}${q.drain ? ' · drains' : ''}${q.repeat ? ` · ${q.repeat.n} a ${q.repeat.per === 'd' ? 'day' : 'week'}` : ''}</small></button>
-      <button class="ib qgear" data-act="qlquest" data-v="${q.id}" title="${esc(q.title)}: settings" aria-label="Settings">${Q_GEAR}</button></div>
-    ${qLibPick === q.id ? `<div class="qlact"><button class="go2" data-act="qllog" data-v="${q.id}">LOG IT</button><button class="go2" data-act="qlstart" data-v="${q.id}">START NOW</button><button class="go2" data-act="qlplan" data-v="${q.id}">PLAN IT</button><button class="link" data-act="qlsub" data-v="${q.id}">+ Sidequest</button></div>` : ''}
-    ${open ? subs.map(x => qQuestRow(x, d + 1)).join('') : ''}</div>`;
+    ${on ? `<div class="qlact"><button class="go2" data-act="qllog" data-v="${t.id}">LOG IT</button><button class="go2" data-act="qlstart" data-v="${t.id}">START NOW</button><button class="go2" data-act="qlplan" data-v="${t.id}">PLAN IT</button><button class="go2" data-act="qlhist" data-v="${t.id}">HISTORY</button><button class="link" data-act="qlnewt" data-v="${t.id}">+ Type inside</button></div>` : ''}
+    ${open ? `<div class="qlin">${kids.map(x => qTypeRow(x, d + 1, big)).join('')}${big ? `<div class="qladd qladdin"><button class="link" data-act="qlnewt" data-v="${t.id}">+ Type inside ${esc(t.name)}</button></div>` : ''}</div>` : ''}</div>`;
 }
 
-/* --- open: due, running, and repeating ones not done yet --- */
+/* --- history: a type (and everything under it) across the dates --- */
+function qHistHtml() {
+  const t = qGet(qHist); if (!t) return '';
+  const u = qUnder(t.id), all0 = qLogsOf(t.id).filter(l => !['due', 'archived'].includes(qStateOf(l))), k = key(qHistQ.trim()), L = all0.filter(l => !k || qTextOf(l).includes(k)).sort((a, b) => (b.start || '').localeCompare(a.start || ''));
+  const s = agg(L), min = L.filter(l => qStateOf(l) === 'done').reduce((n, l) => n + (l.minutes || 0), 0);
+  // a quest of this type: its own answers; one that has this type inside it: just those parts
+  const row = l => { const own = u.has(l.type), parts = (l.parts || []).filter(p => own || u.has(p.type)), vals = own ? qFields(qGet(l.type)).filter(f => l.f && l.f[f.id] != null).map(f => qValText(f, l.f[f.id])).join(', ') : '';
+    return `<button class="qhr ${qStateOf(l)}" style="--c:${qColorOfLog(l)}" data-act="qcgoto" data-v="${l.id}"><span>${qFmt(l.day, {month: 'short', day: 'numeric'})}${l.day.slice(0, 4) !== qToday().slice(0, 4) ? ', ' + l.day.slice(0, 4) : ''}</span>
+      <span><b>${esc(l.title)}</b>${own && l.type !== t.id ? `<small>${esc(l.path.slice(qChain(t).length).join(' / '))}</small>` : ''}${vals ? `<small>${esc(vals)}</small>` : ''}${parts.map(p => `<small><i>${esc(p.label)}</i> ${esc([p.vals, p.note].filter(Boolean).join(' · '))}</small>`).join('')}${own && l.desc ? `<small>${esc(l.desc.slice(0, 160))}</small>` : ''}</span>
+      <span>${l.dateOnly && !l.minutes ? '' : dur(minsOf(l))}${l.rating ? `<br>${l.rating} / 5` : ''}</span></button>`; };
+  return `<div class="qhist" style="--c:${qColor(t)}"><div class="qboxh"><h4>${esc(qPath(t))}</h4><button class="link" data-act="qlhistx">Close</button></div>
+    <p class="mute qsmall" id="qHistN">${qHistSum(L, s, min)}</p><input id="qHistQ" placeholder="Search in ${esc(t.name)}" value="${esc(qHistQ)}" autocomplete="off">
+    <div class="qhl" id="qHistL">${L.map(row).join('') || '<p class="mute qsmall">Nothing yet.</p>'}</div></div>`;
+}
+const qHistSum = (L, s, min) => `${L.length} time${L.length === 1 ? '' : 's'}${min ? ', ' + dur(min) : ''}, ${s.exp} EXP${s.qol ? `, ${s.qol.toFixed(2)} quality of life` : ''}`;
+
+/* --- open: due, running, repeating ones not done yet, and things with no due date --- */
 function qOpenHtml() {
-  const t = qToday(), l = qOpen(), ids = new Set(l.map(x => x.id)), reps = qQuests().filter(q => q.repeat && !q.archived).map(q => {
+  const t = qToday(), l = qOpen(), reps = qTypes().filter(q => q.repeat && !q.archived).map(q => {
     const from = q.repeat.per === 'd' ? t : qMon(t), n = qLogsOf(q.id).filter(x => qStateOf(x) === 'done' && x.day >= from && x.day <= t).length;
     return n < q.repeat.n ? {q, n} : null; }).filter(Boolean);
   if (!l.length && !reps.length) return '';
-  // a quest's open sidequests sit under it, folded away until you open them
-  // (a sidequest whose quest is already done still sits under that quest, shown as done)
-  const kidsOf = x => l.filter(y => y.parentLog === x.id), heads = [...new Set(l.filter(x => x.parentLog && !ids.has(x.parentLog)).map(x => x.parentLog))].map(qGet).filter(Boolean);
-  const tops = [...heads, ...l.filter(x => !x.parentLog || !(ids.has(x.parentLog) || heads.some(h => h.id === x.parentLog)))].sort((a, b) => (a.day || '').localeCompare(b.day || ''));
-  const subsOf = x => { const q = qGet(x.quest), s = q ? qSubs(q.id) : []; if (!s.length) return ''; const k = qLogs().filter(y => y.parentLog === x.id || y.of === x.id); const done = s.filter(sq => k.some(y => y.quest === sq.id && qStateOf(y) === 'done')).length; return `${done} of ${s.length} sidequests done`; };
-  const when = x => qStateOf(x) === 'running' ? 'running since ' + qClock(qLogMin(x)) : x.day < t ? 'overdue, ' + qFmt(x.day, {month: 'short', day: 'numeric'}) : x.day === t ? 'today' + (x.dateOnly ? '' : ', ' + qClock(qLogMin(x))) : 'due ' + qFmt(x.day, {weekday: 'short', month: 'short', day: 'numeric'});
+  const when = x => qStateOf(x) === 'running' ? 'running since ' + qClock(qLogMin(x)) : qNoDue(x) ? 'since ' + qFmt(x.day, {month: 'short', day: 'numeric'}) : x.day < t ? 'overdue, ' + qFmt(x.day, {month: 'short', day: 'numeric'}) : x.day === t ? 'today' + (x.dateOnly ? '' : ', ' + qClock(qLogMin(x))) : 'due ' + qFmt(x.day, {weekday: 'short', month: 'short', day: 'numeric'});
   const work = x => { const m = qLogs().filter(y => y.of === x.id && qStateOf(y) === 'done').reduce((s, y) => s + (y.minutes || 0), 0); return m ? dur(m) + ' so far' : ''; };
-  // clicking a row opens it in the Log form as it is (Mark as done there when it's done)
-  // sidequests are rows like any quest (due date, their own sidequests, time so far), just set in under their quest
-  const row = (x, kid, seen = new Set()) => { const k = seen.has(x.id) ? [] : kidsOf(x), open = qOpenKids.has(x.id), s2 = new Set([...seen, x.id]);
-    return `<div class="qop ${qStateOf(x)}${x.day < t && qStateOf(x) === 'due' ? ' over' : ''}${kid ? ' kid' : ''}" style="--c:${qColorOfLog(x)}" draggable="true" data-qlog="${x.id}">
-      ${k.length ? `<button class="qcar" data-act="qotog" data-v="${x.id}" aria-label="${open ? 'Hide' : 'Show'} its sidequests">${open ? '-' : '+'}</button>` : '<span class="qcar"></span>'}
-      <button class="qopn" data-act="qcedit" data-v="${x.id}" title="Open it in the Log form"><b>${esc(x.title)}</b><small>${[qStateOf(x) === 'done' ? 'done' : when(x), subsOf(x), work(x)].filter(Boolean).join(' · ')}</small></button></div>
-      ${k.length && open ? `<div class="qopkids">${k.map(y => row(y, true, s2)).join('')}</div>` : ''}`; };
-  return `<div class="qopen"><h4 class="qh">OPEN</h4><div class="qopl">${tops.map(x => row(x)).join('')}
-    ${reps.map(({q, n}) => `<div class="qop rep" style="--c:${qTypesOf(q)[0] ? qColor(qTypesOf(q)[0]) : '#888'}"><span class="qcar"></span><button class="qopn" data-act="qllog" data-v="${q.id}" title="Log it"><b>${esc(q.title)}</b><small>${n} of ${q.repeat.n} ${q.repeat.per === 'd' ? 'today' : 'this week'}</small></button></div>`).join('')}</div></div>`;
+  // clicking a row opens it in the form; its box marks it done; + shows what's inside
+  const row = x => { const n = (x.parts || []).length, adds = qStateOf(x) === 'running' && qKids(x.type).length, open = qOpenKids.has(x.id) || (adds && !qOpenShut.has(x.id));
+    return `<div class="qop ${qStateOf(x)}${x.day < t && qStateOf(x) === 'due' && !qNoDue(x) ? ' over' : ''}${qNoDue(x) ? ' nd' : ''}" style="--c:${qColorOfLog(x)}" draggable="true" data-qlog="${x.id}">
+      <button class="qtickb" data-act="qcdone" data-v="${x.id}" title="Done" aria-label="Mark ${esc(x.title)} done"></button>
+      <button class="qopn" data-act="qcedit" data-v="${x.id}"><b>${esc(x.title)}</b><small>${[when(x), x.name && x.path ? esc(x.path.join(' / ')) : '', n ? `${qPartsDone(x)} of ${n} done` : '', work(x), x.bonus ? `+${x.bonus} EXP bonus` : ''].filter(Boolean).join(' · ')}</small></button>
+      ${n || adds ? `<button class="qcar" data-act="qotog" data-v="${x.id}" data-k="${open ? 1 : ''}" aria-label="${open ? 'Hide' : 'Show'} what's inside">${open ? '-' : '+'}</button>` : ''}</div>
+      ${open ? `<div class="qopkids">${qPartsHtml(x)}${qAddHtml(x)}</div>` : ''}`; };
+  const due = l.filter(x => !qNoDue(x)), nd = l.filter(qNoDue);
+  return `<div class="qopen">${due.length || reps.length ? `<h4 class="qh">OPEN</h4><div class="qopl">${due.map(row).join('')}
+    ${reps.map(({q, n}) => `<div class="qop rep" style="--c:${qColor(q)}"><button class="qtickb" data-act="qllog" data-v="${q.id}" title="Log it" aria-label="Log ${esc(q.name)}"></button><button class="qopn" data-act="qllog" data-v="${q.id}"><b>${esc(q.name)}</b><small>${n} of ${q.repeat.n} ${q.repeat.per === 'd' ? 'today' : 'this week'}</small></button></div>`).join('')}</div>` : ''}
+    ${nd.length ? `<h4 class="qh qndh">NO DUE DATE</h4><div class="qopl">${nd.map(row).join('')}</div>` : ''}</div>`;
 }
-let qOpenKids = new Set();
+const qOpenKids = new Set(), qOpenShut = new Set();
 
 /* --- numbers --- */
 function qNumsHtml() {
@@ -71,30 +78,28 @@ function qNumsHtml() {
 }
 
 /* --- the page --- */
-let qAdoptTried = new Set();
 function renderExpro() {
   const el = $('pgExpro'); if (!el) return;
-  const fix = qAdoptFix().filter(l => !qAdoptTried.has(l.id + (l.parentLog || '')));   // sidequests' logs tied under their quest's (once each, so a failed save can't loop)
-  if (fix.length) { fix.forEach(l => qAdoptTried.add(l.id + (l.parentLog || ''))); qPut(fix); }
   if (!owner) { el.innerHTML = loaded ? '<p class="mute">Log in to use EXPRO.</p>' : ''; return; }
   if (!loaded) return;
+  if (qNeedsConvert()) { el.innerHTML = `<p class="mute">${qConvertErr ? 'Moving your quests to the new types failed: ' + esc(qConvertErr) + '. Reload to try again.' : 'Moving your quests to the new types...'}</p>`; return; }
   clearInterval(qThemeT); qThemeT = setInterval(() => { if (page === 'expro' && document.documentElement.dataset.page !== exproTheme()) render(); }, 60e3);
   const ws = $('qWScroll'); if (ws) qWTop = ws.scrollTop;
   qStreakMemo = null; qGOnRender();
   const first = !qTypes().length; if (first) qSetup = true;   // no types yet: set up first (it stays open until you press Done)
   const setup = qSetup;
-  const top = `<div class="qtop"><button class="go qlogbtn" data-act="qlnew">+ LOG</button><button class="go2 qmoodbtn" data-act="qmood"${qMoodBtnStyle()}>LOG MOOD</button><button class="go2" data-act="qpsetup">${setup ? 'DONE SETTING UP' : 'SET UP'}</button></div>`;
+  const top = `<div class="qtop"><button class="go qlogbtn" data-act="qlnew">+ QUEST</button><button class="go2 qmoodbtn" data-act="qmood"${qMoodBtnStyle()}>LOG MOOD</button><button class="go2" data-act="qpsetup">${setup ? 'DONE SETTING UP' : 'SET UP'}</button></div>`;
   const sheets = `${qMoodF ? qMoodHtml() : ''}${qGPick ? qGPickHtml() : ''}`;
   if (setup) {
-    el.innerHTML = `<div class="qpage qsetup">${top}${qFreshHtml()}<h2>Set up</h2>
-      <p class="mute">Make the types you do things in, nested as deep as you like, and the quests you know you'll do. Each type's gear sets its color, its fields and whether its logs are public.</p>
-      <div class="qlibbig">${qLibHtml(true)}</div><div class="xlbtns"><button class="go" data-act="qlnewt" data-v="">+ NEW TYPE</button><button class="go2" data-act="qvnew">+ NEW VIDEO GAME</button>${first ? '' : '<button class="go2" data-act="qpsetup">DONE</button>'}</div></div>${sheets}`;
+    el.innerHTML = `<div class="qpage qsetup">${top}<h2>Set up</h2>
+      <p class="mute">Type 1 is the broadest (Health), and each one opens into narrower ones (Exercise, Lift, Bench), as deep as you like. Tap one to set its color, its fields and whether it's public.</p>
+      <div class="qlibbig">${qLibHtml(true)}</div><div class="xlbtns"><button class="go" data-act="qlnewt" data-v="">+ NEW TYPE 1</button><button class="go2" data-act="qvnew">+ NEW VIDEO GAME</button>${first ? '' : '<button class="go2" data-act="qpsetup">DONE</button>'}</div></div>${sheets}`;
     return;
   }
-  el.innerHTML = `<div class="qpage">${top}${qFreshHtml()}<div class="qcols">
-    <aside class="qlib"><h4 class="qh">LIBRARY</h4><input id="qLibQ" placeholder="Find a quest or type" value="${esc(qLibQ)}" autocomplete="off"><div class="qtree">${qLibHtml()}</div>
-      <div class="qladd"><button class="link" data-act="qlnewt" data-v="">+ Type</button><button class="link" data-act="qlnewq" data-v="">+ Quest</button></div></aside>
-    <div class="qmid">${qOpenHtml()}${qCalHtml()}${qGLineHtml()}</div>
+  el.innerHTML = `<div class="qpage">${top}<div class="qcols">
+    <aside class="qlib"><h4 class="qh">LIBRARY</h4><input id="qLibQ" placeholder="Find a type or quest" value="${esc(qLibQ)}" autocomplete="off"><div class="qtree">${qLibHtml()}</div>
+      <div class="qladd"><button class="link" data-act="qlnewt" data-v="">+ Type 1</button></div></aside>
+    <div class="qmid">${qHistHtml()}${qOpenHtml()}${qCalHtml()}${qGLineHtml()}</div>
     <aside class="qright">${qNumsHtml()}${qMoodBoxHtml()}${qStreaksHtml()}${qGamesHtml()}</aside></div></div>${sheets}`;
   if (qZoomTo) { const id = qZoomTo; qZoomTo = null; setTimeout(() => { const r = document.querySelector(`.qday [data-qrow="${CSS.escape(id)}"]`); if (r) r.scrollIntoView({block: 'center', behavior: 'smooth'}); }); }
   const s = $('qWScroll'); if (s) { if (qWTop != null && qScrolled) s.scrollTop = qWTop; else qCalAfter(); s.addEventListener('scroll', () => { qWTop = s.scrollTop; }); }
@@ -109,19 +114,22 @@ document.addEventListener('click', ev => {
     if (a === 'qcgoto') { const l = qGet(v); qCur = l.day; qView = 'list'; qOpened.add(v); qZoomTo = v; qScrolled = false; renderExpro(); return; }
     return qCalClick(a, v, b);
   }
-  if (a === 'qotog') { qOpenKids.has(v) ? qOpenKids.delete(v) : qOpenKids.add(v); return renderExpro(); }
+  if (a === 'qotog') { if (b.dataset.k) { qOpenKids.delete(v); qOpenShut.add(v); } else { qOpenKids.add(v); qOpenShut.delete(v); } return renderExpro(); }
   if (a === 'qlnew') return openModal('e');
   if (a === 'qpsetup') { qSetup = !qSetup; return renderExpro(); }
   if (a === 'qltog') { qLibOpen.has(v) ? qLibOpen.delete(v) : qLibOpen.add(v); return renderExpro(); }
   if (a === 'qltype') return qTypeOpen(v);
-  if (a === 'qlquest') return qQuestOpen(v);
-  if (a === 'qlnewt') return qTypeOpen(null, t => { if (t.parent) qLibOpen.add(t.parent); qLibOpen.add(t.id); }, {parent: v || ''});
-  if (a === 'qlnewq') return qQuestOpen(null, q => { if (v) qLibOpen.add(v); }, {types: v ? [v] : []});
-  if (a === 'qlsub') return qQuestOpen(null, () => qLibOpen.add(v), {parents: [v]});
+  if (a === 'qlnewt') return qTypeOpen(null, t => { if (t.parent) qLibOpen.add(t.parent); renderExpro(); }, {parent: v || ''});
   if (a === 'qlpick') { qLibPick = qLibPick === v ? null : v; return renderExpro(); }
-  if (a === 'qllog') return openModal('e', null, {quest: v, done: true});
-  if (a === 'qlstart') return openModal('e', null, {quest: v, mode: 'now'});
-  if (a === 'qlplan') return openModal('e', null, {quest: v, day: qShift(qToday(), 1), mode: 'due'});
+  if (a === 'qlhist') { qHist = v; qHistQ = ''; renderExpro(); const h = document.querySelector('.qhist'); if (h) h.scrollIntoView({block: 'nearest', behavior: 'smooth'}); return; }
+  if (a === 'qlhistx') { qHist = null; return renderExpro(); }
+  if (a === 'qllog') return openModal('e', null, {type: v, done: true});
+  if (a === 'qlstart') return openModal('e', null, {type: v, mode: 'now'});
+  if (a === 'qlplan') return openModal('e', null, {type: v, day: qShift(qToday(), 1), mode: 'due'});
+});
+document.addEventListener('input', ev => {   // searching a history: only its list is redrawn, so you keep typing
+  if (ev.target.id !== 'qHistQ') return; qHistQ = ev.target.value;
+  const d = document.createElement('div'); d.innerHTML = qHistHtml(); $('qHistL').innerHTML = d.querySelector('#qHistL').innerHTML; $('qHistN').textContent = d.querySelector('#qHistN').textContent;
 });
 document.addEventListener('input', ev => {
   if (ev.target.id !== 'qLibQ') return;
