@@ -189,7 +189,9 @@ async function doLogin() {
 /* --- MATH: EXP = minutes (a log with only a date: 1). A bonus you set is added when it's finished. A draining quest takes its
        minutes away; a failed one costs what it would have earned. Quality of life = the star average, weighted by minutes. --- */
 const minsOf = e => Math.max(1, e.minutes || e.len || 0);
-const expOf = e => { const st = e.state || 'done'; return st === 'done' ? (e.drain ? -1 : 1) * minsOf(e) + (e.worked ? 0 : e.bonus || 0) : st === 'failed' ? -minsOf(e) : 0; };
+// looking at a type that's only INSIDE this quest: it counts for its own minutes (slice), not the whole quest's
+const inSlice = (e, test) => { const own = prefixes(pathOf(e)); return own.some(test) || !(e.parts || []).length ? e : {...e, slice: e.parts.filter(p => prefixes(p.path || []).some(test)).reduce((n, p) => n + (p.min || 0), 0)}; };
+const expOf = e => { const st = e.state || 'done'; return e.slice != null ? (st === 'done' ? (e.drain ? -1 : 1) * e.slice : 0) : st === 'done' ? (e.drain ? -1 : 1) * minsOf(e) + (e.worked ? 0 : e.bonus || 0) : st === 'failed' ? -minsOf(e) : 0; };
 const agg = l => { l = l.filter(e => (e.state || 'done') === 'done'); const exp = l.reduce((a, e) => a + expOf(e), 0), w = l.filter(e => e.rating), wm = w.reduce((a, e) => a + minsOf(e), 0);
   return {exp, n: l.length, qol: wm ? w.reduce((a, e) => a + e.rating * minsOf(e), 0) / wm : 0}; };
 const stars = r => `<span>${[1, 2, 3, 4, 5].map(i => `<span class="st" data-i="${i}"><i style="width:${Math.max(0, Math.min(1, r - i + 1)) * 100}%">★</i>★</span>`).join('')}</span>`;
@@ -283,7 +285,7 @@ const assemble = (e, parts, pv, movable) => orderOf(e).filter(k => (!pv || pv.in
 const card = (e, pv, movable) => {
   const s = new Date(e.start), en = e.end && new Date(e.end), tm = x => x.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}), x = expOf(e);
   const types = tagsOf(e, 'types').length ? `<div class="types">${prefixes(pathOf(e)).map(p => typeChip(e, p)).join('')}</div>` : '';
-  const inside = (e.parts || []).length ? `<ul class="eparts">${e.parts.map(p => `<li class="${p.done ? 'done' : ''}"><b>${esc(p.label || p.name || '')}</b>${[p.vals, ...Object.values(p.tags || {}).map(v => v.join(', ')), p.note].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</li>`).join('')}</ul>` : '';
+  const inside = (e.parts || []).length ? `<ul class="eparts">${e.parts.map(p => `<li class="${p.done ? 'done' : ''}"><b>${esc(p.label || p.name || '')}</b>${[p.min ? dur(p.min) : '', p.vals, ...Object.values(p.tags || {}).map(v => v.join(', ')), p.note].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</li>`).join('')}</ul>` : '';
   const tg = Object.entries(e.tags || {}).filter(([, v]) => v && v.length);   // tag fields: {"People": ["Sam"], "Location": ["Home"]}
   const ptags = tg.map(([n, v]) => `<span class="grp"><em>${esc(n.toLowerCase())}</em>${v.map(t => `<span class="chip tchip">${esc(t)}</span>`).join('')}</span>`).join('');
   const parts = {
@@ -397,8 +399,10 @@ const cardFor = x => x.kind === 'post' ? bcard : card;   // the right card drawi
 let showPriv = (() => { try { return localStorage.getItem('showPriv') === '1'; } catch (e) { return false; } })();
 function render() {
   const E0 = ents(), E = owner && !showPriv ? E0.filter(e => e.is_public) : E0, filtered = sel.size > 0;
-  const hit = e => !sel.size || pathsOf(e).some(p => sel.has(pathKey(p)));
-  const f = E.filter(hit).sort(cmp), all0 = E0.filter(hit), sh = agg(all0);   // (the numbers count every quest, private ones too, whatever the feed shows)
+  // a filter is a type in one place ("creative/editing"), or a type wherever it is ("~computer drudgery")
+  const any = p => '~' + key(p[p.length - 1]), isSh = (e, p) => (e.sh || []).some(n => key(n) === key(p[p.length - 1]));
+  const picks = (e, has) => p => has(pathKey(p)) || (isSh(e, p) && has(any(p))), hit = e => !sel.size || pathsOf(e).some(picks(e, k => sel.has(k)));
+  const f = E.filter(hit).sort(cmp), all0 = E0.filter(hit), sh = agg(sel.size ? all0.map(e => inSlice(e, picks(e, k => sel.has(k)))) : all0);   // (the numbers count every quest, private ones too, whatever the feed shows)
   // page switching + theme
   document.documentElement.dataset.page = page === 'blog' ? 'blog' : page === 'port' ? 'port' : page === 'inp' ? 'inp' : page === 'expro' && xpReady() ? exproTheme() : 'exp';   // INP is always dark   // each page's colors
   document.documentElement.dataset.view = page;   // which page is open (the newsletter design page uses it to take the right column's space)
@@ -420,12 +424,17 @@ function render() {
   // filter buttons: Type 1 first; picking one opens the level under it. Each shows its own EXP and QoL. (The search box looks in every level.)
   const nodes = new Map(); E0.forEach(e => new Map(pathsOf(e).map(p => [pathKey(p), p])).forEach((p, k) => { const n = nodes.get(k) || {p, k, l: [], c: (e.tc || {})[p[p.length - 1]]}; n.l.push(e); nodes.set(k, n); }));
   const openAt = k => [...sel].some(s => s === k || s.startsWith(k + '/')), upOf = k => k.split('/').slice(0, -1).join('/');
-  const level = (up, d) => { const r = [...nodes.values()].filter(n => n.p.length === d && upOf(n.k) === up).map(n => [n, agg(n.l)]).sort((a, b) => b[1].exp - a[1].exp); if (!r.length) return '';
+  const level = (up, d) => { const r = [...nodes.values()].filter(n => n.p.length === d && upOf(n.k) === up).map(n => [n, agg(n.l.map(e => inSlice(e, p => pathKey(p) === n.k)))]).sort((a, b) => b[1].exp - a[1].exp); if (!r.length) return '';
     return `<div class="tl ftl" style="--d:${d - 1}"${d > 1 && !openAt(up) ? ' data-shut="1" hidden' : ''}>${r.map(([n, a]) => { const nm = n.p[d - 1], c = n.c || tcol('types', nm);
-      return `<button class="tag ftag ${openAt(n.k) ? 'on' : ''}" style="background:${c};color:${ink(c)};border-color:transparent" data-act="flt" data-v="${esc(n.k)}" title="${esc(n.p.join(' / '))}: ${a.exp} EXP · ${a.qol.toFixed(2)} QoL"><b>${esc(nm)}</b><span>${a.exp} · ${a.qol.toFixed(2)}</span></button>`; }).join('')}</div>${r.map(([n]) => level(n.k, d + 1)).join('')}`; };
+      return `<button class="tag ftag ${openAt(n.k) ? 'on' : ''}" style="background:${c};color:${ink(c)};border-color:transparent" data-act="flt" data-v="${esc(n.k)}" title="${esc(n.p.join(' / '))}: ${a.exp} EXP · ${a.qol.toFixed(2)} QoL"><b>${esc(nm)}</b><span>${a.exp || a.n + 'x'} · ${a.qol.toFixed(2)}</span></button>`; }).join('')}</div>${r.map(([n]) => level(n.k, d + 1)).join('')}`; };
+  // types that sit in more than one place, added up across all of them; picking one shows how it splits
+  const shared = [...new Map(E0.flatMap(e => e.sh || []).map(n => [key(n), n]))].map(([k, n]) => { const at = new Map(); let c; E0.forEach(e => pathsOf(e).filter(p => isSh(e, p) && key(p[p.length - 1]) === k).forEach(p => { c = c || (e.tc || {})[p[p.length - 1]]; at.set(pathKey(p), p); }));
+    return {k: '~' + k, n, c: c || tcol('types', n), at: [...at.values()], a: agg(E0.filter(e => pathsOf(e).some(p => at.has(pathKey(p)))).map(e => inSlice(e, p => at.has(pathKey(p)))))}; }).sort((x, y) => y.a.exp - x.a.exp);
+  const sharedHtml = !shared.length ? '' : `<h3>IN MORE THAN ONE PLACE</h3><div class="tl ftl">${shared.map(x => `<button class="tag ftag ${sel.has(x.k) ? 'on' : ''}" style="background:${x.c};color:${ink(x.c)};border-color:transparent" data-act="flt" data-v="${esc(x.k)}"><b>${esc(x.n)}</b><span>${x.a.exp || x.a.n + 'x'} · ${x.a.qol.toFixed(2)}</span></button>`).join('')}</div>`
+    + shared.filter(x => sel.has(x.k)).map(x => `<ul class="fsplit">${x.at.map(p => [p, nodes.get(pathKey(p))]).map(([p, n]) => [p, agg(n.l.map(e => inSlice(e, q => pathKey(q) === n.k)))]).sort((a, b) => b[1].exp - a[1].exp).map(([p, a]) => `<li><span>${esc(p.slice(0, -1).join(' / ') || 'On its own')}</span><b>${a.exp || a.n + 'x'}</b></li>`).join('')}</ul>`).join('');
   const opt = (v, l) => `<button class="tag ${sortBy === v ? 'on' : ''}" data-act="sortBy" data-v="${v}">${l}</button>`;
   const nPriv = owner ? E0.filter(e => !e.is_public).length : 0;
-  $('tags').innerHTML = `<h3>TYPE</h3>${level('', 1) || '<span class="mute">Nothing yet.</span>'}<h3>SORT BY</h3><div class="tl srt">${opt('date', 'Date')}${opt('exp', 'EXP')}${opt('rating', 'Rating')}${dirBtn()}</div>`
+  $('tags').innerHTML = `<h3>TYPE</h3>${level('', 1) || '<span class="mute">Nothing yet.</span>'}${sharedHtml}<h3>SORT BY</h3><div class="tl srt">${opt('date', 'Date')}${opt('exp', 'EXP')}${opt('rating', 'Rating')}${dirBtn()}</div>`
     + (nPriv ? `<h3>SHOW</h3><div class="tl srt"><button class="tag ${showPriv ? 'on' : ''}" data-act="showPriv">Private quests (${nPriv.toLocaleString()})</button></div>` : '');
   tagSearch();
   // journal + blog ("focus" is set when someone opened one item by its link: its number, or its id from an old #e-/#b- link)

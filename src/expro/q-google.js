@@ -50,7 +50,7 @@ function qGOps(gm, from, to) {   // what changed here since the last sync
   qLogs().forEach(l => {
     if (!qGLive(l, from, to)) return; const m = gm[l.id];
     if (m && m.gid) { if (!m.gone && m.sig !== qGSig(l, m.cal) && m.no !== qGSig(l, m.cal) && qGCanWrite(m.cal)) ops.push({op: 'times', gid: m.gid, cal: m.cal, ref: l.id, ev: qGTimes(l, m.span)}); return; }
-    if (l.dateOnly || (m && m.no)) return;   // (only quests with a time make an event)
+    if (l.dateOnly || !qGet(l.type) || (m && m.no)) return;   // (only quests with a type and a time make an event)
     const cal = qGDest(l); if (cal === 'none') return;
     const t = qGTimes(l); ops.push({op: 'insert', cal, ref: l.id, ev: {summary: l.title, start: {dateTime: t.start.dateTime, timeZone: qTZ()}, end: {dateTime: t.end.dateTime, timeZone: qTZ()}, transparency: 'opaque'}});
   });
@@ -59,10 +59,10 @@ function qGOps(gm, from, to) {   // what changed here since the last sync
 const qGRange = () => [qShift(qToday(), -30), qShift(qToday(), 120)];
 const qGDirty = () => qGOn() && qGOps(qCfg().gmap || {}, ...qGRange()).length > 0;   // anything waiting to go to Google?
 const qGSoon = () => { clearTimeout(qGTimer); qGTimer = setTimeout(() => qGSync(), 4000); };
-function qAfterLoad() { if (qNeedsConvert()) return qConvert(); if (qGOn() && !qGBusy && qGDirty()) qGSoon(); }
+function qAfterLoad() { if (qNeedsConvert()) return qConvert(); if (qNeedsFresh()) return qFresh(); if (qGOn() && !qGBusy && qGDirty()) qGSoon(); }
 
 async function qGSync(loud) {
-  if (!qGOn() || qGBusy || !owner || qNeedsConvert()) return;
+  if (!qGOn() || qGBusy || !owner || qNeedsConvert() || qNeedsFresh()) return;
   qGBusy = true; qGErr = '';
   try {
     if (!qCfg().gcal.cals) await qGLoadCals(true);

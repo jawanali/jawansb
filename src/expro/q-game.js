@@ -5,7 +5,7 @@
 const qGames = () => all.filter(x => x.kind === 'game').sort((a, b) => (a.created || '').localeCompare(b.created || ''));
 const qGameColor = g => g.color || auto(g.title || 'game');
 const qGameTypes = g => new Set(qTypes().filter(t => (t.games || []).includes(g.id)).flatMap(t => [...qUnder(t.id)]));   // the types linked to it, and everything under them
-const qGameLogs = g => { const ids = qGameTypes(g); return qLogs().filter(l => qHas(l, ids) && qStateOf(l) === 'done' && l.day); };
+const qGameLogs = g => { const ids = qGameTypes(g); return qLogs().filter(l => qHas(l, ids) && qStateOf(l) === 'done' && l.day).map(l => qSlice(l, ids)); };
 function qAgo(k) {
   const n = qGap(k, qToday());
   return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n < 14 ? n + ' days ago' : n < 60 ? Math.round(n / 7) + ' weeks ago' : Math.round(n / 30) + ' months ago';
@@ -13,11 +13,11 @@ function qAgo(k) {
 
 /* --- the quiet box at the side --- */
 function qGameCard(g) {
-  const logs = qGameLogs(g), c = qGameColor(g), min = logs.reduce((s, l) => s + (l.minutes || 0), 0);
+  const logs = qGameLogs(g), c = qGameColor(g), min = logs.reduce((s, l) => s + qSliceMin(l), 0);
   const last = logs.reduce((m, l) => l.day > m ? l.day : m, ''), quests = logs.length;
   // the last year, one mark a week: darker the more you put in
   const start = qShift(qMon(qToday()), -51 * 7), wk = new Array(52).fill(0);
-  logs.forEach(l => { if (l.day < start) return; const i = Math.floor(qGap(start, l.day) / 7); if (i >= 0 && i < 52) wk[i] += l.minutes || 30; });
+  logs.forEach(l => { if (l.day < start) return; const i = Math.floor(qGap(start, l.day) / 7); if (i >= 0 && i < 52) wk[i] += qSliceMin(l) || 30; });
   const top = Math.max(60, ...wk);
   const strip = wk.map(m => `<i${m ? ` style="opacity:${(.3 + .7 * Math.min(1, m / top)).toFixed(2)}"` : ' class="no"'}></i>`).join('');
   const bits = g.done ? ['finished ' + qFmt(g.done, {month: 'short', day: 'numeric', year: 'numeric'}), min ? dur(min) : '']

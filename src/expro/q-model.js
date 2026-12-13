@@ -3,11 +3,15 @@
           repeat {per 'd' | 'w', n}, games: [video game ids], gcal, archived}
          Levels, as deep as you like: Type 1 Health > Type 2 Exercise > Type 3 Lift > Type 4 Bench. Each level asks for its own
          fields on top of the ones above it, and is drawn in its Type 1's color, a little darker each time, unless you pick one.
+         IN MORE THAN ONE PLACE: things overlap (Computer drudgery belongs to Work and to Creative > Editing). Then there's one
+         record per place, tied by the same "same": they share their name, fields and settings, and each has its own parent. A quest
+         points at the place it was done in, so drudgery done while editing counts toward Creative and never toward Work, while the
+         type's own numbers add up every place and show how they split.
    QUEST an EXP item (no kind): one thing you did, are doing or will do. It has a type and a date; nothing else has an ID.
          {type (id of its deepest type), path (the type names, top first), name (yours, optional), title (name, or the last type's),
           day, start, end, dateOnly, noDue (open until you say it's done), len, minutes, bonus (EXP added when it's finished),
           state, worked, rating, f (field answers by field id), parts, ...}. See the top of public/app.js.
-   PARTS what's inside a quest, added whenever you like (Bench inside Lift): [{k, type, name, done, at, f, note, + path, label, vals}].
+   PARTS what's inside a quest, added whenever you like (Bench inside Lift): [{k, type, name, done, at, min (its own minutes), f, note, + path, label, vals}].
    Field kinds: text, number (unit), choice (a dropdown whose list grows), multi (pick several), tags (chips), sets (weight x reps), date. */
 
 const qId = p => p + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -33,6 +37,20 @@ const qChain = t => { const l = []; for (let x = t, n = 0; x && n < 20; x = qGet
 const qPath = t => qChain(t).map(x => x.name).join(' / ');
 const qUnder = id => { const out = new Set([id]); let grew = true; while (grew) { grew = false; qTypes().forEach(t => { if (t.parent && out.has(t.parent) && !out.has(t.id)) { out.add(t.id); grew = true; } }); } return out; };   // a type and everything inside it
 
+// one type in several places: all its records, oldest first (just itself if it's only in one)
+const qSame = t => !t ? [] : t.same ? qTypes().filter(x => x.same === t.same).sort((a, b) => (a.created || '').localeCompare(b.created || '')) : [t];
+const qShared = t => qSame(t).length > 1;
+const qUnderAll = t => new Set(qSame(t).flatMap(x => [...qUnder(x.id)]));
+const qWhere = t => qGet(t.parent) ? qPath(qGet(t.parent)) : 'Type 1';   // the place, in words
+const Q_SHARE = ['name', 'color', 'fields', 'pub', 'drain', 'gcal', 'repeat', 'games', 'archived'];
+const qSpread = t => [t, ...qSame(t).filter(x => x.id !== t.id).map(x => ({...x, ...Object.fromEntries(Q_SHARE.map(k => [k, t[k]]))}))];   // a change to one place's record, made in all of them
+// can it go there? Not where it already is, and never inside itself
+const qCanPlace = (t, parent) => { const own = new Set(qSame(t).map(x => x.id)); return !qSame(t).some(x => (x.parent || '') === (parent || '')) && !qChain(qGet(parent)).some(x => own.has(x.id)); };
+const qPlaceRec = (t, parent) => ({id: qId('ty'), kind: 'type', is_public: false, created: new Date().toISOString(), same: t.same || t.id, parent: parent || undefined, ...Object.fromEntries(Q_SHARE.map(k => [k, t[k]]))});
+// the same name somewhere else: it's the same type (the one you've had longest, if you split some apart)
+const qNamed = (name, parent) => qTypes().filter(t => key(t.name) === key(name.trim()) && qCanPlace(t, parent)).sort((a, b) => (a.created || '').localeCompare(b.created || ''))[0];
+const qWheres = l => l.map(qWhere).join(' and ');
+
 /* --- colors: your pick, or the parent's a little darker, or (top types) the automatic one from the name --- */
 function qHsl(hex) {
   const [r, g, b] = h2r(hex).map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
@@ -56,8 +74,11 @@ const qTypePub = t => { const c = qNear(t, x => x.pub != null); return c ? c.pub
 const qStateOf = l => l.state || 'done';
 // every quest of a type or anything under it, and quests with one of those inside them
 const qHas = (l, under) => under.has(l.type) || (l.parts || []).some(p => under.has(p.type));
-const qLogsOf = id => { const u = qUnder(id); return qLogs().filter(l => qHas(l, u)); };
-const qUsual = t => { const l = qLogsOf(t.id).filter(x => x.state === 'done' && !x.dateOnly && x.minutes).slice(-5); return l.length ? Math.round(l.reduce((s, x) => s + x.minutes, 0) / l.length) : 60; };
+const qLogsOf = id => { const u = qUnder(id); return qLogs().filter(l => qHas(l, u)); };   // in this place only
+// what a quest gives those types: all of it if the quest is one of them; if they're only inside it, just their own minutes
+const qSlice = (l, u) => u.has(l.type) ? l : {...l, slice: (l.parts || []).filter(p => u.has(p.type)).reduce((n, p) => n + (p.min || 0), 0)};
+const qSliceMin = l => l.slice != null ? l.slice : l.minutes || 0;
+const qUsual = t => { const u = qUnderAll(t), l = qLogs().filter(x => u.has(x.type) && x.state === 'done' && !x.dateOnly && x.minutes).slice(-5); return l.length ? Math.round(l.reduce((s, x) => s + x.minutes, 0) / l.length) : 60; };
 
 /* --- EXPRO's private settings: one record (Google Calendar, which streaks are important, what's folded away) --- */
 const qCfg = () => all.find(x => x.id === 'qcfg') || {id: 'qcfg', kind: 'qcfg', is_public: false};
@@ -90,8 +111,10 @@ function qStamp(l) {
       vals: fds.filter(f => p.f && p.f[f.id] != null && f.kind !== 'tags').map(f => qValText(f, p.f[f.id])).join(', ') || undefined, tags: qTagsOut(fds, p.f)};
   });
   if (!t) return {title: l.name || l.title || 'Untitled', parts: parts.length ? parts : undefined};
+  // (the ones that sit in several places, by name: EXP can then show them across all of them)
+  const sh = [...new Set([...chain, ...parts.flatMap(p => qChain(qGet(p.type)))].filter(qShared).map(x => x.name))];
   chain.forEach(x => { tc[x.name] = qColor(x); });
-  return {type: t.id, path: chain.map(x => x.name), types: chain.map(x => x.name), tc, title: l.name || t.name, drain: qDrain(t) || undefined, parts: parts.length ? parts : undefined};
+  return {type: t.id, path: chain.map(x => x.name), types: chain.map(x => x.name), tc, title: l.name || t.name, drain: qDrain(t) || undefined, sh: sh.length ? sh : undefined, parts: parts.length ? parts : undefined};
 }
 // quests whose stamped names or colors are out of date (after a type was renamed, moved or recolored)
 const qRestamp = () => all.filter(x => !x.kind && x.type && qGet(x.type)).map(l => { const n = {...l, ...qStamp(l)}; return JSON.stringify(n) === JSON.stringify(l) ? null : n; }).filter(Boolean);

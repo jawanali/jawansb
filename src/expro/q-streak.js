@@ -14,7 +14,7 @@ function qHabits() {
   const done = qLogs().filter(l => qStateOf(l) === 'done' && l.day), used = new Set(done.map(l => l.day));
   const list = [];
   const add = (id, n, days, drain) => { if (days.size >= 2) list.push({id, n, days, drain}); };
-  qTypes().forEach(t => { const u = qUnder(t.id); add('t:' + t.id, t.name, new Set(done.filter(l => u.has(l.type) || (l.parts || []).some(p => p.done && u.has(p.type))).map(l => l.day)), qDrain(t)); });
+  qTypes().filter(t => qSame(t)[0] === t).forEach(t => { const u = qUnderAll(t); add('t:' + t.id, t.name, new Set(done.filter(l => u.has(l.type) || (l.parts || []).some(p => p.done && u.has(p.type))).map(l => l.day)), qDrain(t)); });
   qStreakMemo = list.map(h => qStreakCount(h, used));
   return qStreakMemo;
 }

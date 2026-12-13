@@ -27,7 +27,7 @@ function qFormOpen(old, pre) {
   const o = old || {}, lk = (old && (qCfg().gmap || {})[old.id]) || {};
   qF = {type: qGet(o.type) ? o.type : pre.type || null, parts: (o.parts || []).map(p => qPart(qClone(p))), mode: old ? qModeOf(o) : pre.mode || (pre.done ? 'done' : 'auto'), was: old && qStateOf(old),
     day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end && !o.dateOnly ? qHM(o.end) : pre.e || '', lh: 0, lm: 0, f: qClone(o.f), bonus: o.bonus || 0, of: o.of || pre.of || null,
-    start: o.start, running: qStateOf(o) === 'running' && !!old, saved: !!old && !old.draft && !!o.type, pubSet: !!old, g: pre.g || null, gt: lk.t, want: lk.want || '', find: ''};
+    start: o.start, running: qStateOf(o) === 'running' && !!old, saved: !!old && !old.draft && !!o.type, pubSet: !!old, g: pre.g || null, gt: lk.t, want: lk.want || '', find: pre.find || ''};
   const len = qLenOf(o) || pre.len || 0; qF.lh = Math.floor(len / 60); qF.lm = len % 60;
   $('t').value = old ? o.name || (o.type ? '' : o.title || '') : pre.title || '';
   if (!old && qFT()) { $('pub').checked = qTypePub(qFT()); qFillLast(); }
@@ -38,7 +38,7 @@ function qFormOpen(old, pre) {
 function qFillLast(p) {
   const t = p ? qGet(p.type) : qFT(); if (!t) return;
   const vals = p ? p.f : qF.f, fds = (p ? qPartOwn(p).flatMap(x => x.fields || []) : qFields(t)).filter(f => ['sets', 'choice', 'multi'].includes(f.kind) && vals[f.id] == null); if (!fds.length) return;
-  const last = qLogsOf(t.id).filter(l => l.id !== draft.editId).sort((a, b) => (b.start || '').localeCompare(a.start || ''));
+  const u = qUnderAll(t), last = qLogs().filter(l => qHas(l, u) && l.id !== draft.editId).sort((a, b) => (b.start || '').localeCompare(a.start || ''));
   fds.forEach(fd => { for (const l of last) { const v = [l, ...(l.parts || [])].map(x => (x.f || {})[fd.id]).find(x => x != null); if (v != null) { vals[fd.id] = JSON.parse(JSON.stringify(v)); return; } } });
 }
 function qPartAdd(type) {   // into a quest that's going on (or done today): it happens now
@@ -95,25 +95,28 @@ function qFormDraw() {
   $('go').textContent = draft.editId && !wasDraft() ? 'SAVE CHANGES' : w.noDue ? 'ADD IT' : w.state === 'due' ? 'PLAN IT' : w.state === 'running' ? 'START' : 'LOG';
 }
 /* --- THE LEVELS: Type 1, Type 2... each with its fields, then the next level to pick --- */
+// what this type has inside it in its other places, one tap to have it here too
+const qAway = t => t && qShared(t) ? [...new Map(qSame(t).filter(x => x.id !== t.id).flatMap(x => qKids(x.id)).filter(x => !x.archived && !qKids(t.id).some(k => key(k.name) === key(x.name))).map(x => [key(x.name), x])).values()] : [];
+const qAwayHtml = (t, where) => qAway(t).map(x => `<button type="button" class="chip qaway" data-act="qgaway" data-v="${where}" data-k="${esc(x.name)}" title="From ${esc(qPath(x))}">+ ${esc(x.name)}</button>`).join('');
 const qTypeChip = (t, act, inner = '') => `<button type="button" class="chip" style="${qChipStyle(t)}" data-act="${act}" data-v="${t.id}" title="${esc(qPath(t))}">${esc(t.name)}${inner}</button>`;
 function qLevelsHtml() {
   const t = qFT(), chain = qChain(t), n = chain.length + 1, inside = qFInside(), kids = qKids(qF.type).filter(x => !x.archived);
   const recent = []; if (!t) qLogs().sort((a, b) => (b.logged || '').localeCompare(a.logged || '')).some(l => { const x = qGet(l.type); if (x && x.parent && !recent.includes(x)) recent.push(x); return recent.length >= 6; });
-  const fresh = k => qF.nw === k ? `<input class="qnew" data-qnew="${k}" placeholder="New type, then Enter" maxlength="40" autocomplete="off">` : `<button type="button" class="link" data-act="qgnew" data-v="${k}">+ New type</button>`;
+  const fresh = k => qF.nw === k ? `<input class="qnew" data-qnew="${k}" placeholder="New type, then Enter" maxlength="40" autocomplete="off" list="qNames"><datalist id="qNames">${[...new Set(qTypes().filter(x => !x.archived).map(x => x.name))].sort().map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : `<button type="button" class="link" data-act="qgnew" data-v="${k}">+ New type</button>`;
   return `${t ? '' : `<div class="qfind"><input id="qTFind" placeholder="Find a type" value="${esc(qF.find)}" autocomplete="off" spellcheck="false"><div class="qsug" id="qTFound">${qFindHtml()}</div></div>
       ${recent.length ? `<div class="qlev"><small>RECENT</small><div class="qlevb">${recent.map(x => qTypeChip(x, 'qgset')).join('')}</div></div>` : ''}`}
     ${chain.map((x, i) => `<div class="qlev" style="--c:${qColor(x)}"><small>TYPE ${i + 1}</small><div class="qlevb">${qTypeChip(x, 'qgcut', ' <span class="x">x</span>')}<button type="button" class="ib qgear" data-act="qggear" data-v="${x.id}" title="${esc(x.name)}: settings" aria-label="Settings">${Q_GEAR}</button>
         ${i === chain.length - 1 && i > 0 && !inside ? `<button type="button" class="link" data-act="qgmulti">+ Another ${esc(chain[i - 1].name)}</button>` : ''}</div>
       ${(x.fields || []).length ? `<div class="qlevf">${x.fields.map(f => qFieldHtml(f)).join('')}</div>` : ''}</div>`).join('')}
-    <div class="qlev next"><small>TYPE ${n}</small><div class="qlevb">${kids.map(x => qTypeChip(x, inside ? 'qgpadd' : 'qgset')).join('')}${fresh('main')}${t ? '<button type="button" class="link" data-act="qgitem">+ Item</button>' : ''}</div>
+    <div class="qlev next"><small>TYPE ${n}</small><div class="qlevb">${kids.map(x => qTypeChip(x, inside ? 'qgpadd' : 'qgset')).join('')}${qAwayHtml(t, 'main')}${fresh('main')}${t ? '<button type="button" class="link" data-act="qgitem">+ Item</button>' : ''}</div>
       ${qF.parts.length ? `<div class="qpts">${qF.parts.map(p => qPartHtml(p, fresh)).join('')}</div>` : ''}</div>`;
 }
 function qPartHtml(p, fresh) {
   const own = qPartOwn(p), last = own[own.length - 1], kids = last ? qKids(last.id).filter(x => !x.archived) : [], w = qWhen(), timed = p.at && (w.state === 'running' || !w.dateOnly);
   return `<div class="qpt" data-pt="${p.k}" style="--c:${qColor(last || qFT())}"><div class="qpth"><input type="checkbox" data-pd${p.done ? ' checked' : ''} title="Done" aria-label="Done">
       ${own.map(x => `<span class="chip" style="${qChipStyle(x)}">${esc(x.name)}</span>`).join('')}<input class="qpn" data-pn value="${esc(p.name || '')}" placeholder="${last ? 'Name (optional)' : 'What is it?'}" maxlength="80" autocomplete="off">
-      ${timed ? `<input type="time" class="qpa" data-pa value="${qHM(p.at)}" aria-label="When">` : ''}<button type="button" class="ib" data-act="qgpx" aria-label="Take it out">x</button></div>
-    ${last ? `<div class="qlevb">${kids.map(x => qTypeChip(x, 'qgpdeep')).join('')}${fresh(p.k)}</div>` : ''}
+      ${timed ? `<input type="time" class="qpa" data-pa value="${qHM(p.at)}" aria-label="When">` : ''}<input type="number" min="0" class="qpm" data-pm value="${p.min || ''}" placeholder="min" title="Minutes, if you want them counted" aria-label="Minutes"><button type="button" class="ib" data-act="qgpx" aria-label="Take it out">x</button></div>
+    ${last ? `<div class="qlevb">${kids.map(x => qTypeChip(x, 'qgpdeep')).join('')}${qAwayHtml(last, p.k)}${fresh(p.k)}</div>` : ''}
     ${own.flatMap(x => x.fields || []).map(f => qFieldHtml(f, p.f, p.k)).join('')}
     <input data-po value="${esc(p.note || '')}" placeholder="Notes" autocomplete="off"></div>`;
 }
@@ -156,12 +159,12 @@ function qFormRead() {
   S.querySelectorAll('[data-qv]').forEach(x => { const v = x.value.trim(); F(x)[x.dataset.qv] = x.type === 'number' ? (v === '' ? undefined : +v) : v || undefined; });
   S.querySelectorAll('[data-qs]').forEach(x => { const f = F(x), [id, i, k] = x.dataset.qs.split(':'); const l = f[id] = f[id] && f[id].length ? f[id] : [{w: '', r: ''}]; (l[+i] = l[+i] || {w: '', r: ''})[k] = x.value; });
   S.querySelectorAll('[data-pt]').forEach(el => { const p = qFPart(el); if (!p) return;
-    p.name = el.querySelector('[data-pn]').value.trim(); p.note = el.querySelector('[data-po]').value.trim();
+    p.name = el.querySelector('[data-pn]').value.trim(); p.note = el.querySelector('[data-po]').value.trim(); p.min = Math.max(0, Math.round(+el.querySelector('[data-pm]').value || 0)) || undefined;
     const d = el.querySelector('[data-pd]').checked; if (d && !p.done && !p.at) p.at = new Date().toISOString(); p.done = d || undefined;
     const a = el.querySelector('[data-pa]'); if (a && a.value && p.at && a.value !== qHM(p.at)) p.at = qAt(qDay(new Date(p.at)), qHMmin(a.value)); });
 }
 const qFieldsOut = (fds, vals) => { const f = {}; fds.forEach(fd => { let v = vals[fd.id]; if (fd.kind === 'sets' && v) v = v.filter(s => s.w !== '' || s.r !== '').map(s => ({w: s.w === '' ? '' : +s.w, r: s.r === '' ? '' : +s.r})); if (v != null && v !== '' && !(Array.isArray(v) && !v.length)) f[fd.id] = v; }); return Object.keys(f).length ? f : undefined; };
-const qPartsOut = () => qF.parts.map(p => ({k: p.k, type: p.type || qF.type, name: p.name || undefined, done: p.done, at: p.at, f: qFieldsOut(qPartOwn(p).flatMap(x => x.fields || []), p.f), note: p.note || undefined}));
+const qPartsOut = () => qF.parts.map(p => ({k: p.k, type: p.type || qF.type, name: p.name || undefined, done: p.done, at: p.at, min: p.min, f: qFieldsOut(qPartOwn(p).flatMap(x => x.fields || []), p.f), note: p.note || undefined}));
 // the quest as it stands in the form
 function qFormItem() {
   qFormRead(); const w = qWhen(), fds = qFields(qFT()), l = {type: qF.type || undefined, name: $('t').value.trim() || undefined, parts: qPartsOut()};
@@ -183,7 +186,7 @@ async function qFormSave(asDraft) {
       if (!vals || !['choice', 'multi'].includes(fd.kind) || vals[fd.id] == null) return;
       const t = grow.get(fd.from.id) || qGet(fd.from.id), cur = t.fields.find(x => x.id === fd.id).options || [], add = [].concat(vals[fd.id]).filter(v => v && !cur.includes(v));
       if (add.length) grow.set(t.id, {...t, fields: t.fields.map(x => x.id === fd.id ? {...x, options: [...cur, ...add]} : x)}); }));
-    saves.push(...grow.values());
+    saves.push(...[...grow.values()].flatMap(qSpread));
     if (!asDraft) {
       const gm = {...(qCfg().gmap || {})}, m = gm[o.id];
       if (g) gm[o.id] = {cal: g.cal, gid: g.gid, upd: g.upd, t: g.t, sig: g.sig, span: g.span};   // a Google event you gave a home
@@ -199,8 +202,10 @@ async function qTypeQuickNew(where, name) {   // "+ New type": made right away u
   name = name.trim(); if (!name) return;
   const p = where === 'main' ? null : qF.parts.find(x => x.k === where), parent = (p ? p.type : qF.type) || null;
   let t = qKids(parent).find(x => key(x.name) === key(name));
-  if (!t) { t = {id: qId('ty'), kind: 'type', is_public: false, created: new Date().toISOString(), name, parent: parent || undefined, fields: []}; if (!await qPut([t], `Made the type ${name}`)) return; }
-  else if (t.archived && !await qPut([{...t, archived: undefined}])) return;
+  const twin = !t && qNamed(name, parent);   // you already have it somewhere else: the same type, here too
+  if (twin) { t = await qPlaceAdd(twin, parent); if (!t) return; }
+  else if (!t) { t = {id: qId('ty'), kind: 'type', is_public: false, created: new Date().toISOString(), name, parent: parent || undefined, fields: []}; if (!await qPut([t], `Made the type ${name}`)) return; }
+  else if (t.archived && !await qPut(qSpread({...t, archived: undefined}))) return;
   qF.nw = null;
   if (p) { p.type = t.id; qFillLast(p); } else if (qFInside()) qPartAdd(t.id); else qTypeSet(t.id);
   qFormDraw();
@@ -220,6 +225,7 @@ document.addEventListener('click', ev => {
   else if (a === 'qgcut') { const up = (qGet(v) || {}).parent || null; if (up) qTypeSet(up); else { qF.type = null; qF.saved = false; } }
   else if (a === 'qggear') return qTypeOpen(v, () => qFormDraw());
   else if (a === 'qgmulti') { const t = qFT(), own = {}; (t.fields || []).forEach(f => { if (qF.f[f.id] != null) { own[f.id] = qF.f[f.id]; delete qF.f[f.id]; } }); qF.type = t.parent; const x = qPartAdd(t.id); x.f = {...x.f, ...own}; }
+  else if (a === 'qgaway') { qTypeQuickNew(v, k); return; }
   else if (a === 'qgnew') { qF.nw = v; qFormDraw(); const i = document.querySelector(`[data-qnew="${v}"]`); if (i) i.focus(); return; }
   // inside
   else if (a === 'qgpadd') qPartAdd(v);

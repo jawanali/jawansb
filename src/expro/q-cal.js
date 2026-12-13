@@ -88,13 +88,13 @@ function qDayRow(it) {
   if (open) return `<div ${attrs}>${qCardHtml(it)}</div>`;
   return `<div ${attrs}><button class="qrh" data-act="qcopen" data-v="${esc(it.id)}">
       ${it.dateOnly ? '' : `<span class="qrt">${qClock(qLogMin(it))}${it.end ? '<br>' + qClock(qMin(it.end)) : ''}</span>`}
-      <span class="qrb"><b>${esc(it.title)}</b><small>${[it.g ? 'Google: ' + esc(qGName(it.cal)) + ', no quest yet' : esc((it.path || []).slice(0, it.name ? undefined : -1).join(' / ')), it.g || st === 'done' ? '' : st === 'due' && qLate(it) ? 'started?' : st, n ? it.parts.map(p => esc(p.label)).slice(0, 4).join(', ') + (n > 4 ? ` +${n - 4}` : '') : ''].filter(Boolean).join(' · ')}</small></span>
+      <span class="qrb"><b>${esc(it.title)}</b><small>${[it.g ? 'Google: ' + esc(qGName(it.cal)) + ', no quest yet' : !qGet(it.type) ? 'no type yet' : esc((it.path || []).slice(0, it.name ? undefined : -1).join(' / ')), it.g || st === 'done' ? '' : st === 'due' && qLate(it) ? 'started?' : st, n ? it.parts.map(p => esc(p.label)).slice(0, 4).join(', ') + (n > 4 ? ` +${n - 4}` : '') : ''].filter(Boolean).join(' · ')}</small></span>
       <span class="qrs">${it.rating ? stars(it.rating) : ''}${(e => e ? `<em>${e > 0 ? '+' : ''}${e}</em>` : '')(it.g ? 0 : expOf(it))}</span></button></div>`;
 }
 
 // what's inside a quest, each with a box to tick
 const qPartsHtml = l => !(l.parts || []).length ? '' : `<div class="qkids">${l.parts.map(p => `<div class="qpr${p.done ? ' done' : ''}" style="--c:${qColor(qGet(p.type) || qGet(l.type))}"><input type="checkbox" data-qtick="${l.id}" data-k="${p.k}"${p.done ? ' checked' : ''} aria-label="${esc(p.label)}">
-  <span><b>${esc(p.label)}</b>${[p.at && !l.dateOnly ? qClock(qMin(p.at)) : '', p.vals ? esc(p.vals) : '', ...Object.values(p.tags || {}).map(v => esc(v.join(', '))), p.note ? esc(p.note) : ''].filter(Boolean).map(x => `<small>${x}</small>`).join('')}</span></div>`).join('')}</div>`;
+  <span><b>${esc(p.label)}</b>${[p.at && !l.dateOnly ? qClock(qMin(p.at)) : '', p.min ? dur(p.min) : '', p.vals ? esc(p.vals) : '', ...Object.values(p.tags || {}).map(v => esc(v.join(', '))), p.note ? esc(p.note) : ''].filter(Boolean).map(x => `<small>${x}</small>`).join('')}</span></div>`).join('')}</div>`;
 // the next level's types, one tap to add one inside (a quest that's open, or today's)
 const qAddHtml = l => { const t = qGet(l.type); if (!t || !(['due', 'running'].includes(qStateOf(l)) || l.day === qToday())) return '';
   return `<div class="qlevb qaddin">${qKids(t.id).filter(x => !x.archived).map(x => `<button class="chip" style="${qChipStyle(x)}" data-act="qcadd" data-v="${l.id}" data-k="${x.id}">+ ${esc(x.name)}</button>`).join('')}</div>`; };
@@ -132,6 +132,7 @@ function qCalClick(a, v, b) {
   else if (a === 'qcopen') {
     const it = l || qGEvents.find(x => x.id === v); qMove = null;
     if (it && it.g) return qGLogIt(it);   // a Google event with no quest: give it one
+    if (it && !it.kind && !qGet(it.type)) return openModal('e', it);   // something with no type: the same
     if (qView !== 'list' && it) { qView = 'list'; qCur = it.day; qOpened.add(v); qZoomTo = v; }   // anywhere on the calendar: its day's list, with it open there
     else qIsOpen(v) ? qOpened.delete(v) : qOpened.add(v);
   }

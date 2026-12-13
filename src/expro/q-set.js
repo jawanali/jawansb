@@ -22,7 +22,9 @@ function qTypePreview(s) {
   const up = par ? qChain(par) : [], kids = s.id ? qKids(s.id) : [];
   const html = `<h4 class="qh">PREVIEW: THE QUEST FORM</h4><div class="qpv">${up.map((x, i) => lev(i + 1, x.name, qColor(x), x.fields || [])).join('')}${lev(up.length + 1, name, c, own)}
     ${kids.length ? `<div class="qlev next"><small>TYPE ${up.length + 2}</small><div class="qlevb">${kids.map(x => `<span class="chip" style="${qChipStyle(x)}">${esc(x.name)}</span>`).join('')}</div></div>` : ''}</div>`;
-  qF = keep; return html;
+  qF = keep;
+  const twin = !s.id && s.name.trim() && qNamed(s.name, s.parent);   // a name you already use somewhere else
+  return (twin ? `<p class="qtwin">You already have ${esc(twin.name)} in ${esc(qWheres(qSame(twin)))}. This will be the same type, in one more place.</p>` : '') + html;
 }
 function qTypePrevDraw() { const s = qTop(), el = $('qtPrev'); if (!s || s.t !== 'type' || !el) return; qTypeRead(s); el.innerHTML = qTypePreview(s); const c = document.querySelector('#qSheet .qprev'); if (c) c.textContent = s.name.trim() || 'Type'; }
 function qSheetClose(result) {
@@ -51,6 +53,7 @@ function qTypeHtml(s) {
   return `<h2>${t ? 'Type settings' : 'New type'} <small class="mute">level ${lvl}</small></h2>
     <label>Name</label><input id="qtName" maxlength="40" value="${esc(s.name)}" autocomplete="off">
     <label>Inside</label><select id="qtParent"><option value="">Nothing (a Type 1)</option>${opts(null, 0)}</select>
+    ${t ? qPlacesHtml(t) : ''}
     <label>Color</label>
     <div class="qcolor"><span class="chip qprev" style="background:${c};color:${ink(c)}">${esc(s.name || 'Type')}</span>
       <input type="color" id="qtColor" value="${c}"><button class="link" data-act="qtauto"${s.color ? '' : ' disabled'}>Automatic</button></div>
@@ -73,7 +76,20 @@ function qTypeHtml(s) {
     <div class="qrowin"><select id="qtGame"><option value="">${s.games.length ? 'Add another...' : 'None. Add one...'}</option>${qGames().filter(g => !s.games.includes(g.id) && !g.done).map(g => `<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select></div>` : ''}
     ${typeof qGOn === 'function' && qGOn() ? (p => `<label>Google Calendar</label><select id="qtGcal"><option value="">${p ? `Like ${esc(p.name)}` : `Your usual calendar (${esc(qGName(qGTarget()))})`}</option>${((qCfg().gcal || {}).cals || []).filter(c => c.write).map(c => `<option value="${esc(c.id)}"${s.gcal === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="none"${s.gcal === 'none' ? ' selected' : ''}>Don't send to Google</option></select>`)(qGet(s.parent)) : ''}
     <div class="xlbtns"><button class="go" data-act="qtsave">SAVE</button><button class="go2" data-act="qsx">CANCEL</button></div>
-    ${t ? `<div class="xlbtns qlinks"><button class="link" data-act="qtarch">${t.archived ? 'Bring it back' : 'Archive it'}</button><button class="link qdel" data-act="qtdel">${s.del ? (n => n ? `Tap again: its ${n} quest${n === 1 ? '' : 's'} move${n === 1 ? 's' : ''} up to ${esc((qGet(t.parent) || {}).name)}` : 'Tap again to delete it')(qLogsOf(t.id).length) : 'Delete this type'}</button></div>` : ''}`;
+    ${t ? `<div class="xlbtns qlinks"><button class="link" data-act="qtarch">${t.archived ? 'Bring it back' : 'Archive it'}</button><button class="link qdel" data-act="qtdel">${s.del ? (n => n ? `Tap again: ${qShared(t) ? 'the' : 'its'} ${n} quest${n === 1 ? '' : 's'}${qShared(t) ? ' here' : ''} move${n === 1 ? 's' : ''} up to ${esc((qGet(t.parent) || {}).name)}` : qShared(t) ? 'Tap again to take it out' : 'Tap again to delete it')(qLogsOf(t.id).length) : qShared(t) ? `Take it out of ${esc(qWhere(t))}` : 'Delete this type'}</button></div>` : ''}`;
+}
+// a type in more than one place: where else it is, and one more place to put it
+function qPlacesHtml(t) {
+  const others = qSame(t).filter(x => x.id !== t.id), can = qTypes().filter(x => !x.archived && qCanPlace(t, x.id) && !qKids(x.id).some(k => key(k.name) === key(t.name))).sort((a, b) => qPath(a).localeCompare(qPath(b)));
+  return `<label>Also in</label>${others.length ? `<div class="qchips">${others.map(x => `<button class="chip" style="${qChipStyle(x)}" data-act="qtgoto" data-v="${x.id}">${esc(qWhere(x))}</button>`).join('')}<button class="link" data-act="qtsplit">Make this one separate</button></div>` : ''}
+    ${can.length ? `<div class="qrowin"><select id="qtPlace"><option value="">${others.length ? 'Add another place...' : 'Nowhere else. Add a place...'}</option>${can.map(x => `<option value="${x.id}">${esc(qPath(x))}</option>`).join('')}</select></div>` : ''}`;
+}
+// put a type in one more place (what it asks for and its settings stay shared)
+async function qPlaceAdd(t, parent) {
+  const n = qPlaceRec(t, parent);
+  if (!await qPut([...(t.same ? [] : [{...t, same: t.id}]), n], `${t.name} is now in ${qWheres(qSame(t))} and ${qWhere(n)}`)) return null;
+  const fix = qRestamp(); if (fix.length) await qPut(fix);
+  return qGet(n.id);
 }
 function qTypeRead(s) {   // what's typed in the sheet right now
   if (!$('qtName')) return;
@@ -86,9 +102,16 @@ async function qTypeSave(s) {
   const clash = qTypes().find(t => t.id !== s.id && key(t.name) === key(name) && (t.parent || '') === (s.parent || ''));
   if (clash) return flash(`There's already a ${name} there`);
   const old = qGet(s.id), fields = s.fields.filter(f => f.name.trim()).map(f => ({id: f.id || qId('f'), name: f.name.trim(), kind: f.kind || 'text', options: ['choice', 'multi'].includes(f.kind) ? f.options || [] : undefined, unit: f.kind === 'number' ? (f.unit || '').trim() || undefined : undefined}));
+  const twin = !old && qNamed(name, s.parent);
+  if (twin) {   // the same name as one you have somewhere else: the same type, in one more place (fields you added here join it)
+    const put = await qPlaceAdd(twin, s.parent); if (!put) return;
+    const add = fields.filter(f => !(put.fields || []).some(x => key(x.name) === key(f.name)));
+    if ((add.length || s.color) && !await qPut(qSpread({...put, fields: [...(put.fields || []), ...add], color: s.color || put.color}))) return;
+    return qSheetClose(qGet(put.id));
+  }
   const t = {...(old || {id: qId('ty'), kind: 'type', is_public: false, created: new Date().toISOString()}), name, parent: s.parent || undefined, color: s.color || undefined, fields, pub: s.pub === '' ? undefined : s.pub === 'y', gcal: s.gcal || undefined, drain: s.drain || undefined,
     repeat: s.rep ? {per: s.rep, n: s.n || 1} : undefined, games: s.games.length ? s.games : undefined};
-  if (!await qPut([t], old ? `Saved ${name}` : `Made the type ${name}`)) return;
+  if (!await qPut(qSpread(t), old ? `Saved ${name}` : `Made the type ${name}`)) return;
   const fix = qRestamp(); if (fix.length) await qPut(fix);   // quests carry their types' names and colors (for visitors): bring them up to date
   qSheetClose(t);
 }
@@ -103,7 +126,9 @@ async function qTypeDelete(t) {
       parts: (l.parts || []).map(p => p.type === t.id ? {...p, type: up, name: p.name || t.name, note: [said(p), p.note].filter(Boolean).join('. ') || undefined} : p)};
     if (mine && s) { n.desc = [l.desc, s].filter(Boolean).join('\n'); n.html = (l.html || (l.desc ? `<p>${esc(l.desc)}</p>` : '')) + `<p>${esc(s)}</p>`; }
     return {...n, ...qStamp(n)}; }))) return;
-  await qDel([t.id], `Deleted the type ${t.name}`); qSheetClose();
+  await qDel([t.id], qShared(t) ? `Took ${t.name} out of ${qWhere(t)}` : `Deleted the type ${t.name}`);
+  const fix = qRestamp(); if (fix.length) await qPut(fix);
+  qSheetClose();
 }
 
 /* --- clicks and choices --- */
@@ -119,8 +144,10 @@ document.addEventListener('click', ev => {
   else if (a === 'qfx') { s.fields.splice(+v, 1); }
   else if (a === 'qfup') { const i = +v; [s.fields[i - 1], s.fields[i]] = [s.fields[i], s.fields[i - 1]]; }
   else if (a === 'qtsave') return qTypeSave(s);
+  else if (a === 'qtgoto') { const back = s.back; qStack.pop(); return qTypeOpen(v, back); }
+  else if (a === 'qtsplit') { const t = qGet(s.id); qPut([{...t, same: undefined}], `${t.name} in ${qWhere(t)} is its own type now`).then(async ok => { if (!ok) return; const fix = qRestamp(); if (fix.length) await qPut(fix); qSheetDraw(); }); return; }
   else if (a === 'qtgx') s.games = s.games.filter(x => x !== v);
-  else if (a === 'qtarch') { const t = qGet(s.id); qPut([{...t, archived: t.archived ? undefined : true}], t.archived ? `${t.name} is back` : `Archived ${t.name}`).then(() => qSheetClose()); return; }
+  else if (a === 'qtarch') { const t = qGet(s.id); qPut(qSpread({...t, archived: t.archived ? undefined : true}), t.archived ? `${t.name} is back` : `Archived ${t.name}`).then(() => qSheetClose()); return; }
   else if (a === 'qtdel') {
     const t = qGet(s.id); if (qKids(t.id).length) return flash('Move or delete the types inside it first');
     if (s.del) { qTypeDelete(t); return; }
@@ -134,6 +161,7 @@ document.addEventListener('change', ev => {
   else if (ev.target.dataset.k === 'kind') { qTypeRead(s); qSheetDraw(); }
   else if (ev.target.id === 'qtParent') { qTypeRead(s); qSheetDraw(); }
   else if (ev.target.id === 'qtRep') { qTypeRead(s); qSheetDraw(); }
+  else if (ev.target.id === 'qtPlace' && ev.target.value) { const p = ev.target.value; qTypeRead(s); qPlaceAdd(qGet(s.id), p).then(() => qSheetDraw()); }
   else if (ev.target.id === 'qtGame' && ev.target.value) { qTypeRead(s); s.games.push(ev.target.value); qSheetDraw(); }
 });
 // the color picker: the sample chip follows while you drag

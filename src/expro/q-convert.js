@@ -47,3 +47,33 @@ async function qConvert() {
   finally { qConverting = false; }
   await load();
 }
+
+/* --- A FRESH START, December 13, 2026: you asked to redo the categories. Every type made before then goes, and everything on the
+   calendar stays with no type: its date, stars, photos, notes, what's inside it and its Google link, with its old words as a
+   label until you give it a type and a name. What was taken off is put aside in one private record ("qold") first.
+   It only ever touches types made before that moment, so it can never run on the new ones. --- */
+const Q_FRESH = '2026-12-13T20:28:32.000Z';
+const qOldTypes = () => qTypes().filter(t => (t.created || '') < Q_FRESH);
+const qNeedsFresh = () => loaded && owner && !qNeedsConvert() && qOldTypes().length > 0;
+async function qFresh() {
+  if (qConverting || qConvertErr || !qNeedsFresh()) return;
+  qConverting = true;
+  try {
+    const old = qOldTypes(), gone = new Set(old.map(t => t.id)), g = qCfg(), gmap = {...(g.gmap || {})}, was = qGet('qold') || {id: 'qold', kind: 'qold', is_public: false, types: [], logs: []}, kept = new Set(was.logs.map(x => x.id));
+    const used = all.filter(x => !x.kind && (gone.has(x.type) || (x.parts || []).some(p => gone.has(p.type)))), aside = [], save = [];
+    used.forEach(l => {
+      if (!kept.has(l.id)) aside.push({id: l.id, type: l.type, name: l.name, title: l.title, path: l.path, types: l.types, f: l.f, tags: l.tags, parts: l.parts});
+      if (!(gmap[l.id] && gmap[l.id].gid) && qGDestType(qGet(l.type)) === 'none') gmap[l.id] = {...(gmap[l.id] || {}), want: 'none'};   // its type kept it out of Google: it stays out
+      const said = qFields(qGet(l.type)).filter(f => l.f && l.f[f.id] != null).map(f => `${f.name}: ${qValText(f, l.f[f.id])}`).join(', '), note = said && !l.is_public ? said : '';   // answers go into the notes (a public one's are only put aside: they weren't shown)
+      const {type, name, path, types, tc, f, tags, drain, sh, ...rest} = l;
+      save.push({...rest, title: l.title || 'Untitled', ...(note ? {desc: [l.desc, note].filter(Boolean).join('\n'), html: (l.html || (l.desc ? `<p>${esc(l.desc)}</p>` : '')) + `<p>${esc(note)}</p>`} : {}),
+        parts: (l.parts || []).length ? l.parts.map(p => ({k: p.k, name: p.name || p.label, label: p.name || p.label, path: [], done: p.done, at: p.at, min: p.min, note: [p.vals, p.note].filter(Boolean).join('. ') || undefined})) : undefined});
+    });
+    const imp = Object.fromEntries(Object.entries(g.imp || {}).filter(([k]) => !gone.has(k.slice(2))));
+    const a = await sb.from('items').upsert([{...was, types: [...was.types, ...old.filter(t => !was.types.some(x => x.id === t.id))], logs: [...was.logs, ...aside]}, ...save, {...g, gmap, imp}].map(row)); if (a.error) throw new Error(a.error.message);
+    const d = await sb.from('items').delete().in('id', [...gone]); if (d.error) throw new Error(d.error.message);
+    flash('The old types are gone: everything on the calendar is waiting for a new one');
+  } catch (e) { qConvertErr = e.message; flash('Clearing the old types failed: ' + e.message); }
+  finally { qConverting = false; }
+  await load();
+}
