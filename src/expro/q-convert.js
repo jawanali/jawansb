@@ -77,3 +77,28 @@ async function qFresh() {
   finally { qConverting = false; }
   await load();
 }
+
+/* --- NO MORE TITLES, December 13, 2026: a quest is a type placed in time, so what had no type doesn't fit any more. Everything
+   with no type logged before that moment goes (a full copy stays in "qold" first), and a name typed on a quest that does have
+   a type becomes the start of its notes. Upcoming Google events are the only things that wait for a type now. --- */
+const Q_CLEAR = '2026-12-13T21:30:00.000Z';
+const qHomeless = () => all.filter(x => !x.kind && !x.type && (x.logged || x.saved || '') < Q_CLEAR);
+const qNamedOnes = () => all.filter(x => !x.kind && x.type && (x.name || (x.parts || []).some(p => p.name)));
+const qNeedsClear = () => loaded && owner && !qNeedsConvert() && !qNeedsFresh() && (qHomeless().length || qNamedOnes().length) > 0;
+const qOldThings = () => qNeedsConvert() || qNeedsFresh() || qNeedsClear();
+async function qClear() {
+  if (qConverting || qConvertErr || !qNeedsClear()) return;
+  qConverting = true;
+  try {
+    const go = qHomeless(), ids = new Set(go.map(l => l.id)), g = qCfg(), was = qGet('qold') || {id: 'qold', kind: 'qold', is_public: false, types: [], logs: []}, kept = new Set((was.wiped || []).map(x => x.id));
+    const named = qNamedOnes().map(l => {
+      const {name, ...n} = l; n.parts = (l.parts || []).length ? l.parts.map(({name: m, ...p}) => ({...p, note: [m, p.note].filter(Boolean).join('. ') || undefined})) : undefined;
+      if (name && !(l.path || []).some(x => key(x) === key(name))) { n.html = `<p>${esc(name)}</p>` + (l.html || (l.desc ? `<p>${esc(l.desc)}</p>` : '')); n.desc = [name, l.desc].filter(Boolean).join('\n'); }
+      return {...n, ...qStamp(n)}; });
+    const gmap = Object.fromEntries(Object.entries(g.gmap || {}).filter(([id]) => !ids.has(id)));   // their Google events stay as they are, just not tied to anything here
+    const a = await sb.from('items').upsert([{...was, wiped: [...(was.wiped || []), ...go.filter(l => !kept.has(l.id))]}, ...named, {...g, gmap}].map(row)); if (a.error) throw new Error(a.error.message);
+    if (ids.size) { const d = await sb.from('items').delete().in('id', [...ids]); if (d.error) throw new Error(d.error.message); flash('Cleared: start with your types'); }
+  } catch (e) { qConvertErr = e.message; flash('Clearing the old quests failed: ' + e.message); }
+  finally { qConverting = false; }
+  await load();
+}

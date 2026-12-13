@@ -1,7 +1,7 @@
 /* ===== EXPRO: GOOGLE CALENDAR. You connect once (the "Connect Google Calendar" link under the calendar).
-   - GOOGLE'S EVENTS SHOW HERE, in their calendar's color, on the calendars you pick. Click one to give it a home: types, a
-     name, notes, stars. All of that stays here.
-   - A NEW QUEST WITH A TIME becomes an event on the calendar you pick (or its type's, or none), with just its name and time.
+   - GOOGLE'S EVENTS SHOW HERE, in their calendar's color, on the calendars you pick. Click one to give it a home: its types,
+     stars, notes. All of that stays here. Only what's still to come shows (from today on): the past isn't waiting for anything.
+   - A NEW QUEST WITH A TIME becomes an event on the calendar you pick (or its type's, or none), with just its last type's name and its time.
    - AFTER THAT ONLY THE DATE AND TIMES EVER MOVE BETWEEN THE TWO, both ways, for the events you gave a home and the ones made
      here alike. Nothing here renames or deletes a Google event (the server can't: see src/worker.js). Delete a quest and its
      event simply has no home again.
@@ -59,10 +59,10 @@ function qGOps(gm, from, to) {   // what changed here since the last sync
 const qGRange = () => [qShift(qToday(), -30), qShift(qToday(), 120)];
 const qGDirty = () => qGOn() && qGOps(qCfg().gmap || {}, ...qGRange()).length > 0;   // anything waiting to go to Google?
 const qGSoon = () => { clearTimeout(qGTimer); qGTimer = setTimeout(() => qGSync(), 4000); };
-function qAfterLoad() { if (qNeedsConvert()) return qConvert(); if (qNeedsFresh()) return qFresh(); if (qGOn() && !qGBusy && qGDirty()) qGSoon(); }
+function qAfterLoad() { if (qNeedsConvert()) return qConvert(); if (qNeedsFresh()) return qFresh(); if (qNeedsClear()) return qClear(); if (qGOn() && !qGBusy && qGDirty()) qGSoon(); }
 
 async function qGSync(loud) {
-  if (!qGOn() || qGBusy || !owner || qNeedsConvert() || qNeedsFresh()) return;
+  if (!qGOn() || qGBusy || !owner || qOldThings()) return;
   qGBusy = true; qGErr = '';
   try {
     if (!qCfg().gcal.cals) await qGLoadCals(true);
@@ -104,7 +104,20 @@ async function qGSync(loud) {
 const qGOldCopy = g => !!g.old && !String(g.old).startsWith('ev-');
 // Google's events on a day that have no quest yet (an all-day one that runs several days shows on each)
 const qGTaken = () => new Set(Object.entries(qCfg().gmap || {}).filter(([id, m]) => m.gid && qGet(id)).map(([, m]) => m.cal + ':' + m.gid));
-const qGOnDay = k => { const t = qGTaken(); return qGEvents.filter(e => !t.has(e.cal + ':' + e.gid) && (e.dateOnly ? k >= e.day && k < qShift(e.day, e.span) : e.day === k)); };
+const qGOnDay = k => { const t = qGTaken(); return k < qToday() ? [] : qGEvents.filter(e => !t.has(e.cal + ':' + e.gid) && (e.dateOnly ? k >= e.day && k < qShift(e.day, e.span) : e.day === k)); };
+
+// everything still to come that has no type, soonest first; the ones named alike (a weekly session) together
+function qGToSort() {
+  const t = qGTaken(), k = qToday(), by = new Map();
+  qGEvents.filter(e => !t.has(e.cal + ':' + e.gid) && (e.dateOnly ? qShift(e.day, e.span) > k : e.day >= k)).sort((a, b) => a.day.localeCompare(b.day) || qOrder(a, b)).forEach(e => { const n = e.cal + '|' + (qGNorm(e.title) || e.title); by.set(n, [...(by.get(n) || []), e]); });
+  return [...by.values()];
+}
+let qSortAll = false;
+function qSortHtml() {
+  const l = qGToSort(); if (!l.length) return '';
+  return `<div class="qopen"><h4 class="qh">TO SORT</h4><div class="qopl">${(qSortAll ? l : l.slice(0, 6)).map(([e, ...more]) => `<div class="qop gev" style="--c:${qGColor(e.cal)}"><button class="qopn" data-act="qcopen" data-v="${esc(e.id)}"><b>${esc(e.title)}</b><small>${qFmt(e.day, {weekday: 'short', month: 'short', day: 'numeric'})}${e.dateOnly ? '' : ', ' + qClock(qLogMin(e))}${more.length ? ` · ${more.length} more like it` : ''}</small></button></div>`).join('')}</div>
+    ${l.length > 6 ? `<button class="link" data-act="qlsort">${qSortAll ? 'Show fewer' : `Show all ${l.length}`}</button>` : ''}</div>`;
+}
 
 /* --- connecting, and picking calendars --- */
 async function qGConnect() {
@@ -167,12 +180,12 @@ function qGOnRender() {   // called whenever EXPRO draws
 }
 let qGTried = false;
 
-/* --- giving a Google event a home: the quest form, filled in from it. Its name in Google is remembered, so the next event
+/* --- giving a Google event a home: the quest form, with its date and times. Its name in Google is remembered, so the next event
        named the same way (numbers aside, "Session 23/30", "Session 24/30") starts with the same types. --- */
 const qGNorm = t => key(t || '').replace(/[0-9#/:.,()-]+/g, ' ').replace(/\s+/g, ' ').trim();
 function qGLogIt(g) {
   if (!g) return;
   const gm = qCfg().gmap || {}, prev = qLogs().filter(l => l.type && gm[l.id] && gm[l.id].t && qGNorm(gm[l.id].t) === qGNorm(g.title)).sort((a, b) => (b.logged || '').localeCompare(a.logged || ''))[0];
-  openModal('e', null, {title: g.title, type: prev ? prev.type : undefined, day: g.day, s: g.dateOnly ? '' : qHM(g.start), e: g.dateOnly || !g.end ? '' : qHM(g.end),
+  openModal('e', null, {type: prev ? prev.type : undefined, day: g.day, s: g.dateOnly ? '' : qHM(g.start), e: g.dateOnly || !g.end ? '' : qHM(g.end),
     g: {cal: g.cal, gid: g.gid, upd: g.upd, t: g.title, span: g.dateOnly ? g.span : undefined, sig: qGSigOf(g.cal, g.dateOnly, g.day, g.start, g.end)}});
 }

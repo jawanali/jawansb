@@ -117,16 +117,18 @@ async function qTypeSave(s) {
   const fix = qRestamp(); if (fix.length) await qPut(fix);   // quests carry their types' names and colors (for visitors): bring them up to date
   qSheetClose(t);
 }
-// deleting a type: its quests (and the things inside quests) go up a level, so nothing loses its home
+// deleting a type: its quests (and the things inside quests) go up a level, so nothing loses its home. What it was goes into the notes.
 async function qTypeDelete(t) {
   const up = t.parent, uses = l => l.type === t.id || (l.parts || []).some(p => p.type === t.id), used = all.filter(l => !l.kind && uses(l));
   if (used.length && !up) return flash(`${t.name} has quests: move them to another type first`);
-  // what was answered in its fields goes into the notes, since those fields go with it
-  const said = x => (t.fields || []).filter(f => x.f && x.f[f.id] != null).map(f => `${f.name}: ${qValText(f, x.f[f.id])}`).join(', ');
+  const said = x => (t.fields || []).filter(f => x.f && x.f[f.id] != null).map(f => `${f.name}: ${qValText(f, x.f[f.id])}`).join(', '), full = x => [t.name, said(x)].filter(Boolean).join(', ');
   if (used.length && !await qPut(used.map(l => {
-    const mine = l.type === t.id, s = said(l), n = {...l, type: mine ? up : l.type, name: mine ? l.name || t.name : l.name,
-      parts: (l.parts || []).map(p => p.type === t.id ? {...p, type: up, name: p.name || t.name, note: [said(p), p.note].filter(Boolean).join('. ') || undefined} : p)};
-    if (mine && s) { n.desc = [l.desc, s].filter(Boolean).join('\n'); n.html = (l.html || (l.desc ? `<p>${esc(l.desc)}</p>` : '')) + `<p>${esc(s)}</p>`; }
+    const mine = l.type === t.id, type = mine ? up : l.type, above = new Set(qChain(qGet(type)).map(x => x.id)), out = mine ? [full(l)] : [];
+    const parts = (l.parts || []).map(p => { if (p.type !== t.id) return p; const note = [full(p), p.note].filter(Boolean).join('. ');
+      if (above.has(up)) { out.push([note, p.min ? dur(p.min) : ''].filter(Boolean).join(', ')); return null; }   // nothing between it and the quest itself: just a note there
+      return {...p, type: up, note}; }).filter(Boolean);
+    const s = out.join('\n'), n = {...l, type, parts};
+    if (s) { n.desc = [l.desc, s].filter(Boolean).join('\n'); n.html = (l.html || (l.desc ? `<p>${esc(l.desc)}</p>` : '')) + out.map(x => `<p>${esc(x)}</p>`).join(''); }
     return {...n, ...qStamp(n)}; }))) return;
   await qDel([t.id], qShared(t) ? `Took ${t.name} out of ${qWhere(t)}` : `Deleted the type ${t.name}`);
   const fix = qRestamp(); if (fix.length) await qPut(fix);

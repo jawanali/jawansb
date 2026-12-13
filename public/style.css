@@ -1435,3 +1435,12 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 .qspl i{height:8px;background:color-mix(in srgb,var(--ink) 8%,transparent)}.qspl u{display:block;height:100%;background:var(--c)}
 .fsplit{list-style:none;margin:6px 0 0 14px;padding:0;font-size:12px}.fsplit li{display:flex;justify-content:space-between;gap:10px;padding:2px 0}.fsplit span{color:var(--mute);overflow-wrap:anywhere}
 .qsh{text-decoration:underline dotted;text-underline-offset:3px}
+/* a quest has no title: its types are the headline */
+.entry .types .chip{font-size:15px;font-weight:600}.entry .top a{color:inherit;text-decoration:none}.entry .top a:hover{text-decoration:underline}
+.qch .qchips{margin:0}
+/* setting up: name a type, Enter */
+.qinew{padding:7px 10px;font-size:15px;width:min(320px,100%)}.qinew1{font-size:19px;padding:13px 14px;width:100%;margin:8px 0 4px}
+.qeg{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px}.qeg .chip{margin:0;background:color-mix(in srgb,var(--ink) calc(10% + var(--k) * 9%),transparent);color:var(--ink)}
+.qsetup{margin-inline:auto}.qsetup h2{font-size:24px;letter-spacing:0;text-transform:none;color:var(--ink);margin-bottom:6px}
+.qfirst{padding-top:9vh}.qfirst h2{font-size:38px;line-height:1.1}.qfirst .qeg .chip{font-size:15px;padding:6px 14px}
+.qfirst .qinew1{font-size:24px;padding:18px;border:2px solid var(--ink);background:var(--card);margin-top:14px}

@@ -1,9 +1,10 @@
 /* ===== BRAINS (JavaScript) =====
    "all" holds everything you have saved: quests (the EXP posts, no "kind"), blog posts (kind "post"), the "settings" item,
    and, for you only, your types. render() redraws the screen whenever something changes.
-   A QUEST is one thing you did (or will do): {type, path (its types, broadest first: Health, Exercise, Lift), title, tc (the
+   A QUEST is one thing you did (or will do): {type, path (its types, broadest first: Health, Exercise, Lift), tc (the
    types' colors), day, start, end, dateOnly, len, minutes, bonus, state: done | due | running | failed | archived, rating,
-   parts (what's inside it), f (field values), tags, drain, ...}. More in src/expro/q-model.js.
+   parts (what's inside it), f (field values), tags, drain, ...}. It has no title of its own: its types say what it is
+   ("title" is just its last type's name, filled in by itself for messages). Titles are for the Blog. More in src/expro/q-model.js.
    EXPRO's code (types, the quest form, the calendar) is only sent to your login: see /api/expro in src/worker.js. */
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -280,6 +281,8 @@ const rich = (h, e) => {   // e = the post, so photos placed in the text can be 
 // put a card's parts together in its order: on a preview card only the parts in pv; in "Edit preview card" (movable) each part gets a ⠿ handle
 const assemble = (e, parts, pv, movable) => orderOf(e).filter(k => (!pv || pv.includes(k)) && parts[k])
   .map(k => movable ? `<div class="pp" data-k="${k}"><span class="ppg" title="Drag to move">⠿</span>${parts[k]}</div>` : parts[k]).join('');
+// a quest has no title: its types stand where the title would be (unless you've put them somewhere else on its card)
+const typesFirst = e => { const o = orderOf(e); return e.order && !e.order.includes('title') ? o : o.filter(k => k !== 'type').map(k => k === 'title' ? 'type' : k); };
 // pv = drawing it as a small preview card on the board: only the parts listed in pv, and no Edit/Delete/Link buttons
 // movable = in "Edit preview card": each part is wrapped with a ⠿ handle so you can drag it up or down on the card
 const card = (e, pv, movable) => {
@@ -289,8 +292,7 @@ const card = (e, pv, movable) => {
   const tg = Object.entries(e.tags || {}).filter(([, v]) => v && v.length);   // tag fields: {"People": ["Sam"], "Location": ["Home"]}
   const ptags = tg.map(([n, v]) => `<span class="grp"><em>${esc(n.toLowerCase())}</em>${v.map(t => `<span class="chip tchip">${esc(t)}</span>`).join('')}</span>`).join('');
   const parts = {
-    title: ttl('exp', e),
-    time: `<div class="top"><span>${s.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'})}${e.dateOnly || !en ? '' : ` · ${tm(s)}–${tm(en)}`}</span><span>${e.dateOnly && !e.len ? '' : dur(minsOf(e)) + ' · '}${x < 0 ? '' : '+'}${x} EXP</span></div>`,
+    time: `<div class="top"><span>${(d => e.num ? `<a href="/exp/${e.num}" data-act="go" data-v="exp/${e.num}">${d}</a>` : d)(s.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'}))}${e.dateOnly || !en ? '' : ` · ${tm(s)}–${tm(en)}`}</span><span>${e.dateOnly && !e.len ? '' : dur(minsOf(e)) + ' · '}${x < 0 ? '' : '+'}${x} EXP</span></div>`,
     type: types + inside,
     tags: ptags ? `<div class="ptags">${ptags}</div>` : '',
     rating: e.rating ? `<div class="rt">${stars(e.rating)}</div>` : '',
@@ -298,13 +300,13 @@ const card = (e, pv, movable) => {
     photos: pv ? pvPic(e) : gal(e)
   };
   const tn = tint(e);
-  return `<div class="card entry${tn ? ' tinted' : ''}" id="e-${e.id}"${tn ? ` style="${tn}"` : ''}>${assemble(e, parts, pv, movable)}${pv ? '' : acts('exp', e)}</div>`;
+  return `<div class="card entry${tn ? ' tinted' : ''}" id="e-${e.id}"${tn ? ` style="${tn}"` : ''}>${assemble({...e, order: typesFirst(e)}, parts, pv, movable)}${pv ? '' : acts('exp', e)}</div>`;
 };
 /* --- THE BOARD (EXP page): the newest post shown in full on top, every other one as a preview card packed below like a bulletin board.
        The board is a grid of narrow columns and 10px rows. Each card spans some columns (pvC, default 2) and as many rows as it is tall
        (pvR if you've sized it in "Edit preview card", otherwise its natural height, up to 300px). "dense" packing lets small cards fill gaps left by big ones.
        ↗ on a card expands it to a full post right where it is; the grid repacks around it. ↙ shrinks it back. --- */
-const PV_PARTS = [['title', 'Title'], ['time', 'Date & EXP'], ['type', 'Type'], ['tags', 'Tags'], ['rating', 'Rating'], ['desc', 'Notes'], ['photos', 'Photos']];
+const PV_PARTS = [['type', 'Types'], ['time', 'Date & EXP'], ['tags', 'Tags'], ['rating', 'Rating'], ['desc', 'Notes'], ['photos', 'Photos']];
 const PV_DEFAULT = ['title', 'time', 'type', 'rating', 'desc', 'photos'];   // what a card shows until you choose
 const ROW = 10, GAP = 10, FULL_COLS = 6;   // grid row height, space between cards, columns an expanded card spans
 const opened = new Set();   // ids of the cards you've expanded
@@ -585,7 +587,7 @@ function drawDrafts() {
   const l = drafts().filter(x => (x.kind === 'post') === (draft.kind === 'b')).sort((a, b) => (b.saved || '').localeCompare(a.saved || ''));
   $('drf').hidden = !l.length || (draft.old && !wasDraft());   // not shown while editing an already-published post
   $('drfN').textContent = l.length ? `(${l.length})` : '';
-  $('drafts').innerHTML = l.map(x => `<div class="drow${x.id === draft.editId ? ' on' : ''}"><button class="link" data-act="loaddraft" data-v="${x.id}">${esc(x.title || 'Untitled')}</button><span class="mute">${x.minutes > 0 ? `${x.sessions && x.sessions.length > 1 ? x.sessions.length + ' sessions, ' : ''}${dur(x.minutes)} so far · ` : ''}${x.saved ? new Date(x.saved).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) : ''}</span>${ib('del', x.id, 'Delete draft')}</div>`).join('');
+  $('drafts').innerHTML = l.map(x => `<div class="drow${x.id === draft.editId ? ' on' : ''}"><button class="link" data-act="loaddraft" data-v="${x.id}">${esc((x.path || []).join(' / ') || x.title || 'Untitled')}</button><span class="mute">${x.minutes > 0 ? `${x.sessions && x.sessions.length > 1 ? x.sessions.length + ' sessions, ' : ''}${dur(x.minutes)} so far · ` : ''}${x.saved ? new Date(x.saved).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) : ''}</span>${ib('del', x.id, 'Delete draft')}</div>`).join('');
 }
 /* --- MOVABLE FORM: drag a block by its ⠿ handle; the others make room as you go.
        When you save, the blocks' order becomes the post's "order". --- */
@@ -613,7 +615,7 @@ function openModal(kind, old, preset) {
   $('t').value = old ? old.title : (preset && preset.title) || ''; edSet(old); $('fi').value = '';
   document.querySelectorAll('.xe').forEach(x => x.hidden = kind === 'b');
   $('mh').textContent = (old && !wasDraft() ? 'Edit ' : 'New ') + (kind === 'b' ? 'post' : 'quest') + (wasDraft() ? ' · draft' : '');
-  $('dl').textContent = kind === 'b' ? 'Body' : 'Notes'; $('tl').textContent = 'Title'; $('t').placeholder = '';
+  $('dl').textContent = kind === 'b' ? 'Body' : 'Notes'; $('tl').hidden = $('t').hidden = kind === 'e';   // only blog posts have titles
   $('pub').checked = old ? !!(old.draft ? old.wantPublic : old.is_public) : false;
   // the preview card's settings, edited in the "Edit preview card" panel (blog posts aren't on the board, so they don't get one)
   draft.pv = {c: old && old.pvC, r: old && old.pvR, show: (old && old.pvShow) || PV_DEFAULT, order: (old && old.pvOrder) || null, img: old && old.pvImg, imgH: old && old.pvImgH};
@@ -770,8 +772,8 @@ async function save(asDraft) {
   // EXPRO's part of a quest (types, when, fields, what's inside): it checks the form and says what to save with it
   let lg = null;
   if (!b) { lg = await qFormSave(asDraft); if (lg === false) return; }
-  const t = (lg && lg.title) || $('t').value.trim();
-  const err = asDraft ? '' : !t ? 'Give it a title.' : '';
+  const t = lg ? lg.title : $('t').value.trim();
+  const err = asDraft || lg ? '' : !t ? 'Give it a title.' : '';
   if (err) { $('err').textContent = err; return; }
   $('go').disabled = $('sd').disabled = true; (asDraft ? $('sd') : $('go')).textContent = 'Saving…'; $('err').textContent = '';
   const fail = msg => { $('err').textContent = msg; btnReset(); };

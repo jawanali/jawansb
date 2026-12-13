@@ -7,11 +7,12 @@
          record per place, tied by the same "same": they share their name, fields and settings, and each has its own parent. A quest
          points at the place it was done in, so drudgery done while editing counts toward Creative and never toward Work, while the
          type's own numbers add up every place and show how they split.
-   QUEST an EXP item (no kind): one thing you did, are doing or will do. It has a type and a date; nothing else has an ID.
-         {type (id of its deepest type), path (the type names, top first), name (yours, optional), title (name, or the last type's),
+   QUEST an EXP item (no kind): one thing you did, are doing or will do. It's a type, placed in time. It has no title: its types say what it is.
+         (Titles are for the Blog.) Nothing else has an ID.
+         {type (id of its deepest type), path (the type names, top first), title (the last type's name, filled in by itself),
           day, start, end, dateOnly, noDue (open until you say it's done), len, minutes, bonus (EXP added when it's finished),
           state, worked, rating, f (field answers by field id), parts, ...}. See the top of public/app.js.
-   PARTS what's inside a quest, added whenever you like (Bench inside Lift): [{k, type, name, done, at, min (its own minutes), f, note, + path, label, vals}].
+   PARTS what's inside a quest, added whenever you like (Bench inside Lift): [{k, type, done, at, min (its own minutes), f, note, + path, label, vals}].
    Field kinds: text, number (unit), choice (a dropdown whose list grows), multi (pick several), tags (chips), sets (weight x reps), date. */
 
 const qId = p => p + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -107,17 +108,21 @@ function qStamp(l) {
   const parts = (l.parts || []).map(p => {
     const c = qGet(p.type) ? qChain(qGet(p.type)) : chain, own = c.filter(x => !above.has(x.id)), fds = own.flatMap(x => x.fields || []);
     own.forEach(x => { tc[x.name] = qColor(x); });
-    return {...p, path: c.map(x => x.name), label: p.name || (own.length ? own.map(x => x.name).join(' / ') : 'Item'),
+    return {...p, path: c.map(x => x.name), label: own.length ? own.map(x => x.name).join(' / ') : p.label || 'Item',
       vals: fds.filter(f => p.f && p.f[f.id] != null && f.kind !== 'tags').map(f => qValText(f, p.f[f.id])).join(', ') || undefined, tags: qTagsOut(fds, p.f)};
   });
-  if (!t) return {title: l.name || l.title || 'Untitled', parts: parts.length ? parts : undefined};
+  if (!t) return {title: 'No type yet', parts: parts.length ? parts : undefined};
   // (the ones that sit in several places, by name: EXP can then show them across all of them)
   const sh = [...new Set([...chain, ...parts.flatMap(p => qChain(qGet(p.type)))].filter(qShared).map(x => x.name))];
   chain.forEach(x => { tc[x.name] = qColor(x); });
-  return {type: t.id, path: chain.map(x => x.name), types: chain.map(x => x.name), tc, title: l.name || t.name, drain: qDrain(t) || undefined, sh: sh.length ? sh : undefined, parts: parts.length ? parts : undefined};
+  return {type: t.id, path: chain.map(x => x.name), types: chain.map(x => x.name), tc, title: t.name, drain: qDrain(t) || undefined, sh: sh.length ? sh : undefined, parts: parts.length ? parts : undefined};
 }
 // quests whose stamped names or colors are out of date (after a type was renamed, moved or recolored)
 const qRestamp = () => all.filter(x => !x.kind && x.type && qGet(x.type)).map(l => { const n = {...l, ...qStamp(l)}; return JSON.stringify(n) === JSON.stringify(l) ? null : n; }).filter(Boolean);
+
+// with no titles, the first line of its notes is what tells two quests of one type apart
+const qNote = l => (l.desc || '').trim().split('\n')[0].slice(0, 110);
+const qGName1 = l => ((qCfg().gmap || {})[l.id] || {}).gid && key(qCfg().gmap[l.id].t || '') !== key(l.title || '') ? qCfg().gmap[l.id].t || '' : '';   // what its event is called in Google (yours to see only)
 
 // a quest as it shows on the calendar
 const qLogMin = l => l.dateOnly || !l.start ? null : qMin(l.start);

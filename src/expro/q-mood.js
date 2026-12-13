@@ -49,14 +49,14 @@ function qMoodSave() {
 }
 
 /* --- what comes before a better or worse mood: each mood log is compared to your usual mood, and the difference is
-       credited to every type (and named quest) you finished in the 3 hours before it --- */
+       credited to every type you finished in the 3 hours before it --- */
 function qMoodLinks() {
   const ms = qMoods().filter(m => m.rating && m.at); if (ms.length < 3) return null;
   const mean = qMoodAvg(ms), by = new Map(), done = qLogs().filter(l => qStateOf(l) === 'done' && l.start);
   for (const m of ms) {
     const t = +new Date(m.at), seen = new Set();
     done.filter(l => { const e = +new Date(l.end || l.start); return e <= t && e > t - 3 * 36e5; }).forEach(l => {
-      [...(l.name ? [[key(l.name), l.name]] : []), ...(l.types || []).map(n => ['#' + key(n), n])].forEach(([k, n]) => {
+      (l.types || []).map(n => [key(n), n]).forEach(([k, n]) => {
         if (seen.has(k)) return; seen.add(k);
         const o = by.get(k) || {n, d: []}; o.d.push(m.rating - mean); by.set(k, o);
       });
