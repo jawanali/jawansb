@@ -26,7 +26,9 @@ function qTypePreview(s) {
   const twin = !s.id && s.name.trim() && qNamed(s.name, s.parent);   // a name you already use somewhere else
   return (twin ? `<p class="qtwin">You already have ${esc(twin.name)} in ${esc(qWheres(qSame(twin)))}. This will be the same type, in one more place.</p>` : '') + html;
 }
-function qTypePrevDraw() { const s = qTop(), el = $('qtPrev'); if (!s || s.t !== 'type' || !el) return; qTypeRead(s); el.innerHTML = qTypePreview(s); const c = document.querySelector('#qSheet .qprev'); if (c) c.textContent = s.name.trim() || 'Type'; }
+function qTypePrevDraw() { const s = qTop(), el = $('qtPrev'); if (!s || s.t !== 'type' || !el) return; qTypeRead(s); el.innerHTML = qTypePreview(s); const c = document.querySelector('#qSheet .qprev'), col = qTypeColorNow(s);
+  if (c) { c.textContent = s.name.trim() || 'Type'; c.style.background = col; c.style.color = ink(col); }
+  if ($('qtColor') && !s.color) $('qtColor').value = col; }   // (the automatic color comes from the name, so it follows as you type)
 function qSheetClose(result) {
   const s = qStack.pop(); qSheetDraw();
   if (s && s.back && result) s.back(result);
@@ -43,7 +45,7 @@ function qTypeOpen(id, back, preset = {}) {
 }
 function qTypeColorNow(s) {   // the color it will have: your pick, or what it gets automatically
   if (s.color) return s.color;
-  const p = qGet(s.parent); return p ? qDarker(qColor(p)) : auto('types' + (s.name || '?'));
+  const p = qGet(s.parent); return p ? qDarker(qColor(p)) : auto('types' + (s.name.trim() || 'New type'));
 }
 function qTypeHtml(s) {
   const t = qGet(s.id), bad = t ? qUnder(t.id) : new Set(), c = qTypeColorNow(s);
