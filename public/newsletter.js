@@ -240,7 +240,7 @@ function buildWrite(iss, id) {
   nlQ = window.Quill ? new Quill('#nlEd', {theme: 'snow', modules: {toolbar: [
     [{font: [false, 'serif', 'typewriter', 'display', 'mono']}, {size: ['small', false, 'large', 'huge']}],
     ['bold', 'italic', 'underline', 'strike'], [{list: 'ordered'}, {list: 'bullet'}], ['blockquote', 'link'], ['clean']]}}) : null;
-  if (nlQ) { if (nl.intro) nlQ.clipboard.dangerouslyPasteHTML(nl.intro); nlQ.history.clear(); nlQ.on('text-change', () => { nl.intro = nlQ.getLength() > 1 ? nlQ.root.innerHTML : ''; nlPreview(); }); }
+  if (nlQ) { pasteClean(nlQ, 'exp'); if (nl.intro) nlQ.clipboard.dangerouslyPasteHTML(nl.intro); nlQ.history.clear(); nlQ.on('text-change', () => { nl.intro = nlQ.getLength() > 1 ? nlQ.root.innerHTML : ''; nlPreview(); }); }
   $('nlPv').addEventListener('load', () => { const d = $('nlPv').contentDocument; if (d) $('nlPv').style.height = d.documentElement.scrollHeight + 'px'; });
   nlDrawItems(); nlStatus(); nlPreview();
 }

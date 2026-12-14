@@ -186,6 +186,7 @@ document.addEventListener('click', ev => {
   if (a.startsWith('qu')) return qUpClick(a, v, b);
   if (a === 'qotog') { if (b.dataset.k) { qOpenKids.delete(v); qOpenShut.add(v); } else { qOpenKids.add(v); qOpenShut.delete(v); } return renderExpro(); }
   if (a === 'qlnew') return openModal('e');
+  if (a === 'qlsortall') return qGLogIt(qGEvents.find(x => x.id === v), true);
   if (a === 'qlsort') { qSortAll = !qSortAll; return renderExpro(); }
   if (a === 'qlin') { qNewIn = v; renderExpro(); return qInFocus(); }
   if (a === 'qpsetup') { qSetup = !qSetup; return renderExpro(); }

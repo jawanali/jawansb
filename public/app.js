@@ -666,6 +666,27 @@ function ytEmbed(s) {
   const sec = (t.match(/\d+[hms]?/g) || []).reduce((a, p) => a + parseInt(p) * ({h: 3600, m: 60}[p.slice(-1)] || 1), 0);   // "90", "90s", "1m30s"
   return `https://www.youtube-nocookie.com/embed/${id}${sec ? '?start=' + sec : ''}`;
 }
+/* --- PASTING: text from anywhere else takes the look of where it lands. Its paragraphs, lists and links stay; its fonts, sizes, colors,
+       bold, headings and the rest don't. Copied from the same place (EXP to EXP, INP to INP), the formatting you gave it there stays. --- */
+const PASTE_DROP = ['font', 'size', 'color', 'background', 'bold', 'italic', 'underline', 'strike', 'script', 'code', 'code-block', 'header', 'blockquote', 'align', 'direction'];
+function pasteClean(q, place) {   // place: 'exp' or 'inp'
+  const TAG = 'application/x-jsb', c = q.clipboard, paste = c.onPaste; let own = false;
+  const mark = ev => { if (ev.defaultPrevented) ev.clipboardData.setData(TAG, place); };   // (after Quill has put the copied text there)
+  q.root.addEventListener('copy', mark); q.root.addEventListener('cut', mark);
+  q.root.addEventListener('paste', ev => { own = ev.clipboardData.getData(TAG) === place; }, true);
+  const drop = () => own ? (place === 'inp' ? ['font', 'size', 'color', 'background', 'align'] : ['color', 'background']) : PASTE_DROP;
+  const clean = d => { const no = new Set(drop()), out = new (Quill.import('delta'))();
+    d.ops.forEach(op => {
+      if (op.insert == null) return; if (typeof op.insert !== 'string' && place === 'exp' && !['pic', 'image', 'video'].some(k => k in op.insert)) return;
+      const a = {}; Object.entries(op.attributes || {}).forEach(([k, v]) => { if (!no.has(k) && (own || k !== 'indent' || op.attributes.list) && (place !== 'exp' || !['snip', 'mw'].includes(k))) a[k] = v; });
+      out.insert(typeof op.insert === 'string' ? op.insert.replace(/\u00a0/g, ' ') : op.insert, a); });
+    return out; };
+  c.onPaste = function (...args) {   // (only a real paste: opening something you saved goes another way and keeps everything)
+    const conv = this.convert; this.convert = (...x) => clean(conv.apply(this, x));
+    try { return paste.apply(this, args); } finally { delete this.convert; own = false; }
+  };
+}
+if (Q) pasteClean(Q, 'exp');
 if (Q) Q.on('text-change', () => { if (draft) drawPins(); });   // e.g. you deleted a photo from the text with Backspace: update the photo buttons
 if (Q) Q.root.addEventListener('paste', ev => {
   const url = ytEmbed(ev.clipboardData.getData('text/plain')); if (!url) return;   // not a YouTube link: paste normally

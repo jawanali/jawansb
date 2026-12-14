@@ -135,7 +135,8 @@ const qGTaken = () => new Set(Object.entries(qCfg().gmap || {}).filter(([id, m])
 const qGAside = () => { const on = new Set(qGEvents.filter(e => (e.dateOnly ? qShift(e.day, e.span - 1) : e.day) >= qToday()).map(e => e.cal + ':' + e.gid)); return Object.entries(qCfg().gmap || {}).filter(([id, m]) => m.gid && !m.gone && !m.back && !qGet(id) && on.has(m.cal + ':' + m.gid)).map(([id]) => id); };
 const qGOnDay = k => { const t = qGTaken(); return k < qToday() ? [] : qGEvents.filter(e => !t.has(e.cal + ':' + e.gid) && (e.dateOnly ? k >= e.day && k < qShift(e.day, e.span) : e.day === k)); };
 
-// everything still to come that has no type, soonest first; the ones named alike (a weekly session) together
+// everything still to come that has no type, soonest first. The ones on the same calendar whose names match once numbers, dates and
+// punctuation are left out ("Intensive 11/1/26 - Session 22", "... Session 23") are together, so they can get their type in one go
 function qGToSort() {
   const t = qGTaken(), k = qToday(), by = new Map();
   qGEvents.filter(e => !t.has(e.cal + ':' + e.gid) && (e.dateOnly ? qShift(e.day, e.span) > k : e.day >= k)).sort((a, b) => a.day.localeCompare(b.day) || qOrder(a, b)).forEach(e => { const n = e.cal + '|' + (qGNorm(e.title) || e.title); by.set(n, [...(by.get(n) || []), e]); });
@@ -144,7 +145,7 @@ function qGToSort() {
 let qSortAll = false;
 function qSortHtml() {
   const l = qGToSort(); if (!l.length) return '';
-  return `<div class="qopen">${qFoldH('sort', 'TO SORT', qUpShut('sort') ? l.length : 0)}${qUpShut('sort') ? '' : `<div class="qopl">${(qSortAll ? l : l.slice(0, 6)).map(([e, ...more]) => `<div class="qop gev" style="--c:${qGColor(e.cal)}"><button class="qopn" data-act="qcopen" data-v="${esc(e.id)}"><b>${esc(e.title)}</b><small>${qFmt(e.day, {weekday: 'short', month: 'short', day: 'numeric'})}${e.dateOnly ? '' : ', ' + qClock(qLogMin(e))}${more.length ? ` · ${more.length} more like it` : ''}</small></button></div>`).join('')}</div>
+  return `<div class="qopen">${qFoldH('sort', 'TO SORT', qUpShut('sort') ? l.length : 0)}${qUpShut('sort') ? '' : `<div class="qopl">${(qSortAll ? l : l.slice(0, 6)).map(([e, ...more]) => `<div class="qop gev" style="--c:${qGColor(e.cal)}"><button class="qopn" data-act="qcopen" data-v="${esc(e.id)}"><b>${esc(e.title)}</b><small>${qFmt(e.day, {weekday: 'short', month: 'short', day: 'numeric'})}${e.dateOnly ? '' : ', ' + qClock(qLogMin(e))}</small></button>${more.length ? `<button class="go2 qsortall" data-act="qlsortall" data-v="${esc(e.id)}">TYPE ALL ${more.length + 1}</button>` : ''}</div>`).join('')}</div>
     ${l.length > 6 ? `<button class="link" data-act="qlsort">${qSortAll ? 'Show fewer' : `Show all ${l.length}`}</button>` : ''}`}</div>`;
 }
 
@@ -228,9 +229,27 @@ function qGHide(g) {
 /* --- giving a Google event a home: the quest form, with its date and times. Its name in Google is remembered, so the next event
        named the same way (numbers aside, "Session 23/30", "Session 24/30") starts with the same types. --- */
 const qGNorm = t => key(t || '').replace(/[0-9#/:.,()-]+/g, ' ').replace(/\s+/g, ' ').trim();
-function qGLogIt(g) {
+const qGAlike = g => (qGToSort().find(l => l.some(e => e.id === g.id)) || []).filter(e => e.id !== g.id);
+function qGLogIt(g, all) {
   if (!g) return;
   const gm = qCfg().gmap || {}, prev = qLogs().filter(l => l.type && gm[l.id] && gm[l.id].t && qGNorm(gm[l.id].t) === qGNorm(g.title)).sort((a, b) => (b.logged || '').localeCompare(a.logged || ''))[0];
-  openModal('e', null, {type: prev ? prev.type : undefined, day: g.day, s: g.dateOnly ? '' : qHM(g.start), e: g.dateOnly || !g.end ? '' : qHM(g.end),
+  openModal('e', null, {type: prev ? prev.type : undefined, day: g.day, s: g.dateOnly ? '' : qHM(g.start), e: g.dateOnly || !g.end ? '' : qHM(g.end), like: qGAlike(g), all,
     g: {cal: g.cal, gid: g.gid, upd: g.upd, t: g.title, span: g.dateOnly ? g.span : undefined, sig: qGSigOf(g.cal, g.dateOnly, g.day, g.start, g.end)}});
+}
+// in the form: just this event, or everything like it too. Each one is listed, to check or to leave out
+function qLikeHtml() {
+  const l = qF.like; if (!qF.g || !l.length) return '';
+  const n = l.length + 1, on = l.filter(e => !qF.skip.has(e.id)).length;
+  return `<div class="qlike"><div class="qmodes"><button type="button" class="tag${qF.all ? '' : ' on'}" data-act="qgall" data-v="">Just this one</button><button type="button" class="tag${qF.all ? ' on' : ''}" data-act="qgall" data-v="1">All ${n} like it</button></div>
+    ${qF.all ? `<p class="mute qsmall">Same calendar, same name apart from the numbers. They all get this type; notes and ratings stay each one's own.</p><div class="qlikel"><label class="chk"><input type="checkbox" checked disabled><b>${esc(qF.g.t)}</b><small>this one</small></label>${l.map(e => `<label class="chk"><input type="checkbox" data-qlike="${esc(e.id)}"${qF.skip.has(e.id) ? '' : ' checked'}><b>${esc(e.title)}</b><small>${qFmt(e.day, {weekday: 'short', month: 'short', day: 'numeric'})}${e.dateOnly ? '' : ', ' + qClock(qLogMin(e))}</small></label>`).join('')}</div>
+    <p class="qsmall"><button type="button" class="link" data-act="qgallx" data-v="${on ? '' : 1}">${on ? 'Uncheck all' : 'Check all'}</button></p>` : ''}</div>`;
+}
+const qLikePicked = () => qF && qF.g && qF.all ? qF.like.filter(e => !qF.skip.has(e.id)) : [];
+// the quests for the others like it, planned at their own times, and their links to Google (nothing is sent there)
+function qLikeSave(picked, o, gm) {
+  const t = qGTaken();
+  return picked.filter(e => !t.has(e.cal + ':' + e.gid)).map(e => {
+    const l = {id: qId('lg'), is_public: !!o.is_public, logged: new Date().toISOString(), ...qStamp({type: o.type}), day: e.day, start: e.start, end: e.end || null, dateOnly: e.dateOnly || undefined, len: e.dateOnly || !e.end ? undefined : Math.max(1, Math.round((new Date(e.end) - new Date(e.start)) / 6e4)), state: 'due'};
+    gm[l.id] = {cal: e.cal, gid: e.gid, upd: e.upd, t: e.title, span: e.dateOnly ? e.span : undefined, sig: qGSigOf(e.cal, e.dateOnly, e.day, e.start, e.end)};
+    return l; });
 }

@@ -1188,6 +1188,8 @@ textarea{
 .qupt{margin-bottom:6px}.quptin{margin:6px 0 10px 16px}
 .qupth{display:flex;align-items:baseline;gap:8px;width:100%;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c);padding:9px 12px 9px 8px;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
 .qupth .qcar{width:14px;text-align:center;flex:none}.qupth b{font-weight:600}.qupth small{color:var(--mute);font-size:12px;min-width:0}.qupth em{margin-left:auto;font-style:normal;font-size:13px;color:var(--mute)}
+.qsortall{flex:none;width:auto;margin:0;padding:8px 12px;font-size:11px}
+.qlike{margin:4px 0 12px}.qlikel{max-height:220px;overflow-y:auto;border:1px solid var(--line);padding:4px 10px}.qlikel .chk{display:flex;align-items:baseline;gap:8px;margin:5px 0;font-size:13px}.qlikel b{font-weight:500;min-width:0}.qlikel small{margin-left:auto;color:var(--mute);white-space:nowrap}
 .qopkids{display:grid;gap:4px;margin:0 0 4px 26px}
 .qopn:hover b{text-decoration:underline}
 /* the top row (things with a date but no time): its own band above the hours */
@@ -1235,6 +1237,7 @@ textarea{
 #nEditor .ql-editor{padding:0;min-height:55vh;overflow:visible}
 #nEditor .ql-editor.ql-blank::before{left:0;right:0;color:#3c3c3c;font-style:normal}
 #nEditor .ql-editor h1,#nEditor .ql-editor h2{font-family:system-ui,-apple-system,sans-serif;color:#f0f0f0}
+#nEditor .ql-editor a,.ql-snow .ql-editor a{color:inherit;text-decoration:underline}
 #nEditor .ql-editor blockquote{border-left:3px solid #444;padding-left:14px;color:#a8a8a8}
 #nEditor .ql-bubble .ql-tooltip,.ql-bubble .ql-tooltip{background:#2a2a2a;border-radius:0}
 /* the details panel */

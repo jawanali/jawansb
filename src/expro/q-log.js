@@ -26,7 +26,7 @@ function qFormOpen(old, pre) {
   const o = old || {}, lk = (old && (qCfg().gmap || {})[old.id]) || {};
   qF = {type: qGet(o.type) ? o.type : pre.type || null, parts: (o.parts || []).map(p => qPart(qClone(p))), mode: old ? qModeOf(o) : pre.mode || (pre.done ? 'done' : 'auto'), was: old && qStateOf(old),
     day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end && !o.dateOnly ? qHM(o.end) : pre.e || '', lh: 0, lm: 0, f: qClone(o.f), bonus: o.bonus || 0, of: o.of || pre.of || null,
-    start: o.start, running: qStateOf(o) === 'running' && !!old, saved: !!old && !old.draft && !!o.type, pubSet: !!old, g: pre.g || null, gt: lk.t, want: lk.want || '', find: pre.find || ''};
+    start: o.start, running: qStateOf(o) === 'running' && !!old, saved: !!old && !old.draft && !!o.type, pubSet: !!old, g: pre.g || null, like: pre.like || [], all: !!pre.all, skip: new Set(), gt: lk.t, want: lk.want || '', find: pre.find || ''};
   const len = qLenOf(o) || pre.len || 0; qF.lh = Math.floor(len / 60); qF.lm = len % 60;
   if (!old && qFT()) { $('pub').checked = qTypePub(qFT()); qFillLast(); }
   (pre.add || []).forEach(id => qPartAdd(id));
@@ -86,10 +86,11 @@ const Q_CLOCK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" str
 function qFormDraw() {
   if (!qF) return;
   const w = qWhen();
-  $('qUp').innerHTML = qLevelsHtml(); $('qQuest').innerHTML = qF.g || qF.gt ? `<p class="mute qsmall">On Google Calendar: ${esc(qF.g ? qF.g.t : qF.gt)}${qF.g ? ' <button type="button" class="link" data-act="qghide">Delete it here</button>' : ''}</p>` : '';
+  $('qUp').innerHTML = qLevelsHtml(); $('qQuest').innerHTML = qF.g || qF.gt ? `<p class="mute qsmall">On Google Calendar: ${esc(qF.g ? qF.g.t : qF.gt)}${qF.g ? ' <button type="button" class="link" data-act="qghide">Delete it here</button>' : ''}</p>${qLikeHtml()}` : '';
   $('qWhen').innerHTML = qWhenHtml();
   $('qFields').parentElement.hidden = $('qTags').parentElement.hidden = true;   // (fields sit under the level that asks for them)
   $('go').textContent = draft.editId && !wasDraft() ? 'SAVE CHANGES' : w.noDue ? 'ADD IT' : w.state === 'due' ? 'PLAN IT' : w.state === 'running' ? 'START' : 'LOG';
+  const more = qLikePicked().length; if (more) $('go').textContent = `SAVE ALL ${more + 1}`;
 }
 /* --- THE LEVELS: Type 1, Type 2... each with its fields, then the next level to pick --- */
 // what this type has inside it in its other places, one tap to have it here too
@@ -175,7 +176,7 @@ async function qFormSave(asDraft) {
   if (!qFT() && !asDraft) { $('err').textContent = 'Pick its type.'; return false; }
   const fields = qFormItem();
   if (fields.state !== 'done') fields.num = undefined;
-  const g = qF.g, want = qF.want;
+  const g = qF.g, want = qF.want, alike = asDraft ? [] : qLikePicked();
   return {title: fields.title, fields, after: async o => {
     const saves = [], grow = new Map();
     [[qFields(qGet(o.type)), o.f], ...(o.parts || []).map(p => [qFields(qGet(p.type)), p.f])].forEach(([fds, vals]) => fds.forEach(fd => {
@@ -187,7 +188,9 @@ async function qFormSave(asDraft) {
       const gm = {...(qCfg().gmap || {})}, m = gm[o.id];
       if (g) gm[o.id] = {cal: g.cal, gid: g.gid, upd: g.upd, t: g.t, sig: g.sig, span: g.span};   // a Google event you gave a home
       else if ((m && m.want || '') !== want) gm[o.id] = {...(m || {}), want: want || undefined};
+      const others = qLikeSave(alike, o, gm); saves.push(...others);
       if (gm[o.id] !== m) saves.push({...qCfg(), gmap: gm});
+      if (others.length) { if (await qPut(saves)) flash(`${others.length + 1} events are ${o.title} now`); return; }
     }
     if (saves.length) await qPut(saves);
   }};
@@ -224,6 +227,8 @@ document.addEventListener('click', ev => {
   else if (a === 'qgset') qTypeSet(v);
   else if (a === 'qgcut') { const up = (qGet(v) || {}).parent || null; if (up) qTypeSet(up); else { qF.type = null; qF.saved = false; } }
   else if (a === 'qggear') return qTypeOpen(v, () => qFormDraw());
+  else if (a === 'qgall') qF.all = !!v;
+  else if (a === 'qgallx') qF.skip = new Set(v ? [] : qF.like.map(e => e.id));
   else if (a === 'qghide') { qGHide(qF.g); $('modal').hidden = true; return; }
   else if (a === 'qgmulti') { const t = qFT(), own = {}; (t.fields || []).forEach(f => { if (qF.f[f.id] != null) { own[f.id] = qF.f[f.id]; delete qF.f[f.id]; } }); qF.type = t.parent; const x = qPartAdd(t.id); x.f = {...x.f, ...own}; }
   else if (a === 'qgaway') { qTypeQuickNew(v, k); return; }
@@ -256,4 +261,9 @@ $('secs').addEventListener('keydown', ev => {
   else if (x.dataset.qnew) { ev.preventDefault(); qFormRead(); qTypeQuickNew(x.dataset.qnew, x.value); }
   else if (x.dataset.qm) { ev.preventDefault(); const id = x.dataset.qm, v = x.value.trim(), p = qFPart(x), F = (p || qF).f;
     if (v) { qFormRead(); const l = F[id] = F[id] || []; if (!l.includes(v)) l.push(v); qFormDraw(); const i = document.querySelector(`${p ? `[data-pt="${p.k}"] ` : ''}[data-qm="${id}"]`); if (i) i.focus(); } }
+});
+document.addEventListener('change', ev => {   // leaving one of the events like it out (or back in)
+  const id = ev.target.dataset && ev.target.dataset.qlike; if (!id || !qF) return;
+  ev.target.checked ? qF.skip.delete(id) : qF.skip.add(id);
+  const box = document.querySelector('.qlikel'), y = box ? box.scrollTop : 0; qFormRead(); qFormDraw(); const b = document.querySelector('.qlikel'); if (b) b.scrollTop = y;
 });

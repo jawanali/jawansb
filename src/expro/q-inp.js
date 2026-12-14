@@ -92,6 +92,7 @@ function renderInp() {
     // the formatting bar only appears over words you select (Quill's "bubble" look), so the page stays clean
     try { const TM = Quill.import('modules/table'); if (TM && !TM.nNoBal) { TM.prototype.listenBalanceCells = function () {}; TM.nNoBal = true; } } catch (e) {}   // (Quill would quietly add cells to rows it thinks are short; that edited tables on its own)
     nQ = new Quill('#nEditor', {theme: 'bubble', placeholder: 'Write.', modules: {toolbar: false, table: true}});   // (formatting: the bar above the writing, nTools)
+    pasteClean(nQ, 'inp');   // (public/app.js: pasted text takes INP's own look)
     nToolsInit(); nTblAddInit(); nTblSizeInit();
     nQ.on('text-change', (d, old, src) => {
       nDecor();
