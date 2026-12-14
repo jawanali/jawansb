@@ -1,10 +1,11 @@
-/* ===== EXPRO, part 5: THE PAGE (loads last). Library on the left, what's open and the calendar in the middle, numbers on the right.
+/* ===== EXPRO, part 5: THE PAGE (loads last). Library on the left, what's coming up and the calendar in the middle, numbers on the right.
    - LIBRARY: your types, level by level. Drag one onto the calendar, or tap it to log it, start it, plan it or see its history.
      The gear opens its settings. Searching finds types, and your quests by their types, notes or anything in their fields.
    - HISTORY: every time you did a type, or anything under it, newest first. A type in several places shows them all together,
      with how it splits between them; tap a place to see just that one.
-   - OPEN: everything due or running, every day until it's done; things with no due date sit at the end until you say so.
-     Repeating types show here too while they still need doing.
+   - UPCOMING, two ways. BY TIME: what's running, then the next few things, day by day (the calendar is for looking further).
+     What's past and never marked done, what repeats and what has no due date each fold away under their own heading.
+     BY TYPE: the same things inside their types, level by level, opened and closed as you like.
    - TO SORT: what's still to come on Google Calendar and has no type yet.
    - SETUP: the library, big, for making your types: type a name, Enter. It opens by itself until you've logged something. --- */
 
@@ -55,25 +56,81 @@ function qHistHtml() {
 }
 const qHistSum = (L, s, min) => `${L.length} time${L.length === 1 ? '' : 's'}${min ? ', ' + dur(min) : ''}, ${s.exp} EXP${s.qol ? `, ${s.qol.toFixed(2)} quality of life` : ''}`;
 
-/* --- open: due, running, repeating ones not done yet, and things with no due date --- */
-function qOpenHtml() {
-  const t = qToday(), l = qOpen(), reps = qTypes().filter(q => q.repeat && !q.archived && qSame(q)[0] === q).map(q => {
-    const from = q.repeat.per === 'd' ? t : qMon(t), u = qUnderAll(q), n = qLogs().filter(x => qHas(x, u) && qStateOf(x) === 'done' && x.day >= from && x.day <= t).length;
-    return n < q.repeat.n ? {q, n} : null; }).filter(Boolean);
-  if (!l.length && !reps.length) return '';
-  const when = x => qStateOf(x) === 'running' ? 'running since ' + qClock(qLogMin(x)) : qNoDue(x) ? 'since ' + qFmt(x.day, {month: 'short', day: 'numeric'}) : x.day < t ? 'overdue, ' + qFmt(x.day, {month: 'short', day: 'numeric'}) : x.day === t ? 'today' + (x.dateOnly ? '' : ', ' + qClock(qLogMin(x))) : 'due ' + qFmt(x.day, {weekday: 'short', month: 'short', day: 'numeric'});
-  const work = x => { const m = qLogs().filter(y => y.of === x.id && qStateOf(y) === 'done').reduce((s, y) => s + (y.minutes || 0), 0); return m ? dur(m) + ' so far' : ''; };
-  // clicking a row opens it in the form; its box marks it done; + shows what's inside
-  const row = x => { const n = (x.parts || []).length, adds = qStateOf(x) === 'running' && qKids(x.type).length, open = qOpenKids.has(x.id) || (adds && !qOpenShut.has(x.id));
-    return `<div class="qop ${qStateOf(x)}${x.day < t && qStateOf(x) === 'due' && !qNoDue(x) ? ' over' : ''}${qNoDue(x) ? ' nd' : ''}" style="--c:${qColorOfLog(x)}" draggable="true" data-qlog="${x.id}">
+/* --- upcoming: by time (the next few) or by type (a tree). How you left it is remembered on this device. --- */
+const Q_UPN = 7;   // how many at first, and how many more each time
+let qUp = {by: 'time', sort: 'soon', open: [], shut: []}, qUpMore = {};
+try { qUp = {...qUp, ...JSON.parse(localStorage.getItem('qUp') || '{}')}; } catch (e) {}
+const qUpSave = patch => { qUp = {...qUp, ...patch}; try { localStorage.setItem('qUp', JSON.stringify(qUp)); } catch (e) {} };
+const qUpShut = (id, def) => qUp.shut.includes(id) || (!!def && !qUp.open.includes(id));   // def: folded until you open it
+// a heading you can fold
+const qFoldH = (id, name, n, def) => { const c = qUpShut(id, def); return `<h4 class="qh qfold"><button data-act="qufold" data-v="${id}" data-k="${c ? '' : 1}" aria-expanded="${!c}"><span>${c ? '+' : '-'}</span>${name}${n ? ` <small>${n}</small>` : ''}</button></h4>`; };
+// the first few of a list, then a button for more
+const qUpCut = (id, l, draw) => { const n = Q_UPN + (qUpMore[id] || 0), more = l.length - n;
+  return `${draw(l.slice(0, n))}${more > 0 || n > Q_UPN ? `<p class="qupm">${more > 0 ? `<button class="link" data-act="qumore" data-v="${id}">Show ${Math.min(10, more)} more</button><small>${more} left</small>` : ''}${n > Q_UPN ? `<button class="link" data-act="quless" data-v="${id}">Show fewer</button>` : ''}</p>` : ''}`; };
+const qPast = x => qStateOf(x) === 'due' && !qNoDue(x) && (x.day < qToday() || (!x.dateOnly && +new Date(x.start) + qLogLen(x) * 6e4 < Date.now()));
+const qUpDay = k => { const n = qGap(qToday(), k); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === -1 ? 'Yesterday' : qFmt(k, {weekday: 'short', month: 'short', day: 'numeric'}); };
+const qUpWhen = x => qStateOf(x) === 'running' ? 'Running since ' + qClock(qLogMin(x)) : qNoDue(x) ? 'No due date' : qUpDay(x.day) + (x.dateOnly ? '' : ', ' + qClock(qLogMin(x)));
+const qUpRank = x => qStateOf(x) === 'running' ? 0 : qNoDue(x) ? 2 : 1;
+const qUpOrder = (a, b) => qUpRank(a) - qUpRank(b) || (a.day || '').localeCompare(b.day || '') || qOrder(a, b);
+// repeating types that still need doing
+const qReps = () => { const t = qToday(); return qTypes().filter(q => q.repeat && !q.archived && qSame(q)[0] === q).map(q => {
+  const from = q.repeat.per === 'd' ? t : qMon(t), u = qUnderAll(q), n = qLogs().filter(x => qHas(x, u) && qStateOf(x) === 'done' && x.day >= from && x.day <= t).length;
+  return n < q.repeat.n ? {q, n} : null; }).filter(Boolean); };
+const qRepRow = ({q, n}) => `<div class="qop rep" style="--c:${qColor(q)}"><button class="qtickb" data-act="qllog" data-v="${q.id}" title="Log it" aria-label="Log ${esc(q.name)}"></button><button class="qopn" data-act="qllog" data-v="${q.id}"><b>${esc(q.name)}</b><small>${n} of ${q.repeat.n} ${q.repeat.per === 'd' ? 'today' : 'this week'}</small></button></div>`;
+// clicking a row opens it in the form; its circle marks it done; + shows what's inside. Under its type ("in"), the date leads: the type is right above it
+function qUpRow(x, how) {
+  const n = (x.parts || []).length, adds = qStateOf(x) === 'running' && qKids(x.type).length, open = qOpenKids.has(x.id) || (adds && !qOpenShut.has(x.id));
+  const m = qLogs().filter(y => y.of === x.id && qStateOf(y) === 'done').reduce((s, y) => s + (y.minutes || 0), 0);
+  const when = how === 'day' ? (x.dateOnly ? '' : qClock(qLogMin(x))) : how === 'nd' ? 'since ' + qFmt(x.day, {month: 'short', day: 'numeric'}) : qUpWhen(x);
+  const more = [esc(qNote(x) || qGName1(x)), how !== 'in' && (x.path || []).length > 1 ? esc(x.path.slice(0, -1).join(' / ')) : '', how === 'in' && qPast(x) ? 'not marked done' : '', n ? `${qPartsDone(x)} of ${n} done` : '', m ? dur(m) + ' so far' : '', x.bonus ? `+${x.bonus} EXP bonus` : ''];
+  return `<div class="qop ${qStateOf(x)}${qPast(x) ? ' over' : ''}${qNoDue(x) ? ' nd' : ''}" style="--c:${qColorOfLog(x)}" draggable="true" data-qlog="${x.id}">
       <button class="qtickb" data-act="qcdone" data-v="${x.id}" title="Done" aria-label="Mark ${esc(x.title)} done"></button>
-      <button class="qopn" data-act="qcedit" data-v="${x.id}"><b>${esc(x.title)}</b><small>${[esc(qNote(x) || qGName1(x)), when(x), (x.path || []).length > 1 ? esc(x.path.slice(0, -1).join(' / ')) : '', n ? `${qPartsDone(x)} of ${n} done` : '', work(x), x.bonus ? `+${x.bonus} EXP bonus` : ''].filter(Boolean).join(' · ')}</small></button>
+      <button class="qopn" data-act="qcedit" data-v="${x.id}"><b>${how === 'in' ? when : esc(x.title)}</b><small>${[how === 'in' ? '' : when, ...more].filter(Boolean).join(' · ')}</small></button>
       ${n || adds ? `<button class="qcar" data-act="qotog" data-v="${x.id}" data-k="${open ? 1 : ''}" aria-label="${open ? 'Hide' : 'Show'} what's inside">${open ? '-' : '+'}</button>` : ''}</div>
-      ${open ? `<div class="qopkids">${qPartsHtml(x)}${qAddHtml(x)}</div>` : ''}`; };
-  const due = l.filter(x => !qNoDue(x)), nd = l.filter(qNoDue);
-  return `<div class="qopen">${due.length || reps.length ? `<h4 class="qh">OPEN</h4><div class="qopl">${due.map(row).join('')}
-    ${reps.map(({q, n}) => `<div class="qop rep" style="--c:${qColor(q)}"><button class="qtickb" data-act="qllog" data-v="${q.id}" title="Log it" aria-label="Log ${esc(q.name)}"></button><button class="qopn" data-act="qllog" data-v="${q.id}"><b>${esc(q.name)}</b><small>${n} of ${q.repeat.n} ${q.repeat.per === 'd' ? 'today' : 'this week'}</small></button></div>`).join('')}</div>` : ''}
-    ${nd.length ? `<h4 class="qh qndh">NO DUE DATE</h4><div class="qopl">${nd.map(row).join('')}</div>` : ''}</div>`;
+      ${open ? `<div class="qopkids">${qPartsHtml(x)}${qAddHtml(x)}</div>` : ''}`;
+}
+function qUpTime(l, reps) {
+  const rows = (x, how) => `<div class="qopl">${x.map(y => qUpRow(y, how)).join('')}</div>`, run = l.filter(x => qStateOf(x) === 'running'), past = l.filter(qPast).reverse(), nd = l.filter(qNoDue), next = l.filter(x => qStateOf(x) === 'due' && !qNoDue(x) && !qPast(x));
+  const byDay = x => { const d = new Map(); x.forEach(y => d.set(y.day, [...(d.get(y.day) || []), y])); return [...d].map(([k, y]) => `<h5>${qUpDay(k)}</h5>${rows(y, 'day')}`).join(''); };
+  const sec = (id, name, n, def, body) => n ? `<div class="qupsec">${qFoldH(id, name, n, def)}${qUpShut(id, def) ? '' : body()}</div>` : '';
+  return `${run.length ? `<h5>Now</h5>${rows(run)}` : ''}${next.length ? qUpCut('next', next, byDay) : run.length ? '' : '<p class="mute qsmall">Nothing coming up.</p>'}
+    ${sec('past', 'NOT MARKED DONE', past.length, true, () => qUpCut('past', past, x => rows(x)))}
+    ${sec('reps', 'REPEATING', reps.length, false, () => `<div class="qopl">${reps.map(qRepRow).join('')}</div>`)}
+    ${sec('nd', 'NO DUE DATE', nd.length, false, () => qUpCut('nd', nd, x => rows(x, 'nd')))}`;
+}
+// every type that has something coming up, at any level: {t, own (right in it), kids, all, next}
+function qUpTree(l, reps) {
+  const node = t => { const own = l.filter(x => x.type === t.id), kids = qKids(t.id).map(node).filter(Boolean), rp = reps.filter(r => r.q === t), all = [...own, ...kids.flatMap(k => k.all)].sort(qUpOrder);
+    const n = all.length + rp.length + kids.reduce((s, k) => s + k.n - k.all.length, 0); return n ? {t, own, kids, rp, all, n, next: all.find(x => !qPast(x))} : null; };
+  const by = {soon: (a, b) => !a.next - !b.next || (a.next && b.next ? qUpOrder(a.next, b.next) : 0), most: (a, b) => b.n - a.n, az: () => 0}[qUp.sort] || (() => 0);
+  const sort = x => { x.sort(by); x.forEach(k => sort(k.kids)); return x; };
+  return sort(qKids(null).map(node).filter(Boolean));
+}
+const qUpIds = x => x.flatMap(k => ['t:' + k.t.id, ...qUpIds(k.kids)]);
+function qUpTypes(l, reps) {
+  const tree = qUpTree(l, reps), lost = l.filter(x => !qGet(x.type)), ids = qUpIds(tree), all = ids.length && ids.every(id => qUp.open.includes(id));
+  const draw = k => { const id = 't:' + k.t.id, open = qUp.open.includes(id);
+    return `<div class="qupt" style="--c:${qColor(k.t)}"><button class="qupth" data-act="qutype" data-v="${id}" aria-expanded="${open}"><span class="qcar">${open ? '-' : '+'}</span><b>${esc(k.t.name)}</b><small>${k.next ? qUpWhen(k.next) : ''}</small><em>${k.n}</em></button>
+      ${open ? `<div class="quptin">${k.kids.map(draw).join('')}${k.rp.length ? `<div class="qopl">${k.rp.map(qRepRow).join('')}</div>` : ''}${k.own.length ? qUpCut(id, k.own, x => `<div class="qopl">${x.map(y => qUpRow(y, 'in')).join('')}</div>`) : ''}</div>` : ''}</div>`; };
+  return `<div class="qupbar">${[['soon', 'Soonest'], ['most', 'Most'], ['az', 'A to Z']].map(([v, n]) => `<button class="link${qUp.sort === v ? ' on' : ''}" data-act="qusort" data-v="${v}" aria-pressed="${qUp.sort === v}">${n}</button>`).join('')}<button class="link qupall" data-act="quall" data-k="${all ? 1 : ''}">${all ? 'Close all' : 'Open all'}</button></div>
+    ${tree.map(draw).join('')}${lost.length ? `<div class="qopl">${lost.map(x => qUpRow(x)).join('')}</div>` : ''}`;
+}
+function qUpHtml() {
+  const l = qOpen().sort(qUpOrder), reps = qReps(); if (!l.length && !reps.length) return '';
+  const shut = qUpShut('up');
+  return `<div class="qopen qup"><div class="quph">${qFoldH('up', 'UPCOMING', shut ? l.length : 0)}${shut ? '' : `<div class="qzoom">${[['time', 'By time'], ['type', 'By type']].map(([v, n]) => `<button class="tag${qUp.by === v ? ' on' : ''}" data-act="quby" data-v="${v}" aria-pressed="${qUp.by === v}">${n}</button>`).join('')}</div>`}</div>
+    ${shut ? '' : qUp.by === 'type' ? qUpTypes(l, reps) : qUpTime(l, reps)}</div>`;
+}
+function qUpClick(a, v, b) {
+  const flip = (id, open) => qUpSave({open: open ? [...new Set([...qUp.open, id])] : qUp.open.filter(x => x !== id), shut: open ? qUp.shut.filter(x => x !== id) : [...new Set([...qUp.shut, id])]});
+  if (a === 'quby') qUpSave({by: v});
+  else if (a === 'qusort') qUpSave({sort: v});
+  else if (a === 'qufold') flip(v, !b.dataset.k);
+  else if (a === 'qutype') flip(v, !qUp.open.includes(v));
+  else if (a === 'quall') { const ids = qUpIds(qUpTree(qOpen(), qReps())), rest = l => l.filter(x => !ids.includes(x)); qUpSave({open: b.dataset.k ? rest(qUp.open) : [...rest(qUp.open), ...ids], shut: rest(qUp.shut)}); }
+  else if (a === 'qumore') qUpMore[v] = (qUpMore[v] || 0) + 10;
+  else if (a === 'quless') delete qUpMore[v];
+  renderExpro();
 }
 const qOpenKids = new Set(), qOpenShut = new Set();
 
@@ -111,7 +168,7 @@ function renderExpro() {
   el.innerHTML = `<div class="qpage">${top}<div class="qcols">
     <aside class="qlib"><h4 class="qh">LIBRARY</h4><input id="qLibQ" placeholder="Find a type or quest" value="${esc(qLibQ)}" autocomplete="off"><div class="qtree">${qLibHtml()}</div>
       <div class="qladd"><button class="link" data-act="qlnewt" data-v="">+ Type 1</button></div></aside>
-    <div class="qmid">${qHistHtml()}${qSortHtml()}${qOpenHtml()}${qCalHtml()}${qGLineHtml()}</div>
+    <div class="qmid">${qHistHtml()}${qSortHtml()}${qUpHtml()}${qCalHtml()}${qGLineHtml()}</div>
     <aside class="qright">${qNumsHtml()}${qMoodBoxHtml()}${qStreaksHtml()}${qGamesHtml()}</aside></div></div>${sheets}`;
   if (qZoomTo) { const id = qZoomTo; qZoomTo = null; setTimeout(() => { const r = document.querySelector(`.qday [data-qrow="${CSS.escape(id)}"]`); if (r) r.scrollIntoView({block: 'center', behavior: 'smooth'}); }); }
   const s = $('qWScroll'); if (s) { if (qWTop != null && qScrolled) s.scrollTop = qWTop; else qCalAfter(); s.addEventListener('scroll', () => { qWTop = s.scrollTop; }); }
@@ -126,6 +183,7 @@ document.addEventListener('click', ev => {
     if (a === 'qcgoto') { const l = qGet(v); qCur = l.day; qView = 'list'; qOpened.add(v); qZoomTo = v; qScrolled = false; renderExpro(); return; }
     return qCalClick(a, v, b);
   }
+  if (a.startsWith('qu')) return qUpClick(a, v, b);
   if (a === 'qotog') { if (b.dataset.k) { qOpenKids.delete(v); qOpenShut.add(v); } else { qOpenKids.add(v); qOpenShut.delete(v); } return renderExpro(); }
   if (a === 'qlnew') return openModal('e');
   if (a === 'qlsort') { qSortAll = !qSortAll; return renderExpro(); }

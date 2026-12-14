@@ -144,8 +144,8 @@ function qGToSort() {
 let qSortAll = false;
 function qSortHtml() {
   const l = qGToSort(); if (!l.length) return '';
-  return `<div class="qopen"><h4 class="qh">TO SORT</h4><div class="qopl">${(qSortAll ? l : l.slice(0, 6)).map(([e, ...more]) => `<div class="qop gev" style="--c:${qGColor(e.cal)}"><button class="qopn" data-act="qcopen" data-v="${esc(e.id)}"><b>${esc(e.title)}</b><small>${qFmt(e.day, {weekday: 'short', month: 'short', day: 'numeric'})}${e.dateOnly ? '' : ', ' + qClock(qLogMin(e))}${more.length ? ` · ${more.length} more like it` : ''}</small></button></div>`).join('')}</div>
-    ${l.length > 6 ? `<button class="link" data-act="qlsort">${qSortAll ? 'Show fewer' : `Show all ${l.length}`}</button>` : ''}</div>`;
+  return `<div class="qopen">${qFoldH('sort', 'TO SORT', qUpShut('sort') ? l.length : 0)}${qUpShut('sort') ? '' : `<div class="qopl">${(qSortAll ? l : l.slice(0, 6)).map(([e, ...more]) => `<div class="qop gev" style="--c:${qGColor(e.cal)}"><button class="qopn" data-act="qcopen" data-v="${esc(e.id)}"><b>${esc(e.title)}</b><small>${qFmt(e.day, {weekday: 'short', month: 'short', day: 'numeric'})}${e.dateOnly ? '' : ', ' + qClock(qLogMin(e))}${more.length ? ` · ${more.length} more like it` : ''}</small></button></div>`).join('')}</div>
+    ${l.length > 6 ? `<button class="link" data-act="qlsort">${qSortAll ? 'Show fewer' : `Show all ${l.length}`}</button>` : ''}`}</div>`;
 }
 
 /* --- connecting, and picking calendars --- */

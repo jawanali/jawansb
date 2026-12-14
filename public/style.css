@@ -1179,6 +1179,15 @@ textarea{
 @media (max-width:600px){.qmgrid{gap:2px;padding-left:13px}.qmw{font-size:9px;padding:11px 0}}
 /* Open: a quest's sidequests folded under it; the whole row opens the Log form */
 .qop{padding:4px 8px 4px 6px}.qop .qcar{align-self:stretch}
+.qfold button{display:inline-flex;gap:7px;align-items:baseline;background:none;border:0;padding:2px 0;font:inherit;letter-spacing:inherit;color:inherit;cursor:pointer}.qfold span{width:9px;text-align:center}.qfold small{font-size:inherit;opacity:.75}
+.quph{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:32px;margin-bottom:6px}.quph .qh{margin:0}
+.qup h5{margin:10px 0 4px;font-size:13px;font-weight:600;color:var(--ink)}.quph+h5{margin-top:0}
+.qupsec{margin-top:12px}.qupsec .qh{margin:0 0 4px}
+.qupm{display:flex;gap:12px;align-items:baseline;margin:6px 0 0}.qupm .link{padding:0}.qupm small{color:var(--mute);font-size:12px}
+.qupbar{display:flex;gap:14px;margin:0 0 8px;font-size:12px}.qupbar .link{padding:0;font-size:12px;text-decoration:none;color:var(--mute)}.qupbar .link.on{color:var(--ink);text-decoration:underline}.qupbar .qupall{margin-left:auto}
+.qupt{margin-bottom:6px}.quptin{margin:6px 0 10px 16px}
+.qupth{display:flex;align-items:baseline;gap:8px;width:100%;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c);padding:9px 12px 9px 8px;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.qupth .qcar{width:14px;text-align:center;flex:none}.qupth b{font-weight:600}.qupth small{color:var(--mute);font-size:12px;min-width:0}.qupth em{margin-left:auto;font-style:normal;font-size:13px;color:var(--mute)}
 .qopkids{display:grid;gap:4px;margin:0 0 4px 26px}
 .qopn:hover b{text-decoration:underline}
 /* the top row (things with a date but no time): its own band above the hours */
@@ -1418,7 +1427,7 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 .qpr span{min-width:0;overflow-wrap:anywhere}.qpr b{font-weight:600;font-size:14px}.qpr small{color:var(--mute);font-size:12px;margin-left:8px}.qpr.done b{opacity:.75}
 .qaddin:empty{display:none}.qaddin{margin:6px 0 4px}.qaddin .chip{font-size:12px;padding:4px 10px}
 .qtickb{width:18px;height:18px;flex:none;border:2px solid var(--c);border-radius:50%;background:none;cursor:pointer;padding:0}.qtickb:hover{background:var(--c)}
-.qop .qcar{width:26px;font-size:16px}.qop.nd{border-left-style:dotted}.qndh{margin-top:12px}
+.qop .qcar{width:26px;font-size:16px}.qop.nd{border-left-style:dotted}
 .qhist{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--c);padding:12px}.qhist h4{margin:0;font-size:17px}.qhist input{margin:6px 0;padding:6px 8px;font-size:14px}
 .qhl{max-height:46vh;overflow:auto}
 .qhr{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:10px;width:100%;text-align:left;font:inherit;color:var(--ink);background:none;border:0;border-top:1px solid var(--line);border-left:3px solid var(--c);padding:7px 8px;cursor:pointer}
