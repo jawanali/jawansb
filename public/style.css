@@ -1198,10 +1198,15 @@ textarea{
 .qwt{min-height:40px;padding:4px 3px}
 .qdband{display:grid;gap:4px;padding:6px;background:color-mix(in srgb,var(--ink) 6%,transparent);border-bottom:2px solid color-mix(in srgb,var(--ink) 25%,transparent);margin-bottom:4px}
 .qrow.notime .qrh{grid-template-columns:minmax(0,1fr) auto}
-/* the day: an opened line becomes its details (no second copy of its title) */
-.qrow.open .qcard2{border-top:0;background:transparent}
-/* an opened thing's title closes it again; its sidequests are lines inside it that open the same way */
-.qch{display:block;background:none;border:0;padding:0;margin:0 24px 2px 0;color:inherit;font:inherit;text-align:left;cursor:pointer}.qch h4{margin:0}.qch:hover h4{text-decoration:underline}
+/* the day: an opened line keeps its name, its details line up under it, and the whole thing stands apart from its neighbors */
+.qrow.open{margin:10px 0;opacity:1;text-decoration:none;border:1px solid color-mix(in srgb,var(--ink) 45%,transparent);border-left:6px solid var(--c);background:var(--card);box-shadow:0 4px 16px rgba(0,0,0,.18)}
+.qrow.open:first-child{margin-top:0}
+.qrow.open .qrh{padding:14px 40px 12px 10px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.qrow.open .qrb b{font-size:1.15em}
+.qrow.open .qcard2{position:static;border-top:0;background:transparent;padding:12px 12px 14px 82px}
+.qrow.open.notime .qcard2{padding-left:10px}
+@media (max-width:560px){.qrow.open .qcard2{padding-left:10px}}
+.qrow.open .qx{top:12px;right:12px}
 
 /* ===== INP (INPERIENCE): always dark and quiet. A sidebar list on the left (like Obsidian), the page in the middle
    with no boxes around it, the details panel only when asked for. The formatting bar appears over selected words. ===== */
@@ -1452,7 +1457,7 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 .qsh{text-decoration:underline dotted;text-underline-offset:3px}
 /* a quest has no title: its types are the headline */
 .entry .types .chip{font-size:15px;font-weight:600}.entry .top a{color:inherit;text-decoration:none}.entry .top a:hover{text-decoration:underline}
-.qch .qchips{margin:0}
+
 /* setting up: name a type, Enter */
 .qinew{padding:7px 10px;font-size:15px;width:min(320px,100%)}.qinew1{font-size:19px;padding:13px 14px;width:100%;margin:8px 0 4px}
 .qeg{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px}.qeg .chip{margin:0;background:color-mix(in srgb,var(--ink) calc(10% + var(--k) * 9%),transparent);color:var(--ink)}
