@@ -25,7 +25,7 @@ function qCalHtml() {
     : qView === 'day' || qView === 'list' ? qFmt(qCur, {weekday: 'long', month: 'long', day: 'numeric'}) : `${qFmt(qWeekStart(), {month: 'short', day: 'numeric'})} - ${qFmt(qShift(qWeekStart(), qAcross() - 1), {month: 'short', day: 'numeric'})}`;
   const body = {year: qYearHtml, month: qMonthHtml, week: () => qWeekHtml(), day: () => qWeekHtml(true), list: qDayHtml}[qView]();
   return `<div class="qcal"><div class="qcalbar"><div class="qzoom">${zoom.map(([v, l]) => `<button class="tag${qView === v ? ' on' : ''}" data-act="qczoom" data-v="${v}">${l}</button>`).join('')}</div>
-      <div class="qnav"><button class="ib" data-act="qcstep" data-v="-${step}" aria-label="Back">&larr;</button><b>${esc(label)}</b><button class="ib" data-act="qcstep" data-v="${step}" aria-label="Forward">&rarr;</button><button class="link" data-act="qctoday">Today</button></div></div>
+      <div class="qnav"><button class="ib" data-act="qcstep" data-v="-${step}" aria-label="Back">&larr;</button><b>${esc(label)}</b><button class="ib" data-act="qcstep" data-v="${step}" aria-label="Forward">&rarr;</button><button class="link" data-act="qctoday">Today</button></div></div>${qGTogHtml()}
     ${body}</div>`;
 }
 const qWeekStart = () => qAcross() === 7 ? qMon(qCur) : qShift(qCur, -1 + (qCur === qToday() ? 1 : 0));
@@ -50,18 +50,29 @@ function qMonthHtml() {
 const qOrder = (a, b) => (b.dateOnly ? 1 : 0) - (a.dateOnly ? 1 : 0) || (a.start || '').localeCompare(b.start || '');
 const qChipHtml = l => `<button class="qchip ${l.g ? 'gev' : qStateOf(l)}" style="--c:${qColorOfLog(l)}" data-act="qcopen" data-v="${esc(l.id)}"${l.g ? '' : ` draggable="true" data-qlog="${l.id}"`}>${l.dateOnly ? '' : `<small>${qClock(qLogMin(l))}</small> `}${esc(l.title)}</button>`;
 
+// things share a day's width only while they're really at the same time: each bunch that overlaps splits it among themselves
+// (and spreads into whatever room is free beside it); everything else is full width
+function qLanes(l) {
+  const out = []; let g = [], ends = [], last = -1;
+  const close = () => { const n = ends.length; g.forEach(p => { p.n = n; p.w = 1; while (p.i + p.w < n && !g.some(o => o.i === p.i + p.w && o.s < p.e && p.s < o.e)) p.w++; }); g = []; ends = []; };
+  l.forEach(x => {
+    const s = qLogMin(x), e = s + qLogLen(x); if (s >= last) { close(); last = -1; }
+    let i = ends.findIndex(t => t <= s); if (i < 0) i = ends.length; ends[i] = e; last = Math.max(last, e);
+    const p = {x, s, e, i}; g.push(p); out.push(p);
+  });
+  close(); return out;
+}
+
 /* --- the week (and the day, one column of it): a top row (no time) and the hours. Drag things around here. --- */
 function qWeekHtml(oneDay) {
   const days = oneDay ? [qCur] : [...Array(qAcross())].map((_, i) => qShift(qWeekStart(), i)), t = qToday(), nowM = qMin(new Date().toISOString());
   const head = days.map(k => `<button class="qwh${k === t ? ' now' : ''}" data-act="qcgo" data-v="${k}" data-z="day"><small>${qFmt(k, {weekday: 'short'}).toUpperCase()}</small><b>${+k.slice(8)}</b>${(x => x ? `<em>${x > 0 ? '+' : ''}${x}</em>` : '')(qDayExp(k))}</button>`).join('');
   const top = days.map(k => `<div class="qwt" data-qdrop="${k}">${[...qGOnDay(k), ...qLogsOn(k)].filter(l => l.dateOnly).map(l => `<div class="qtopi">${qChipHtml(l)}</div>`).join('')}</div>`).join('');
   const cols = days.map(k => {
-    const l = [...qLogsOn(k), ...qGOnDay(k)].filter(l => !l.dateOnly).sort(qOrder), lanes = [];
-    const placed = l.map(x => { const s = qLogMin(x), e = s + qLogLen(x); let i = lanes.findIndex(end => end <= s); if (i < 0) { i = lanes.length; lanes.push(0); } lanes[i] = e; return {x, s, e, i}; });
-    const n = Math.max(1, lanes.length);
+    const placed = qLanes([...qLogsOn(k), ...qGOnDay(k)].filter(l => !l.dateOnly).sort(qOrder));
     return `<div class="qwc${k === t ? ' now' : ''}" data-qdrop="${k}" data-qhours="1">${k === t ? `<i class="qnow" style="top:${nowM / 60 * Q_HOUR}px"></i>` : ''}
-      ${placed.map(({x, s, e, i}) => { const st = qStateOf(x), h = Math.max(20, (e - s) / 60 * Q_HOUR - 2);
-        return `<div class="qblk ${x.g ? 'gev' : st}${qLate(x) ? ' late' : ''}" style="top:${s / 60 * Q_HOUR}px;height:${h}px;left:${i / n * 100}%;width:${100 / n}%;--c:${qColorOfLog(x)}"${x.g ? '' : ` draggable="true" data-qlog="${x.id}"`}>
+      ${placed.map(({x, s, e, i, n, w}) => { const st = qStateOf(x), h = Math.max(20, (e - s) / 60 * Q_HOUR - 2);
+        return `<div class="qblk ${x.g ? 'gev' : st}${qLate(x) ? ' late' : ''}" style="top:${s / 60 * Q_HOUR}px;height:${h}px;left:${i / n * 100}%;width:${w / n * 100}%;--c:${qColorOfLog(x)}"${x.g ? '' : ` draggable="true" data-qlog="${x.id}"`}>
           <button class="qbb" data-act="qcopen" data-v="${esc(x.id)}"><b>${esc(x.title)}</b><small>${qClock(s)}${st === 'running' ? ', running' : qLate(x) ? ', started?' : ''}</small></button>${st !== 'running' && !x.g ? `<i class="qrz" data-qrz="${x.id}"></i>` : ''}</div>`; }).join('')}</div>`;
   }).join('');
   const hours = [...Array(24)].map((_, h) => `<span style="top:${h * Q_HOUR}px">${h ? qClock(h * 60) : ''}</span>`).join('');
@@ -154,7 +165,7 @@ function qCalClick(a, v, b) {
   else if (a === 'qcarch') return qSet(l, {state: 'archived'}, `Archived ${l.title}`);
   else if (a === 'qcfail') return qSet(l, {state: 'failed', len: l.len || qLogLen(l)}, `${l.title} failed: -${Math.max(1, l.len || qLogLen(l))} EXP`);
   else if (a === 'qcreopen') return qSet(l, {state: 'due'}, `${l.title} is due again`);
-  else if (a === 'qcdel') { if (!b.dataset.arm) { b.dataset.arm = 1; b.textContent = 'Tap again to delete'; return; } const m = (qCfg().gmap || {})[v]; return qDel([v], `Deleted ${l.title}${m && m.gid && !m.gone ? '. Its Google event stays' : ''}`); }
+  else if (a === 'qcdel') { if (!b.dataset.arm) { b.dataset.arm = 1; b.textContent = 'Tap again to delete'; return; } const m = (qCfg().gmap || {})[v]; return qDel([v], `Deleted ${l.title}${m && m.gid && !m.gone ? ". It's still on Google Calendar" : ''}`); }
   renderExpro();
 }
 const qMonthShift = (k, n) => { const d = new Date(k.slice(0, 8) + '01T12:00'); d.setMonth(d.getMonth() + n); return qDay(d); };

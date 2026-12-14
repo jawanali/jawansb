@@ -86,7 +86,7 @@ const Q_CLOCK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" str
 function qFormDraw() {
   if (!qF) return;
   const w = qWhen();
-  $('qUp').innerHTML = qLevelsHtml(); $('qQuest').innerHTML = qF.g || qF.gt ? `<p class="mute qsmall">On Google Calendar: ${esc(qF.g ? qF.g.t : qF.gt)}</p>` : '';
+  $('qUp').innerHTML = qLevelsHtml(); $('qQuest').innerHTML = qF.g || qF.gt ? `<p class="mute qsmall">On Google Calendar: ${esc(qF.g ? qF.g.t : qF.gt)}${qF.g ? ' <button type="button" class="link" data-act="qghide">Delete it here</button>' : ''}</p>` : '';
   $('qWhen').innerHTML = qWhenHtml();
   $('qFields').parentElement.hidden = $('qTags').parentElement.hidden = true;   // (fields sit under the level that asks for them)
   $('go').textContent = draft.editId && !wasDraft() ? 'SAVE CHANGES' : w.noDue ? 'ADD IT' : w.state === 'due' ? 'PLAN IT' : w.state === 'running' ? 'START' : 'LOG';
@@ -224,6 +224,7 @@ document.addEventListener('click', ev => {
   else if (a === 'qgset') qTypeSet(v);
   else if (a === 'qgcut') { const up = (qGet(v) || {}).parent || null; if (up) qTypeSet(up); else { qF.type = null; qF.saved = false; } }
   else if (a === 'qggear') return qTypeOpen(v, () => qFormDraw());
+  else if (a === 'qghide') { qGHide(qF.g); $('modal').hidden = true; return; }
   else if (a === 'qgmulti') { const t = qFT(), own = {}; (t.fields || []).forEach(f => { if (qF.f[f.id] != null) { own[f.id] = qF.f[f.id]; delete qF.f[f.id]; } }); qF.type = t.parent; const x = qPartAdd(t.id); x.f = {...x.f, ...own}; }
   else if (a === 'qgaway') { qTypeQuickNew(v, k); return; }
   else if (a === 'qgnew') { qF.nw = v; qFormDraw(); const i = document.querySelector(`[data-qnew="${v}"]`); if (i) i.focus(); return; }

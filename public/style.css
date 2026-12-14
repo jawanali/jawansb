@@ -1138,7 +1138,9 @@ textarea{
 .qchip.gev,.qblk.gev,.qrow.gev{background:color-mix(in srgb,var(--c) 14%,transparent);border-style:solid;border-color:color-mix(in srgb,var(--c) 60%,transparent);border-left:3px solid var(--c);cursor:pointer}
 .qblk.gev{z-index:0}
 .qgline{font-size:12px;color:var(--mute);margin:0;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}.qgline .link{padding:0}.qgline .bad{color:#d92d20}
-.qgcals{display:grid;gap:2px}.qgcals .chk{margin:4px 0}.qgcals i{width:12px;height:12px;display:inline-block}
+.qgtog{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 10px}
+.qgtog button{display:inline-flex;align-items:center;gap:6px;max-width:100%;font:inherit;font-size:12px;color:var(--mute);background:none;border:1px solid var(--line);padding:4px 8px;cursor:pointer;text-align:left;overflow-wrap:anywhere}
+.qgtog i{flex:none;width:11px;height:11px;border:2px solid var(--c)}.qgtog .on{color:var(--ink)}.qgtog .on i{background:var(--c)}
 /* EXPRO: the right column's boxes */
 .qright{display:grid;gap:14px}
 .qboxh{display:flex;justify-content:space-between;align-items:baseline}.qboxh .qh{margin:0}.qboxh .link{padding:0}

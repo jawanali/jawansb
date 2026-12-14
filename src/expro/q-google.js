@@ -3,14 +3,18 @@
      stars, notes. All of that stays here. Only what's still to come shows (from today on): the past isn't waiting for anything.
    - A NEW QUEST WITH A TIME becomes an event on the calendar you pick (or its type's, or none), with just its last type's name and its time.
    - AFTER THAT ONLY THE DATE AND TIMES EVER MOVE BETWEEN THE TWO, both ways, for the events you gave a home and the ones made
-     here alike. Nothing here renames or deletes a Google event (the server can't: see src/worker.js). Delete a quest and its
-     event simply has no home again.
+     here alike. Nothing here renames or deletes a Google event (the server can't: see src/worker.js).
+   - DELETING GOES ONE WAY: Google is the master list. Delete something here and its event stays in Google, just not shown here
+     any more (Settings brings those back). Delete an event in Google and its quest goes here too: with an Undo, and a copy
+     kept in the private "qold" record.
+   - The buttons over the calendar show and hide each Google calendar. Quests you already gave a type stay either way.
    Syncs when you open EXPRO, every 5 minutes while it's open, and a few seconds after you change something.
    Covers 30 days back to 120 days ahead. Kept in the private settings record: qcfg.gcal = {blob (Google's pass, locked
    by the server), name, last, cals: [{id, name, color, write, on}], target}, and qcfg.gmap = {quest id: {gid, cal, upd, t (its
-   name in Google), sig (the times both sides last agreed on), span (days, all-day ones), want (a calendar picked by hand), gone}}. --- */
+   name in Google), sig (the times both sides last agreed on), span (days, all-day ones), want (a calendar picked by hand), gone (deleted
+   in Google), back (deleted here, then brought back)}}. An entry whose quest is no longer here = deleted here, so its event is kept out of sight. --- */
 
-let qGBusy = false, qGTimer = 0, qGErr = '', qGEvents = [], qGPick = null;
+let qGAgain = false, qGBusy = false, qGTimer = 0, qGErr = '', qGEvents = [], qGPick = null;
 const qGOn = () => !!(qCfg().gcal && qCfg().gcal.blob);
 const qGCals = () => { const l = (qCfg().gcal || {}).cals; return l ? l.filter(c => c.on).map(c => c.id) : ['primary']; };
 const qGTarget = () => { const g = qCfg().gcal || {}, l = g.cals || []; return l.some(c => c.id === g.target && c.write) ? g.target : 'primary'; };
@@ -61,23 +65,45 @@ const qGDirty = () => qGOn() && qGOps(qCfg().gmap || {}, ...qGRange()).length > 
 const qGSoon = () => { clearTimeout(qGTimer); qGTimer = setTimeout(() => qGSync(), 4000); };
 function qAfterLoad() { if (qNeedsConvert()) return qConvert(); if (qNeedsFresh()) return qFresh(); if (qNeedsClear()) return qClear(); if (qGOn() && !qGBusy && qGDirty()) qGSoon(); }
 
+// an event's id without the part that says which repeat it is (changing a whole series' time gives every repeat a new id)
+const qGBase = id => String(id).replace(/(_R?\d{8}(T\d{6}Z?)?)+$/, '');
+const qGDayOf = g => g.allDay ? g.start.date : qDay(new Date(g.start.dateTime));
+// the quests whose events the server should look for: the ones it doesn't find were deleted in Google
+const qGChecks = (gm, from, to) => Object.entries(gm).filter(([id, m]) => { const l = qGet(id); return l && m.gid && !m.gone && !l.draft && !qNoDue(l) && l.day >= from && l.day <= to && ($('modal').hidden || !draft || draft.editId !== id); }).map(([id, m]) => ({ref: id, gid: m.gid, cal: m.cal}));
+
 async function qGSync(loud) {
-  if (!qGOn() || qGBusy || !owner || qOldThings()) return;
-  qGBusy = true; qGErr = '';
+  if (!qGOn() || !owner || qOldThings()) return;
+  if (qGBusy) { qGAgain = true; return; }
+  qGBusy = true; qGErr = ''; let more = false;
   try {
-    if (!qCfg().gcal.cals) await qGLoadCals(true);
+    if (!qCfg().gcal.cals || loud) await qGLoadCals(!qCfg().gcal.cals);
     const [from, to] = qGRange(), gm0 = qCfg().gmap || {}, ch = {}, at = id => ch[id] || (qCfg().gmap || {})[id], ops = qGOps(gm0, from, to);
     const sent = new Map(ops.map(o => { const l = qGet(o.ref); return [o.ref, qGSig(l, o.cal)]; }));
     // 1. send them, and get the picked calendars' events back
-    const r = await qGApi('times', {blob: qCfg().gcal.blob, ops, cals: [...new Set([...qGCals(), ...Object.values(gm0).map(m => m.cal).filter(Boolean)])], timeMin: new Date(from + 'T00:00').toISOString(), timeMax: new Date(to + 'T00:00').toISOString()});
+    const r = await qGApi('times', {blob: qCfg().gcal.blob, ops, cals: [...new Set([...qGCals(), ...Object.values(gm0).map(m => m.cal).filter(Boolean)])], timeMin: new Date(from + 'T00:00').toISOString(), timeMax: new Date(to + 'T00:00').toISOString(),
+      check: qGChecks(gm0, from, to), all: ((qCfg().gcal || {}).cals || []).map(c => c.id)});
+    more = !!r.more;
     for (const x of r.results) {
       const m = at(x.ref) || {}, sig = sent.get(x.ref);
-      if (x.gone) ch[x.ref] = {...m, gone: true};   // deleted in Google: the quest stays here
-      else if (x.error) ch[x.ref] = {...m, no: sig};   // Google said no: don't keep retrying these times
+      if (x.gone || x.error) ch[x.ref] = {...m, no: sig};   // Google said no, or it was deleted there (see below): don't keep sending these times
       else { const l = qGet(x.ref); ch[x.ref] = {...m, gid: x.gid, cal: x.cal, sig, upd: x.updated, t: m.t || (l && l.title), no: undefined}; }
     }
-    // 2. events you moved in Google: their quests move here too
-    const moved = [], byG = new Map(Object.keys({...gm0, ...ch}).map(id => [id, at(id)]).filter(([, m]) => m && m.gid).map(([id, m]) => [m.cal + ':' + m.gid, id]));
+    // 2. deleted in Google: the quest goes too. (Not when the event only went to another calendar, or got a new id because its series changed.)
+    (r.moved || []).forEach(x => { const m = at(x.ref); if (m) ch[x.ref] = {...m, cal: x.cal, sig: m.sig && x.cal + m.sig.slice(m.cal.length), upd: ''}; });
+    const used = new Set([...Object.keys(gm0), ...Object.keys(ch)].map(id => at(id)).filter(m => m && m.gid).map(m => m.cal + ':' + m.gid)), kill = [];
+    (r.lost || []).forEach(id => {
+      const l = qGet(id), m = at(id); if (!l || !m) return;
+      const heir = r.events.filter(g => g.cal === m.cal && qGBase(g.id) === qGBase(m.gid) && qGDayOf(g) === l.day && !used.has(g.cal + ':' + g.id))[0];
+      if (heir) { used.add(heir.cal + ':' + heir.id); ch[id] = {...m, gid: heir.id, upd: ''}; } else kill.push(l);
+    });
+    if (kill.length) {
+      const was = qGet('qold') || {id: 'qold', kind: 'qold', is_public: false, types: [], logs: []}, ids = kill.map(l => l.id);
+      const a = await sb.from('items').upsert([row({...was, google: [...(was.google || []), ...kill].slice(-200)})]); if (a.error) throw new Error(a.error.message);
+      const d = await sb.from('items').delete().in('id', ids); if (d.error) throw new Error(d.error.message);
+      ids.forEach(id => { ch[id] = {...at(id), gone: true}; });
+    }
+    // 3. events you moved in Google: their quests move here too
+    const moved = [], byG = new Map(Object.keys({...gm0, ...ch}).map(id => [id, at(id)]).filter(([id, m]) => m && m.gid && !m.gone && qGet(id)).map(([id, m]) => [m.cal + ':' + m.gid, id]));
     r.events.forEach(g => {
       const id = byG.get(g.cal + ':' + g.id), l = id && qGet(id), m = id && at(id); if (!l || !(g.updated > (m.upd || ''))) return;
       const day = g.allDay ? g.start.date : qDay(new Date(g.start.dateTime)), span = g.allDay ? Math.max(1, qGap(day, g.end.date || qShift(day, 1))) : undefined;
@@ -88,7 +114,7 @@ async function qGSync(loud) {
         ...(g.allDay ? {} : was === 'done' ? {minutes: len} : {len})};
       moved.push(n); ch[id] = {...next, sig: qGSig(n, m.cal)};
     });
-    // 3. everything on the calendars you picked that has no quest: shown, waiting for a home
+    // 4. everything on the calendars you picked that has no quest: shown, waiting for a home
     const show = new Set(qGCals()), old = (qCfg().gcal || {}).showOld;
     qGEvents = r.events.filter(g => show.has(g.cal) && (old || !qGOldCopy(g))).map(g => {
       const allDay = !!g.start.date, s = allDay ? new Date(g.start.date + 'T12:00') : new Date(g.start.dateTime), e = allDay ? null : new Date(g.end.dateTime);
@@ -96,14 +122,17 @@ async function qGSync(loud) {
     });
     const cfg = qCfg();
     await qPut([...moved, {...cfg, gmap: {...(cfg.gmap || {}), ...ch}, gcal: {...cfg.gcal, name: r.calendar || cfg.gcal.name, last: new Date().toISOString()}}]);
-    if (loud) flash(`Synced with Google Calendar: ${ops.length} change${ops.length === 1 ? '' : 's'} sent`);
+    if (kill.length) flash(kill.length === 1 ? `${kill[0].title} was deleted in Google Calendar, so it's gone here too` : `${kill.length} quests were deleted in Google Calendar, so they're gone here too`, kill);
+    else if (loud) flash(`Synced with Google Calendar: ${ops.length} change${ops.length === 1 ? '' : 's'} sent`);
   } catch (e) { qGErr = e.message; if (loud || e.code === 'reconnect') flash('Google Calendar: ' + qGErr); }
-  finally { qGBusy = false; if (page === 'expro') renderExpro(); }
+  finally { qGBusy = false; if (page === 'expro') renderExpro(); if (qGAgain) { qGAgain = false; qGSync(); } else if (more) qGSoon(); }
 }
 // a copy of something logged in the old EXPRO (sleep, bathroom...): its label isn't a planned event's (those started "ev-")
 const qGOldCopy = g => !!g.old && !String(g.old).startsWith('ev-');
 // Google's events on a day that have no quest yet (an all-day one that runs several days shows on each)
-const qGTaken = () => new Set(Object.entries(qCfg().gmap || {}).filter(([id, m]) => m.gid && qGet(id)).map(([, m]) => m.cal + ':' + m.gid));
+// (or whose quest you deleted: it's still in Google, but you don't want it here)
+const qGTaken = () => new Set(Object.entries(qCfg().gmap || {}).filter(([id, m]) => m.gid && (qGet(id) || !(m.gone || m.back))).map(([, m]) => m.cal + ':' + m.gid));
+const qGAside = () => { const on = new Set(qGEvents.filter(e => (e.dateOnly ? qShift(e.day, e.span - 1) : e.day) >= qToday()).map(e => e.cal + ':' + e.gid)); return Object.entries(qCfg().gmap || {}).filter(([id, m]) => m.gid && !m.gone && !m.back && !qGet(id) && on.has(m.cal + ':' + m.gid)).map(([id]) => id); };
 const qGOnDay = k => { const t = qGTaken(); return k < qToday() ? [] : qGEvents.filter(e => !t.has(e.cal + ':' + e.gid) && (e.dateOnly ? k >= e.day && k < qShift(e.day, e.span) : e.day === k)); };
 
 // everything still to come that has no type, soonest first; the ones named alike (a weekly session) together
@@ -134,23 +163,25 @@ function qGCatch() {   // back from Google with the locked pass
 async function qGLoadCals(first) {
   const g = qCfg().gcal, r = await qGApi('calendars', {blob: g.blob}), old = g.cals || [];
   const cals = r.calendars.map(x => ({...x, on: old.length ? !!(old.find(o => o.id === x.id) || {}).on : first ? x.shown : x.primary}));
-  if (!cals.some(x => x.on)) { const p = cals.find(x => x.primary); if (p) p.on = true; }
+  if (first && !cals.some(x => x.on)) { const p = cals.find(x => x.primary); if (p) p.on = true; }
   await qPut([{...qCfg(), gcal: {...qCfg().gcal, cals}}]);
   return cals;
 }
+// over the calendar: one button per Google calendar, to show or hide it
+const qGTogHtml = () => { const l = qGOn() && (qCfg().gcal || {}).cals; return l && l.length ? `<div class="qgtog">${l.map(c => `<button class="${c.on ? 'on' : ''}" data-act="qgotog" data-v="${esc(c.id)}" aria-pressed="${!!c.on}" title="${c.on ? 'Hide' : 'Show'} ${esc(c.name)}" style="--c:${esc(c.color || '#888888')}"><i></i>${esc(c.name)}</button>`).join('')}</div>` : ''; };
 function qGLineHtml() {
   if (!qGOn()) return `<p class="qgline"><button class="link" data-act="qgoconnect">Connect Google Calendar</button>${qGErr ? ` <span class="bad">${esc(qGErr)}</span>` : ''}</p>`;
   const g = qCfg().gcal, ago = g.last ? Math.round((Date.now() - new Date(g.last)) / 6e4) : null;
   return `<p class="qgline">Google Calendar${g.name ? ' (' + esc(g.name) + ')' : ''}: ${qGBusy ? 'syncing' : qGErr ? `<span class="bad">${esc(qGErr)}</span>` : ago == null ? 'not synced yet' : ago < 1 ? 'synced just now' : `synced ${ago}m ago`}
-    <button class="link" data-act="qgosync">Sync now</button><button class="link" data-act="qgocals">Calendars</button>${qGErr && /connect/i.test(qGErr) ? '<button class="link" data-act="qgoconnect">Connect again</button>' : ''}<button class="link" data-act="qgooff">Disconnect</button></p>`;
+    <button class="link" data-act="qgosync">Sync now</button><button class="link" data-act="qgocals">Settings</button>${qGErr && /connect/i.test(qGErr) ? '<button class="link" data-act="qgoconnect">Connect again</button>' : ''}<button class="link" data-act="qgooff">Disconnect</button></p>`;
 }
 function qGPickHtml() {
-  const p = qGPick, w = p.cals.filter(c => c.write);
-  return `<div class="qov"><div class="qcard"><h2>Your Google calendars</h2>
-    <label>Show in EXPRO</label><div class="qgcals">${p.cals.map(c => `<label class="chk"><input type="checkbox" data-qgcal="${esc(c.id)}"${c.on ? ' checked' : ''}><i style="background:${esc(c.color || '#888')}"></i>${esc(c.name)}</label>`).join('')}</div>
-    <label class="chk"><input type="checkbox" id="qgOld"${p.old ? ' checked' : ''}> Show copies of things logged in the old EXPRO (sleep, bathroom, outfits...)</label>
+  const p = qGPick, w = p.cals.filter(c => c.write), n = qGAside().length;
+  return `<div class="qov"><div class="qcard"><h2>Google Calendar</h2>
     ${w.length ? `<label>New quests with a time go to</label><select id="qgTarget">${w.map(c => `<option value="${esc(c.id)}"${c.id === p.target ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
       <p class="mute qsmall">A type can use another calendar, or none: its settings.</p>` : ''}
+    <label class="chk"><input type="checkbox" id="qgOld"${p.old ? ' checked' : ''}> Show copies of things logged in the old EXPRO (sleep, bathroom, outfits...)</label>
+    ${n ? `<button class="link" data-act="qgoback">Bring back the ${n === 1 ? 'event' : n + ' events'} you deleted here</button>` : ''}
     <div class="xlbtns"><button class="go" data-act="qgocalsave">SAVE</button><button class="go2" data-act="qgocalx">CANCEL</button></div></div></div>`;
 }
 document.addEventListener('click', ev => {
@@ -159,12 +190,19 @@ document.addEventListener('click', ev => {
   if (a === 'qgoconnect') qGConnect();
   else if (a === 'qgosync') qGSync(true);
   else if (a === 'qgocals') qGLoadCals(false).then(cals => { qGPick = {cals: cals.map(c => ({...c})), target: qGTarget(), old: !!qCfg().gcal.showOld}; renderExpro(); }).catch(e => flash('Google Calendar: ' + e.message));
+  else if (a === 'qgotog') {
+    const c = qCfg().gcal.cals.find(x => x.id === b.dataset.v); if (!c) return;
+    c.on = !c.on; if (!c.on) qGEvents = qGEvents.filter(e => e.cal !== c.id);
+    renderExpro(); qCfgSave({}).then(() => { if (c.on) qGSync(); });
+  }
+  else if (a === 'qgoback') {
+    const gm = {...qCfg().gmap}; qGAside().forEach(id => { gm[id] = {...gm[id], back: true}; });
+    qGPick = null; qCfgSave({gmap: gm}, 'Back, waiting for a type');
+  }
   else if (a === 'qgocalx') { qGPick = null; renderExpro(); }
   else if (a === 'qgocalsave') {
-    const p = qGPick; document.querySelectorAll('[data-qgcal]').forEach(i => { const c = p.cals.find(x => x.id === i.dataset.qgcal); if (c) c.on = i.checked; });
-    if (!p.cals.some(c => c.on)) return flash('Pick at least one calendar');
     const target = $('qgTarget') ? $('qgTarget').value : 'primary', showOld = $('qgOld').checked || undefined; qGPick = null;
-    qCfgSave({gcal: {...qCfg().gcal, cals: p.cals, target, showOld}}, 'Calendars saved').then(() => qGSync());
+    qCfgSave({gcal: {...qCfg().gcal, target, showOld}}, 'Saved').then(() => qGSync());
   }
   else if (a === 'qgooff') {
     if (!confirm('Disconnect Google Calendar? Nothing changes in Google.')) return;
@@ -179,6 +217,13 @@ function qGOnRender() {   // called whenever EXPRO draws
   if (!qGTick) qGTick = setInterval(() => { if (page === 'expro' && qGOn() && document.visibilityState === 'visible') qGSync(); }, 5 * 6e4);
 }
 let qGTried = false;
+// back on this tab (say, after deleting something in Google Calendar): look again
+document.addEventListener('visibilitychange', () => { const g = qCfg().gcal; if (document.visibilityState === 'visible' && page === 'expro' && !qSetup && qGOn() && !qGErr && g.last && Date.now() - new Date(g.last) > 15e3) qGSync(); });
+
+// an event with no type, deleted here: it stays in Google
+function qGHide(g) {
+  return qCfgSave({gmap: {...(qCfg().gmap || {}), [`x:${g.cal}:${g.gid}`]: {cal: g.cal, gid: g.gid, t: g.t}}}, `Deleted ${g.t} here. It's still on Google Calendar`);
+}
 
 /* --- giving a Google event a home: the quest form, with its date and times. Its name in Google is remembered, so the next event
        named the same way (numbers aside, "Session 23/30", "Session 24/30") starts with the same types. --- */

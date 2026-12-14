@@ -182,22 +182,45 @@ async function gcal(req, env, u, p, body) {
         else results.push({ref: op.ref, error: 'not allowed'});
       } catch (e) { results.push({ref: op.ref, error: e.message}); }
     }
-    const events = [], read = [], failed = [];
-    let name = '';
+    const events = [], read = [], failed = [], moved = [], lost = [];
+    let name = '', more = false;
+    const toEv = (e, cal) => ({id: e.id, cal, rid: e.recurringEventId, title: e.summary || '(no title)', notes: e.description, start: e.start, end: e.end, updated: e.updated,
+      mine: e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.jsbq, old: (e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.expro) || undefined, allDay: !!(e.start && e.start.date)});
     for (const cal of [...new Set(body.cals && body.cals.length ? body.cals : ['primary'])].slice(0, 25)) {   // each calendar you picked
       let page = '';
       try {
         do {
           const l = await gFetch(tok, 'GET', gCal(cal) + '/events?' + new URLSearchParams({singleEvents: 'true', orderBy: 'startTime', maxResults: '2500', timeMin: body.timeMin, timeMax: body.timeMax, ...(page ? {pageToken: page} : {})}));
           if (cal === 'primary') name = l.summary || name;
-          (l.items || []).filter(e => e.status !== 'cancelled').forEach(e => events.push({id: e.id, cal, rid: e.recurringEventId, title: e.summary || '(no title)', notes: e.description, start: e.start, end: e.end, updated: e.updated,
-            mine: e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.jsbq, old: (e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.expro) || undefined, allDay: !!(e.start && e.start.date)}));
+          (l.items || []).filter(e => e.status !== 'cancelled').forEach(e => events.push(toEv(e, cal)));
           page = l.nextPageToken;
         } while (page && events.length < 20000);
         read.push(cal);
       } catch (e) { failed.push({cal, error: e.message}); }   // one calendar failing doesn't stop the others
     }
-    return json({ok: true, calendar: name, results, events, read, failed});
+    // the quests' events that weren't in there: deleted in Google ("lost"), or only moved to another calendar or far away?
+    // Looked up one by one, and anything unclear (an error, a calendar that couldn't be read) is left alone.
+    const here = new Set(events.map(e => e.cal + ':' + e.id)), from = +new Date(body.timeMin) + 2 * 864e5, to = +new Date(body.timeMax) - 2 * 864e5;
+    let left = 20;   // lookups per sync; the rest wait for the next one
+    const look = async (cal, id) => {   // the event, or null if it isn't there
+      left--; const r = await fetch(gCal(cal) + '/events/' + encodeURIComponent(id), {headers: {authorization: 'Bearer ' + tok}});
+      if (r.status === 404 || r.status === 410) return null;
+      if (!r.ok) throw new Error('Google Calendar said ' + r.status);
+      const e = await r.json(); return e.status === 'cancelled' ? null : e;
+    };
+    for (const c of (body.check || [])) {
+      if (here.has(c.cal + ':' + c.gid) || !read.includes(c.cal)) continue;
+      const other = events.find(e => e.id === c.gid); if (other) { moved.push({ref: c.ref, cal: other.cal}); continue; }
+      const rest = (body.all || []).filter(x => x !== c.cal).slice(0, 15);
+      if (left < 1 + rest.length) { more = true; break; }
+      try {
+        const e = await look(c.cal, c.gid);
+        if (e) { const s = +new Date(e.start.dateTime || e.start.date), f = +new Date(e.end.dateTime || e.end.date); if (s > from && f < to) lost.push(c.ref); else events.push(toEv(e, c.cal)); continue; }   // (in range but not listed: a repeat that was cut off)
+        let cal = null; for (const x of rest) { const o = await look(x, c.gid); if (o) { cal = x; events.push(toEv(o, x)); break; } }
+        if (cal) moved.push({ref: c.ref, cal}); else lost.push(c.ref);
+      } catch (e) { /* not sure: leave it */ }
+    }
+    return json({ok: true, calendar: name, results, events, read, failed, moved, lost, more});
   }
   return json({error: 'Not found'}, 404);
 }
