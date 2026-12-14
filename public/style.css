@@ -1110,6 +1110,7 @@ textarea{
 .qwhen label{margin:0}.qwhen input{padding:7px 8px}
 @media (max-width:560px){.qwhen{grid-template-columns:1fr 1fr}}
 .qlen{display:flex;align-items:center;gap:3px;text-transform:none}.qlen input{min-width:0;padding:7px 4px}
+.qwhen label{position:relative}.qclr{position:absolute;top:0;right:38px;margin:0;padding:0;font-size:11px;letter-spacing:0;text-transform:none}.qclr[hidden]{display:none}
 .nowrow{display:flex;gap:4px;align-items:stretch;text-transform:none}.nowrow input{flex:1;min-width:0}
 .nowb{flex:none;width:34px;margin:0;padding:0;display:grid;place-items:center;background:none;border:1px solid var(--line);color:var(--ink);cursor:pointer}
 .qmodes{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}.qmodes .tag{padding:6px 12px;font-size:13px}

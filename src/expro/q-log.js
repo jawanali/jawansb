@@ -5,6 +5,7 @@
    - INSIDE: once a quest is saved (or after "+ Another"), the next level's types are added inside it, as many as you like,
      each with its own fields, time and notes: start Lift at 2, add Bench at 2:15 and Squat at 2:40.
    - WHEN: the times say what it is (future = due, past = done), or say it yourself: Start now, Due, No due date, Worked on, Done.
+     Start, end and length: any two give the third. Clear what you don't know; a length with no times is a quest on that date.
    - BONUS EXP: added on the day you finish it.
    app.js calls qFormOpen, qFormDraw, qFormItem and qFormSave. --- */
 
@@ -25,9 +26,13 @@ const qModeOf = l => ({running: 'now', due: l.noDue ? 'nodue' : 'due'})[qStateOf
 function qFormOpen(old, pre) {
   const o = old || {}, lk = (old && (qCfg().gmap || {})[old.id]) || {};
   qF = {type: qGet(o.type) ? o.type : pre.type || null, parts: (o.parts || []).map(p => qPart(qClone(p))), mode: old ? qModeOf(o) : pre.mode || (pre.done ? 'done' : 'auto'), was: old && qStateOf(old),
-    day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end && !o.dateOnly ? qHM(o.end) : pre.e || '', lh: 0, lm: 0, f: qClone(o.f), bonus: o.bonus || 0, of: o.of || pre.of || null,
+    day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end && !o.dateOnly ? qHM(o.end) : pre.e || '', lh: 0, lm: 0, rec: [], guess: !!pre.guess, f: qClone(o.f), bonus: o.bonus || 0, of: o.of || pre.of || null,
     start: o.start, running: qStateOf(o) === 'running' && !!old, saved: !!old && !old.draft && !!o.type, pubSet: !!old, g: pre.g || null, like: pre.like || [], all: !!pre.all, skip: new Set(), gt: lk.t, want: lk.want || '', find: pre.find || ''};
-  const len = qLenOf(o) || pre.len || 0; qF.lh = Math.floor(len / 60); qF.lm = len % 60;
+  qSetLen(qLenOf(o) || pre.len || 0);
+  if (qF.mode !== 'now' && qF.s) {   // (both times known: that's its length; one and a length: the other)
+    if (qF.e) qSetLen(old && o.end && !o.dateOnly ? Math.floor(+new Date(o.end) / 6e4) - Math.floor(+new Date(o.start) / 6e4) : qWrap(qHMmin(qF.e) - qHMmin(qF.s)));
+    else if (qLen()) qF.e = qHMof(qHMmin(qF.s) + qLen());
+  }
   if (!old && qFT()) { $('pub').checked = qTypePub(qFT()); qFillLast(); }
   (pre.add || []).forEach(id => qPartAdd(id));
 }
@@ -51,43 +56,91 @@ function qTypeSet(id) {   // the quest's own type, deeper or somewhere else
   qFillLast();
 }
 
+/* --- start, end and length: any two give the third. What you typed last stays, the one you haven't touched gives way
+   (qF.rec = what you've typed, latest first). A box you clear stays blank. --- */
+const qWrap = m => ((m % 1440) + 1440) % 1440;
+const qHMof = m => { m = qWrap(m); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const qLen = () => qF.lh * 60 + qF.lm;
+const qSetLen = m => { qF.lh = Math.floor(m / 60); qF.lm = m % 60; };
+function qTouch(k) {
+  const f = qF, has = x => x === 'len' ? qLen() > 0 : !!f[x], sure = x => f.rec.includes(x);
+  const guess = k !== 'len' && f.guess && !sure(k) && !sure('len');   // only where you double-clicked the calendar
+  f.rec = f.rec.filter(x => x !== k);
+  if (!has(k)) { if (guess) qSetLen(0); }
+  else {
+    f.rec.unshift(k);
+    const keep = [...(f.running ? ['s'] : []), ...f.rec, 's', 'e', 'len'].find(x => x !== k && has(x)), third = ['s', 'e', 'len'].find(x => x !== k && x !== keep);
+    if (keep && f.mode !== 'now' && !(f.guess && keep !== 'len' && !sure(keep) && !has(third))) {
+      const s = qHMmin(f.s), e = qHMmin(f.e);
+      if (third === 'len') qSetLen(qWrap(e - s)); else if (third === 's') f.s = qHMof(e - qLen()); else f.e = qHMof(s + qLen());
+      f.rec = f.rec.filter(x => x !== third);
+    }
+  }
+  qPastMidnight();
+}
+// just after midnight, something that ended today and started before midnight started yesterday
+function qPastMidnight() {
+  const f = qF; if (f.back) { f.day = qShift(f.day, 1); f.back = false; }
+  if (!f.s || !f.e || f.e >= f.s || ['due', 'now', 'nodue'].includes(f.mode) || f.day !== qToday()) return;
+  const ago = Date.now() - +new Date(qAt(f.day, qHMmin(f.e)));
+  if (ago >= 0 && ago < 6 * 36e5) { f.day = qShift(f.day, -1); f.back = true; }
+}
+
 /* --- what the times say this is --- */
 function qWhen(f = qF) {
   const now = Date.now(), soon = now + 2 * 6e4, len = f.lh * 60 + f.lm;
   if (f.mode === 'nodue') return {start: new Date(f.start || now), end: null, dateOnly: true, noDue: true, state: 'due', minutes: 0, len};
   let start = null, end = null, dateOnly = false;
   if (f.mode === 'now') start = f.running && f.s ? new Date(qAt(f.day, qHMmin(f.s))) : new Date();   // (already running: keeps its start)
-  else if (f.s) { start = new Date(qAt(f.day, qHMmin(f.s))); if (f.e && f.e !== f.s) { end = new Date(qAt(f.day, qHMmin(f.e))); if (end < start) end = new Date(+end + 864e5); } else if (len) end = new Date(+start + len * 6e4); }   // (the same start and end: no length, not a whole day)
+  else if (f.s) { start = new Date(qAt(f.day, qHMmin(f.s))); if (f.e && f.e !== f.s) { end = new Date(qAt(f.day, qHMmin(f.e))); if (end < start) end = new Date(+end + 864e5); if (len >= 1440 && qHMof(qHMmin(f.s) + len) === f.e) end = new Date(+start + len * 6e4); } else if (len) end = new Date(+start + len * 6e4); }   // (the same start and end: no length, not a whole day)
   else if (f.e) { end = new Date(qAt(f.day, qHMmin(f.e))); start = new Date(+end - Math.max(1, len) * 6e4); }
   else { dateOnly = true; start = new Date(qAt(f.day, 720)); }
   let state = {now: 'running', due: 'due', done: 'done', worked: 'done'}[f.mode];
-  if (!state) state = dateOnly ? (f.day > qToday() ? 'due' : 'done') : +start > soon ? 'due' : !end && +start <= now && f.day === qToday() && !f.e ? 'running' : end && +end > soon ? 'due' : 'done';
+  if (!state) state = dateOnly ? (f.day > qToday() ? 'due' : 'done') : +start > soon ? 'due' : (!end || +end > soon) && +start <= now && f.day === qToday() && !f.e ? 'running' : end && +end > soon ? 'due' : 'done';
+  if (state === 'running') end = null;
   return {start, end, dateOnly, state, minutes: dateOnly ? len : end ? Math.max(1, Math.round((end - start) / 6e4)) : len, len};
 }
-function qWhenHtml() {
-  const e = qF, w = qWhen(), st = w.state, now = e.mode === 'now' && !e.running, nd = e.mode === 'nodue', ed = k => `data-ew="${k}"`, on = m => e.mode === m ? ' on' : '';
+// what it comes to: the times (worked out if you left one blank), how long, the EXP
+function qStateHtml() {
+  const e = qF, w = qWhen(), st = w.state, nd = e.mode === 'nodue';
   const fin = st === 'done' && e.mode !== 'worked', x = st === 'done' ? (qDrain(qFT()) ? -1 : 1) * Math.max(1, w.minutes || 0) + (fin ? +e.bonus || 0 : 0) : 0;
   const word = nd ? 'No due date' : st === 'done' ? (e.mode === 'worked' ? 'Worked on' : 'Done') : st === 'due' ? 'Due' : e.running ? 'Running' : 'Running from now';
-  const btn = (m, l) => `<button type="button" class="tag${on(m)}" data-act="qgmode" data-v="${m}">${l}</button>`;
-  return `<div class="qmodes">${btn('now', e.running ? 'Running' : 'Start now')}${btn('due', 'Due')}${btn('nodue', 'No due date')}${btn('worked', 'Worked on')}${btn('done', 'Done')}</div>
+  const long = st !== 'running' && w.minutes > 1 ? dur(w.minutes) : '', at = w.dateOnly ? '' : qClock(qMin(w.start.toISOString())) + (w.end ? ' - ' + qClock(qMin(w.end.toISOString())) : '');
+  const bits = nd ? [] : st === 'done' ? [w.dateOnly ? 'no set time' : w.end && w.minutes < 2 ? qClock(qMin(w.end.toISOString())) : at, long, `${x < 0 ? '' : '+'}${x} EXP`] : st === 'due' ? [qFmt(qDay(w.start), {weekday: 'short', month: 'short', day: 'numeric'}) + (at ? ', ' + at : ''), long] : [];
+  return `<p class="qstate ${st}"><b>${word}</b>${bits.filter(Boolean).map(b => ' · ' + b).join('')}</p>
+    ${w.dateOnly || e.g || e.gt ? '' : qGPickLogHtml()}`;
+}
+function qModesHtml() {
+  const e = qF, on = m => e.mode === m ? ' on' : '', btn = (m, l) => `<button type="button" class="tag${on(m)}" data-act="qgmode" data-v="${m}">${l}</button>`;
+  return `${btn('now', e.running ? 'Running' : 'Start now')}${btn('due', 'Due')}${btn('nodue', 'No due date')}${btn('worked', 'Worked on')}${btn('done', 'Done')}`;
+}
+function qWhenHtml() {
+  const e = qF, now = e.mode === 'now' && !e.running, nd = e.mode === 'nodue', ed = k => `data-ew="${k}"`, clr = (k, l) => `<button type="button" class="link qclr" data-act="qgclr" data-v="${k}" aria-label="Clear the ${l}"${e[k] && !now ? '' : ' hidden'}>Clear</button>`;
+  return `<div class="qmodes">${qModesHtml()}</div>
     ${nd ? '' : `<div class="qwhen">
       <label>Date<input type="date" ${ed('day')} value="${e.day || ''}"></label>
-      <label>Start<span class="nowrow"><input type="time" ${ed('s')} value="${now ? qHM(new Date().toISOString()) : e.s || ''}"${now ? ' disabled' : ''}><button type="button" class="nowb" data-act="qgnow" data-v="s" title="Right now" aria-label="Right now">${Q_CLOCK}</button></span></label>
-      <label>End<span class="nowrow"><input type="time" ${ed('e')} value="${e.e || ''}"${now ? ' disabled' : ''}><button type="button" class="nowb" data-act="qgnow" data-v="e" title="Right now" aria-label="Right now">${Q_CLOCK}</button></span></label>
+      <label>Start<span class="nowrow"><input type="time" ${ed('s')} value="${now ? qHM(new Date().toISOString()) : e.s || ''}"${now ? ' disabled' : ''}><button type="button" class="nowb" data-act="qgnow" data-v="s" title="Right now" aria-label="Right now">${Q_CLOCK}</button></span>${clr('s', 'start')}</label>
+      <label>End<span class="nowrow"><input type="time" ${ed('e')} value="${e.e || ''}"${now ? ' disabled' : ''}><button type="button" class="nowb" data-act="qgnow" data-v="e" title="Right now" aria-label="Right now">${Q_CLOCK}</button></span>${clr('e', 'end')}</label>
       <label>Length<span class="qlen"><input type="number" min="0" max="48" ${ed('lh')} value="${e.lh || ''}" placeholder="0">h<input type="number" min="0" max="59" ${ed('lm')} value="${e.lm || ''}" placeholder="0">m</span></label></div>`}
     <label class="qbonus">Bonus EXP when finished<input type="number" min="0" step="5" data-ew="bonus" value="${e.bonus || ''}" placeholder="0"></label>
-    <p class="qstate ${st}"><b>${word}</b>${st === 'done' ? ` · ${x < 0 ? '' : '+'}${x} EXP` : st === 'due' && !nd ? ` · ${qFmt(e.day, {weekday: 'short', month: 'short', day: 'numeric'})}${w.dateOnly ? '' : ', ' + qClock(qMin(w.start.toISOString()))}` : ''}</p>
-    ${w.dateOnly || e.g || e.gt ? '' : qGPickLogHtml()}`;
+    <div class="qstbox">${qStateHtml()}</div>`;
+}
+// the same, with the boxes left where they are, so you can keep typing in the one you're in
+function qWhenSync(src) {
+  const box = $('qWhen');
+  box.querySelectorAll('[data-ew]').forEach(x => { if (x !== src && !x.disabled) { const v = String(qF[x.dataset.ew] || ''); if (x.value !== v) x.value = v; } });
+  box.querySelectorAll('.qclr').forEach(x => { x.hidden = !qF[x.dataset.v]; });
+  box.querySelector('.qmodes').innerHTML = qModesHtml(); box.querySelector('.qstbox').innerHTML = qStateHtml();
 }
 
 /* --- drawing --- */
 const Q_GEAR = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.4" stroke-width="3.2" stroke-dasharray="2.7 2.7"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2.2"/></svg>';
 const Q_CLOCK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>';
-function qFormDraw() {
+function qFormDraw(src) {
   if (!qF) return;
   const w = qWhen();
   $('qUp').innerHTML = qLevelsHtml(); $('qQuest').innerHTML = qF.g || qF.gt ? `<p class="mute qsmall">On Google Calendar: ${esc(qF.g ? qF.g.t : qF.gt)}${qF.g ? ' <button type="button" class="link" data-act="qghide">Delete it here</button>' : ''}</p>${qLikeHtml()}` : '';
-  $('qWhen').innerHTML = qWhenHtml();
+  if (src) qWhenSync(src); else $('qWhen').innerHTML = qWhenHtml();
   $('qFields').parentElement.hidden = $('qTags').parentElement.hidden = true;   // (fields sit under the level that asks for them)
   $('go').textContent = draft.editId && !wasDraft() ? 'SAVE CHANGES' : w.noDue ? 'ADD IT' : w.state === 'due' ? 'PLAN IT' : w.state === 'running' ? 'START' : 'LOG';
   const more = qLikePicked().length; if (more) $('go').textContent = `SAVE ALL ${more + 1}`;
@@ -220,9 +273,10 @@ document.addEventListener('click', ev => {
   if (a === 'qgmode') {
     if (qF.mode === 'nodue' && v !== 'nodue') { qF.day = qToday(); qF.s = qF.e = ''; }   // it happens today, unless you say otherwise
     qF.mode = qF.mode === v ? 'auto' : v; if (qF.mode === 'now' && !qF.running) { qF.day = qToday(); qF.e = ''; }
-    if (qF.running && qF.mode === 'done' && !qF.e) qF.e = qHM(new Date().toISOString());
+    if (qF.running && qF.mode === 'done' && !qF.e) { qF.e = qHM(new Date().toISOString()); qTouch('e'); } else qPastMidnight();
   }
-  else if (a === 'qgnow') { const hm = qHM(new Date().toISOString()); if (v === 's' || !qF.running) qF.day = qToday(); if (v === 's') { qF.s = hm; qF.e = ''; qF.mode = 'auto'; } else { qF.e = hm; if (qF.mode === 'now') qF.mode = 'auto'; } }
+  else if (a === 'qgnow') { const hm = qHM(new Date().toISOString()); if (v === 's' || !qF.running) qF.day = qToday(); qF.back = false; if (v === 's') { if (!qF.rec.includes('len')) qSetLen(0); qF.s = hm; qF.e = ''; qF.mode = 'auto'; qF.rec = ['s', ...qF.rec.filter(x => x === 'len')]; } else { qF.e = hm; if (qF.mode === 'now') qF.mode = 'auto'; qTouch('e'); } }
+  else if (a === 'qgclr') { qF[v] = ''; qTouch(v); }
   // types
   else if (a === 'qgset') qTypeSet(v);
   else if (a === 'qgcut') { const up = (qGet(v) || {}).parent || null; if (up) qTypeSet(up); else { qF.type = null; qF.saved = false; } }
@@ -252,7 +306,10 @@ $('secs').addEventListener('input', ev => {
 });
 $('secs').addEventListener('change', ev => {
   if (!qF || draft.kind !== 'e') return;
-  if (ev.target.dataset.ew) { qFormRead(); if (ev.target.dataset.ew === 'e' && qF.e && qF.mode === 'now') qF.mode = 'auto'; qFormDraw(); }   // (an end on something running: it's over)
+  const k = ev.target.dataset.ew; if (!k) return;
+  qFormRead(); if (k === 'e' && qF.e && qF.mode === 'now') qF.mode = 'auto';   // (an end on something running: it's over)
+  if (['s', 'e', 'lh', 'lm'].includes(k)) qTouch(k[0] === 'l' ? 'len' : k); else if (k === 'day') qF.back = false;
+  qFormDraw(ev.target);
 });
 $('secs').addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' || !qF || draft.kind !== 'e') return;

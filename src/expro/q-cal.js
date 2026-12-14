@@ -95,10 +95,10 @@ function qDayHtml() {
 function qDayRow(it) {
   if (it.mood) return qMoodRow(it);
   const st = it.g ? 'gev' : qStateOf(it), open = qIsOpen(it.id) && !it.g, n = (it.parts || []).length;
-  const attrs = `data-qrow="${esc(it.id)}" class="qrow ${st}${qLate(it) ? ' late' : ''}${open ? ' open' : ''}${it.dateOnly ? ' notime' : ''}" style="--c:${qColorOfLog(it)}"`;
+  const attrs = `data-qrow="${esc(it.id)}" class="qrow ${st}${qLate(it) ? ' late' : ''}${open ? ' open' : ''}${it.dateOnly && !it.len ? ' notime' : ''}" style="--c:${qColorOfLog(it)}"`;
   if (open) return `<div ${attrs}>${qCardHtml(it)}</div>`;
   return `<div ${attrs}><button class="qrh" data-act="qcopen" data-v="${esc(it.id)}">
-      ${it.dateOnly ? '' : `<span class="qrt">${qClock(qLogMin(it))}${it.end ? '<br>' + qClock(qMin(it.end)) : ''}</span>`}
+      ${it.dateOnly ? (it.len ? `<span class="qrt">${dur(it.len)}</span>` : '') : `<span class="qrt">${qClock(qLogMin(it))}${it.end ? '<br>' + qClock(qMin(it.end)) : ''}</span>`}
       <span class="qrb"><b>${esc(it.title)}</b><small>${[it.g ? 'Google: ' + esc(qGName(it.cal)) + ', no type yet' : esc((it.path || []).slice(0, -1).join(' / ')), it.g ? '' : esc(qNote(it) || qGName1(it)), it.g || st === 'done' ? '' : st === 'due' && qLate(it) ? 'started?' : st, n ? it.parts.map(p => esc(p.label)).slice(0, 4).join(', ') + (n > 4 ? ` +${n - 4}` : '') : ''].filter(Boolean).join(' · ')}</small></span>
       <span class="qrs">${it.rating ? stars(it.rating) : ''}${(e => e ? `<em>${e > 0 ? '+' : ''}${e}</em>` : '')(it.g ? 0 : expOf(it))}</span></button></div>`;
 }
@@ -114,7 +114,7 @@ const qAddHtml = l => { const t = qGet(l.type); if (!t || !(['due', 'running'].i
 function qCardHtml(l) {
   const st = qStateOf(l), t = qGet(l.type), nd = qNoDue(l);
   const vals = qFields(t).filter(f => l.f && l.f[f.id] != null).map(f => `<p><small>${esc(f.name)}</small> ${esc(qValText(f, l.f[f.id]))}</p>`).join('');
-  const when = nd ? 'No due date, since ' + qFmt(l.day, {month: 'short', day: 'numeric'}) : l.dateOnly ? qFmt(l.day, {weekday: 'short', month: 'short', day: 'numeric'}) : `${qFmt(l.day, {weekday: 'short', month: 'short', day: 'numeric'})}, ${qClock(qLogMin(l))}${l.end ? ' - ' + qClock(qMin(l.end)) : ''}`;
+  const when = nd ? 'No due date, since ' + qFmt(l.day, {month: 'short', day: 'numeric'}) : l.dateOnly ? qFmt(l.day, {weekday: 'short', month: 'short', day: 'numeric'}) + (l.len ? ', ' + dur(l.len) : '') : `${qFmt(l.day, {weekday: 'short', month: 'short', day: 'numeric'})}, ${qClock(qLogMin(l))}${l.end ? ' - ' + qClock(qMin(l.end)) : ''}`;
   const btn = (act, label, go) => `<button class="${go ? 'go' : 'go2'}" data-act="${act}" data-v="${l.id}">${label}</button>`;
   const acts = st === 'running' ? btn('qcdone', 'DONE', 1) + btn('qcunstart', 'NOT STARTED')
     : st === 'due' ? (qLate(l) ? btn('qcstarted', 'STARTED ON TIME', 1) + btn('qcdone', 'DONE') + `<span class="qat"><input type="time" id="qcAt-${l.id}" value="${qHM(new Date().toISOString())}"><button class="go2" data-act="qcstartat" data-v="${l.id}">STARTED AT</button></span>` : nd ? btn('qcdone', 'DONE', 1) + btn('qcstart', 'START NOW') : btn('qcstart', 'START NOW', 1) + btn('qcdone', 'DONE'))
@@ -160,7 +160,7 @@ function qCalClick(a, v, b) {
   else if (a === 'qcmove') {
     const d = $('qcMvD-' + v).value, m = qHMmin($('qcMvT-' + v).value); if (!d) return;
     const len = qLogLen(l); qMove = null;
-    return qSet(l, {state: 'due', noDue: undefined, day: d, start: m == null ? qAt(d, 720) : qAt(d, m), end: m == null ? null : new Date(+new Date(qAt(d, m)) + len * 6e4).toISOString(), dateOnly: m == null || undefined, len, pushes: l.noDue ? l.pushes : (l.pushes || 0) + 1}, `${l.noDue ? 'Set' : 'Put off'} ${l.title} to ${qFmt(d, {weekday: 'short', month: 'short', day: 'numeric'})}`);
+    return qSet(l, {state: 'due', noDue: undefined, day: d, start: m == null ? qAt(d, 720) : qAt(d, m), end: m == null ? null : new Date(+new Date(qAt(d, m)) + len * 6e4).toISOString(), dateOnly: m == null || undefined, len: m == null && l.dateOnly ? l.len : len, pushes: l.noDue ? l.pushes : (l.pushes || 0) + 1}, `${l.noDue ? 'Set' : 'Put off'} ${l.title} to ${qFmt(d, {weekday: 'short', month: 'short', day: 'numeric'})}`);
   }
   else if (a === 'qcarch') return qSet(l, {state: 'archived'}, `Archived ${l.title}`);
   else if (a === 'qcfail') return qSet(l, {state: 'failed', len: l.len || qLogLen(l)}, `${l.title} failed: -${Math.max(1, l.len || qLogLen(l))} EXP`);
@@ -189,7 +189,7 @@ function qDropAt(src, day, min) {
   const when = min == null ? qAt(day, 720) : qAt(day, min), past = min == null ? day < qToday() : +new Date(when) < Date.now();
   if (src.type) {
     const t = qGet(src.type), len = min == null ? 0 : qUsual(t);
-    if (past) return openModal('e', null, {type: t.id, day, s: min == null ? '' : qHM(when), len, done: true});   // in the past: you did it, so rate it
+    if (past) return openModal('e', null, {type: t.id, day, s: min == null ? '' : qHM(when), len, done: true, guess: min != null});   // in the past: you did it, so rate it
     const l = {id: qId('lg'), is_public: qTypePub(t), logged: new Date().toISOString(), ...qStamp({type: t.id}), day, start: when, end: min == null ? null : new Date(+new Date(when) + len * 6e4).toISOString(), dateOnly: min == null || undefined, len: len || undefined, state: 'due'};
     return qPut([l], `Planned ${t.name} for ${qFmt(day, {weekday: 'short', month: 'short', day: 'numeric'})}${min == null ? '' : ' at ' + qClock(min)}`);
   }
@@ -226,7 +226,7 @@ document.addEventListener('dblclick', ev => {
   const day = t.dataset.qdrop;
   if (t.dataset.qhours) {
     const m = Math.max(0, Math.min(1425, Math.floor((ev.clientY - t.getBoundingClientRect().top) / Q_HOUR * 4) * 15)), e = Math.min(1439, m + 60);
-    openModal('e', null, {day, s: qHM(qAt(day, m)), e: qHM(qAt(day, e))});
+    openModal('e', null, {day, s: qHM(qAt(day, m)), e: qHM(qAt(day, e)), guess: true});
   } else openModal('e', null, {day});
 });
 // ticking something inside a quest: saved right away
