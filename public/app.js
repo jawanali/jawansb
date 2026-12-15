@@ -94,11 +94,12 @@ const toDoc = r => ({...r.data, id: r.id, is_public: r.is_public, kind: r.kind =
 async function load() {
   if (!sb) { $('status').textContent = 'Could not load Supabase'; return; }
   // visitors only receive public rows; you receive everything. The database hands out at most 1000 rows at a time, so ask a page at a time.
-  const data = [];
+  const data = [], show = typeof LD !== 'undefined' && LD && !LD.done; let total = 0;   // (the first load: the loading screen follows along)
   for (;;) {
-    const {data: part, error} = await sb.from('items').select('*').order('id').range(data.length, data.length + 999);
+    const {data: part, error, count} = await sb.from('items').select('*', show && !data.length ? {count: 'exact'} : undefined).order('id').range(data.length, data.length + 999);
     if (error) { flash('Could not load: ' + error.message); return; }
-    data.push(...part); if (part.length < 1000) break;
+    if (count) total = count;
+    data.push(...part); if (show && total) ldSet(.1 + .75 * data.length / total); if (part.length < 1000) break;
   }
   all = data.map(toDoc); loaded = true;
   CANON = {}; TC = {}; all.filter(isLog).forEach(e => tagsOf(e, 'types').forEach(n => { CANON['types:' + key(n)] ??= n; if (e.tc && e.tc[n]) TC[key(n)] ??= e.tc[n]; }));
@@ -106,6 +107,7 @@ async function load() {
   render(); if (!$('modal').hidden) drawDrafts();
   if (owner) backfill();
   if (owner && typeof qAfterLoad === 'function') qAfterLoad();   // EXPRO: e.g. send changes to Google Calendar
+  if (typeof ldCheck === 'function') { ldCheck(); setTimeout(ldRemember, 4000); }
 }
 /* --- EXPRO's code isn't part of the public site: once you're logged in, it's fetched from the server, which only hands it
        to your login (/api/expro in src/worker.js). Visitors never receive it. --- */
@@ -118,6 +120,7 @@ function xpLoadCode() {
     if (!r.ok) throw new Error('EXPRO could not load (' + r.status + ')');
     const el = document.createElement('script'); el.textContent = await r.text(); document.head.appendChild(el);
     render(); if (loaded && typeof qAfterLoad === 'function') qAfterLoad();
+    if (typeof ldCheck === 'function') ldCheck();
   })().catch(e => { xpCode = null; flash(e.message); });
   return xpCode;
 }

@@ -1527,3 +1527,16 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 .nledn{text-align:right;font-variant-numeric:tabular-nums}
 .nledp{display:inline-flex;flex-wrap:wrap;gap:3px;align-items:baseline}.nledp i{font-style:normal;border-left:3px solid var(--c);padding-left:4px}.nledp b{color:#555;font-weight:400}
 .nledger > .link{margin-top:10px}
+
+/* ===== the loading screen (public/loader.js) ===== */
+#ld{position:fixed;inset:0;z-index:100;background:radial-gradient(ellipse at 50% 40%,#10182a 0%,#05070d 70%);display:grid;place-items:center;transition:opacity .45s ease;font-family:system-ui,-apple-system,sans-serif}
+#ld.out{opacity:0;pointer-events:none}
+#ld canvas{position:absolute;inset:0;width:100%;height:100%}
+#ld .ldbox{position:absolute;left:50%;bottom:16vh;transform:translateX(-50%);width:min(300px,70vw);display:grid;gap:8px;justify-items:center}
+#ld .ldname{color:rgba(255,255,255,.75);font-size:11px;letter-spacing:6px}
+#ld .ldbar{width:100%;height:3px;background:rgba(255,255,255,.08);overflow:hidden}
+#ld .ldbar i{display:block;height:100%;width:0;background:rgba(255,255,255,.75);box-shadow:0 0 8px rgba(255,255,255,.6)}
+#ld .ldcount{color:rgba(255,255,255,.35);font-size:11px;letter-spacing:2px;font-variant-numeric:tabular-nums;min-height:13px}
+#ld.ld-exp{background:radial-gradient(ellipse at 50% 40%,#1e1708 0%,#070604 70%)}
+#ld.ld-expro{background:radial-gradient(ellipse at 50% 40%,#0b1e1a 0%,#040908 70%)}
+#ld.ld-blog{background:radial-gradient(ellipse at 50% 40%,#1e0b16 0%,#080407 70%)}
