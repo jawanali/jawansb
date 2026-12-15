@@ -136,9 +136,9 @@ const qOpenKids = new Set(), qOpenShut = new Set();
 
 /* --- numbers --- */
 function qNumsHtml() {
-  const t = qToday(), L = qLogs(), rows = [['Today', t, t], ['This week', qMon(t), t], ['This month', t.slice(0, 8) + '01', t], ['All time', '0000', '9999']];
-  return `<div class="qnums">${rows.map(([n, a, b]) => { const s = agg(L.filter(l => l.day >= a && l.day <= b));
-    return `<div><small>${n.toUpperCase()}</small><b>${s.exp > 0 ? '+' : ''}${s.exp.toLocaleString()}</b><span>EXP</span><b>${s.qol ? s.qol.toFixed(2) : '-'}</b><span>QUALITY OF LIFE</span></div>`; }).join('')}</div>`;
+  const t = qToday(), L = qLogs(), rows = [['Today', t, t], ['This week', qMon(t), t], ['This month', t.slice(0, 8) + '01', t], ['This year', t.slice(0, 5) + '01-01', t], ['All time', '0000', '9999']];
+  return `<div class="qnums">${rows.map(([n, a, b]) => { const l = L.filter(x => x.day >= a && x.day <= b), s = agg(l), q = qQolOf(l, a, b), off = qDaysOff(a, b);
+    return `<div><small>${n.toUpperCase()}</small><b>${s.exp > 0 ? '+' : ''}${s.exp.toLocaleString()}</b><span>EXP</span><b>${q ? q.toFixed(2) : '-'}</b><span>QUALITY OF LIFE</span>${a === b ? (off ? '<b>Off</b><span>DAY OFF</span>' : '') : `<b>${off}</b><span>DAY${off === 1 ? '' : 'S'} OFF</span>`}</div>`; }).join('')}</div>`;
 }
 
 /* --- the page --- */

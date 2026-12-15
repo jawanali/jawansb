@@ -116,3 +116,43 @@ document.addEventListener('pointerdown', ev => {
   set(ev); const mv = e2 => set(e2), up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
 });
+
+/* ===== THE DAY ITSELF, on the Day and List views:
+   - TOOK THE DAY OFF: a box to tick. Not "did nothing": the day you decided not to stay on top of things. Counted for the
+     week, month, year and all time beside EXP and quality of life.
+   - DAY RATING: stars for the whole day, once it's over (or tonight). It counts toward quality of life weighted by a tenth
+     of the EXP earned that day (Q_DAYW): a 1000 EXP day rated 2.5 counts like 100 rated minutes at 2.5, beside the
+     minutes of every quest you rated. A day with no EXP earned has no weight. Quality of life for days, weeks and months
+     uses it; EXP's own numbers (by type) don't, since a day isn't one type.
+   Saved: {kind "qday", id "qd-<day>", day, off, rate}. Private: never on EXP or Google. --- */
+const Q_DAYW = .1;
+const qDays = () => all.filter(x => x.kind === 'qday');
+const qDayRec = k => all.find(x => x.id === 'qd-' + k);
+const qDaysOff = (a, b) => qDays().filter(d => d.off && d.day >= a && d.day <= b).length;
+// quality of life of some logs: each rated quest by its minutes, plus each rated day (between a and b) by a tenth of its EXP
+function qQolOf(L, a, b) {
+  const d = L.filter(e => (e.state || 'done') === 'done'); let w = 0, s = 0;
+  d.filter(e => e.rating).forEach(e => { const m = minsOf(e); w += m; s += e.rating * m; });
+  const ex = new Map(); L.forEach(e => ex.set(e.day, (ex.get(e.day) || 0) + expOf(e)));
+  qDays().filter(r => r.rate && r.day >= a && r.day <= b).forEach(r => { const x = Math.max(0, ex.get(r.day) || 0) * Q_DAYW; w += x; s += r.rate * x; });
+  return w ? s / w : null;
+}
+function qDaySet(k, patch) {
+  const r = {id: 'qd-' + k, kind: 'qday', is_public: false, day: k, ...(qDayRec(k) || {}), ...patch};
+  return qPut([r], patch.off != null ? (patch.off ? 'Took the day off' : 'Not a day off') : patch.rate ? `Rated the day ${patch.rate} / 5` : 'Day rating cleared');
+}
+function qDayMeHtml(k) {
+  const r = qDayRec(k) || {}, past = k <= qToday();
+  return `<div class="qdayme"><label class="chk"><input type="checkbox" data-qdoff="${k}"${r.off ? ' checked' : ''}> Took the day off</label>
+    ${past ? `<span class="qdrate"><small>DAY RATING</small><span class="qmstars" data-qdstar="${k}">${stars(r.rate || 0)}</span>${r.rate ? `<b>${r.rate}</b><button class="link" data-act="qdrx" data-v="${k}">Clear</button>` : ''}</span>` : ''}</div>`;
+}
+document.addEventListener('change', ev => { const k = ev.target.dataset && ev.target.dataset.qdoff; if (k) qDaySet(k, {off: ev.target.checked || undefined}); });
+document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('[data-act="qdrx"]'); if (b) qDaySet(b.dataset.v, {rate: undefined}); });
+// the day's stars: tap or slide, half stars; saved when you let go
+document.addEventListener('pointerdown', ev => {
+  const box = ev.target.closest && ev.target.closest('[data-qdstar]'); if (!box) return;
+  ev.preventDefault(); let v = 0;
+  const set = e2 => { const r = box.firstElementChild.getBoundingClientRect(); v = Math.min(5, Math.max(.5, Math.ceil((e2.clientX - r.left) / r.width * 10) / 2)); box.innerHTML = stars(v); };
+  set(ev); const mv = e2 => set(e2), up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); qDaySet(box.dataset.qdstar, {rate: v}); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+});

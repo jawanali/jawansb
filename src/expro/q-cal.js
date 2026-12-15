@@ -14,7 +14,7 @@ const qAcross = () => innerWidth < 700 ? 3 : 7;
 const qLogsOn = k => qLogs().filter(l => l.day === k && qStateOf(l) !== 'archived' && !qNoDue(l));
 const qColorOfLog = l => { if (l.g) return qGColor(l.cal); const t = qGet(l.type); return t ? qColor(t) : (l.tc && Object.values(l.tc)[0]) || '#888888'; };
 const qDayExp = k => qLogs().filter(l => l.day === k).reduce((s, l) => s + expOf(l), 0);
-const qDayQol = k => { const a = agg(qLogs().filter(l => l.day === k)); return a.n && a.qol ? a.qol : null; };
+const qDayQol = k => qQolOf(qLogs().filter(l => l.day === k), k, k);   // (with the day's own rating: q-mood.js)
 const qLate = l => qStateOf(l) === 'due' && !l.dateOnly && +new Date(l.start) <= Date.now();   // its start time came and went: started?
 
 function qCalHtml() {
@@ -23,7 +23,7 @@ function qCalHtml() {
   const step = {year: 'y', month: 'm', week: qAcross(), day: 1, list: 1}[qView];
   const label = qView === 'year' ? qCur.slice(0, 4) : qView === 'month' ? qFmt(qCur, {month: 'long', year: 'numeric'})
     : qView === 'day' || qView === 'list' ? qFmt(qCur, {weekday: 'long', month: 'long', day: 'numeric'}) : `${qFmt(qWeekStart(), {month: 'short', day: 'numeric'})} - ${qFmt(qShift(qWeekStart(), qAcross() - 1), {month: 'short', day: 'numeric'})}`;
-  const body = {year: qYearHtml, month: qMonthHtml, week: () => qWeekHtml(), day: () => qWeekHtml(true), list: qDayHtml}[qView]();
+  const body = {year: qYearHtml, month: qMonthHtml, week: () => qWeekHtml(), day: () => qDayMeHtml(qCur) + qWeekHtml(true), list: () => qDayMeHtml(qCur) + qDayHtml()}[qView]();
   return `<div class="qcal"><div class="qcalbar"><div class="qzoom">${zoom.map(([v, l]) => `<button class="tag${qView === v ? ' on' : ''}" data-act="qczoom" data-v="${v}">${l}</button>`).join('')}</div>
       <div class="qnav"><button class="ib" data-act="qcstep" data-v="-${step}" aria-label="Back">&larr;</button><b>${esc(label)}</b><button class="ib" data-act="qcstep" data-v="${step}" aria-label="Forward">&rarr;</button><button class="link" data-act="qctoday">Today</button></div></div>${qGTogHtml()}
     ${body}</div>`;
@@ -44,7 +44,7 @@ function qMonthHtml() {
   for (let i = 0; i < 42; i++) { const k = qShift(start, i); if (i % 7 === 0 && i >= 28 && k.slice(0, 7) > first.slice(0, 7)) break; cells.push(k); }
   return `<div class="qmonth">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<small>${x}</small>`).join('')}
     ${cells.map(k => { const l = [...qLogsOn(k), ...qGOnDay(k)].sort(qOrder), x = qDayExp(k);
-      return `<div class="qmd${k.slice(0, 7) !== first.slice(0, 7) ? ' out' : ''}${k === t ? ' now' : ''}" data-qdrop="${k}"><button class="qmdn" data-act="qcgo" data-v="${k}" data-z="day"><b>${+k.slice(8)}</b>${x ? `<em>${x > 0 ? '+' : ''}${x}</em>` : ''}</button>
+      return `<div class="qmd${k.slice(0, 7) !== first.slice(0, 7) ? ' out' : ''}${k === t ? ' now' : ''}" data-qdrop="${k}"><button class="qmdn" data-act="qcgo" data-v="${k}" data-z="day"><b>${+k.slice(8)}</b>${(qDayRec(k) || {}).off ? '<small class="qoff">off</small>' : ''}${x ? `<em>${x > 0 ? '+' : ''}${x}</em>` : ''}</button>
         ${l.slice(0, 4).map(qChipHtml).join('')}${l.length > 4 ? `<button class="link qmore" data-act="qcgo" data-v="${k}" data-z="day">+${l.length - 4} more</button>` : ''}</div>`; }).join('')}</div>`;
 }
 const qOrder = (a, b) => (b.dateOnly ? 1 : 0) - (a.dateOnly ? 1 : 0) || (a.start || '').localeCompare(b.start || '');
