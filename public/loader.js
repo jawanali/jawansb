@@ -20,7 +20,7 @@ function ldTowers(v) {
   out.sort((a, b) => a.o - b.o).forEach((t, k) => { t.at = k / out.length; });   // the order they light up in
   return {list: out.sort((a, b) => (a.i + a.j) - (b.i + b.j)), side, levels};   // (drawn back to front)
 }
-function ldStart() {
+function ldStart(sw) {   // (sw: switching pages on the site, not a first load)
   if (LD || matchMedia('print').matches) return;
   const p0 = (location.pathname.split('/')[1] || '').toLowerCase();   // (the tab's name, right away; app.js keeps it up as you move around)
   document.title = {inp: "Jawan's INP", expro: "Jawan's EXPRO", blog: "Jawan's Blog", newsletter: "Jawan's Blog", exp: "Jawan's EXP", stats: "Jawan's EXP", settings: "Jawan's EXP"}[p0] || 'Strictly Business';
@@ -30,7 +30,7 @@ function ldStart() {
   document.body.appendChild(el);
   const kind = mode === 'expro' ? 'clock' : mode === 'inp' ? 'type' : 'towers';
   if (kind === 'clock') { el.classList.add(new Date().getHours() >= 5 && new Date().getHours() < 17 ? 'ld-day' : 'ld-night'); }
-  LD = {mode, kind, v, ...(kind === 'clock' ? ldClockMake(v) : kind === 'type' ? {} : ldTowers(v)), p: 0, shown: 0, done: false, t0: performance.now(), el, cv: el.querySelector('canvas'), lit: new Map(),
+  LD = {sw: !!sw, mode, kind, v, ...(kind === 'clock' ? ldClockMake(v) : kind === 'type' ? {} : ldTowers(v)), p: 0, shown: 0, done: false, t0: performance.now(), el, cv: el.querySelector('canvas'), lit: new Map(),
     hold: kind === 'clock' ? 600 : kind === 'type' ? 1500 : LD_RISE + LD_HOLD};
   if (kind === 'clock') el.querySelector('.ldcount').textContent = v ? `${v.toLocaleString()} EXP · a dash is ${ldClockUnit(LD.unit)}` : '';
   if (kind === 'type') ldTypeStart(LD); else LD.raf = requestAnimationFrame(ldFrame);
@@ -47,11 +47,11 @@ function ldEnd(ev) {
   if (ev && ev.type === 'click' || L.quick) return ldFade(L);
   if (L.kind === 'type') {   // (the typewriter takes it from here: it finishes its line, dings, returns, then says when to fade)
     if (L.ready) return; L.ready = true; const took = performance.now() - L.t0, was = ldNum('ldDur');
-    localStorage.setItem('ldDur', String(Math.round(was ? was * .6 + took * .4 : took))); return L.post({ready: 1});
+    if (!L.sw) localStorage.setItem('ldDur', String(Math.round(was ? was * .6 + took * .4 : took))); return L.post({ready: 1});
   }
   if (L.done) return;
   L.done = performance.now(); L.from = L.shown; L.fill = LD_FILL + 550 * (1 - L.shown);   // (more left to light: a little longer, so they still come in one by one)
-  const took = L.done - L.t0, was = ldNum('ldDur'); localStorage.setItem('ldDur', String(Math.round(was ? was * .6 + took * .4 : took)));
+  const took = L.done - L.t0, was = ldNum('ldDur'); if (!L.sw) localStorage.setItem('ldDur', String(Math.round(was ? was * .6 + took * .4 : took)));
 }
 function ldFade(L) { if (L.fading) return; L.fading = true; if (L.post) setTimeout(() => { L.post({stop: 1}); if (L.worker) L.worker.terminate(); removeEventListener('resize', L.onSize); }, LD_FADE); L.el.classList.add('out'); setTimeout(() => { cancelAnimationFrame(L.raf); L.el.remove(); if (LD === L) LD = null; }, LD_FADE); }
 /* INP's typewriter is drawn in a worker of its own (a separate thread, with the canvas handed over to it), so it keeps typing

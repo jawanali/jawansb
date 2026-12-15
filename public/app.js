@@ -841,10 +841,19 @@ function route() {
   focus = n || null;
   if (/^[eb]-/.test(h)) { page = h[0] === 'b' ? 'blog' : 'exp'; focus = h.slice(2); }
   else if (p !== 'strictlybusiness' && page === 'port') history.replaceState(null, '', '/strictlybusiness');
+  navWas = navPart(location.pathname);
   document.title = {inp: "Jawan's INP", expro: "Jawan's EXPRO", blog: "Jawan's Blog", news: "Jawan's Blog", write: "Jawan's Blog", design: "Jawan's Blog", port: 'Strictly Business'}[page] || "Jawan's EXP";   // (the browser tab's name)
   render();
 }
-const nav = path => { history.pushState(null, '', path); route(); scrollTo(0, 0); };
+// going to another part of the site (INP, EXP, EXPRO, Blog, Strictly Business) shows its loading screen while it gets ready
+const navPart = path => { const p = (String(path).split(/[?#]/)[0].split('/').filter(Boolean)[0] || '').toLowerCase();
+  return p === 'inp' || p === 'expro' || p === 'blog' ? p : p === 'exp' || p === 'stats' ? 'exp' : p === 'settings' || p === 'newsletter' ? null : 'port'; };
+function navLoad(go, from, to) {
+  if (!loaded || typeof ldStart !== 'function' || LD || !from || !to || from === to) return go();
+  ldStart(true); requestAnimationFrame(() => setTimeout(() => { go(); ldCheck(); }, 0));   // (let the loading screen show first)
+}
+const nav = path => { const from = navPart(location.pathname); history.pushState(null, '', path); navLoad(() => { route(); scrollTo(0, 0); }, from, navPart(path)); };
+let navWas = navPart(location.pathname);
 async function copyLink(v) {
   const u = BASE + v;
   try { await navigator.clipboard.writeText(u); flash('Link copied: ' + u); } catch (e) { flash(u); }
@@ -905,7 +914,7 @@ document.addEventListener('click', ev => {
       setTimeout(() => { delete b.dataset.arm; b.classList.remove('arm'); b.title = 'Delete'; }, 3000); }
   }
 });
-window.addEventListener('popstate', route);     // browser Back/Forward buttons
+window.addEventListener('popstate', () => { const to = navPart(location.pathname); navLoad(route, navWas, to); });     // browser Back/Forward buttons
 window.addEventListener('hashchange', route);
 $('lpass').addEventListener('keydown', ev => { if (ev.key === 'Enter') doLogin(); });
 route(); init();
