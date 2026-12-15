@@ -31,7 +31,7 @@ function ldStart(sw) {   // (sw: switching pages on the site, not a first load)
   const kind = mode === 'expro' ? 'clock' : mode === 'inp' ? 'type' : 'towers';
   if (kind === 'clock') { el.classList.add(new Date().getHours() >= 5 && new Date().getHours() < 17 ? 'ld-day' : 'ld-night'); }
   LD = {sw: !!sw, mode, kind, v, ...(kind === 'clock' ? ldClockMake(v) : kind === 'type' ? {} : ldTowers(v)), p: 0, shown: 0, done: false, t0: performance.now(), el, cv: el.querySelector('canvas'), lit: new Map(),
-    hold: kind === 'clock' ? 600 : kind === 'type' ? 1500 : LD_RISE + LD_HOLD};
+    hold: kind === 'clock' ? 150 : kind === 'type' ? 1000 : LD_RISE + LD_HOLD};
   if (kind === 'clock') el.querySelector('.ldcount').textContent = v ? `${v.toLocaleString()} EXP · a dash is ${ldClockUnit(LD.unit)}` : '';
   if (kind === 'type') ldTypeStart(LD); else LD.raf = requestAnimationFrame(ldFrame);
   const L = LD; el.addEventListener('click', ldEnd); setTimeout(() => { if (LD === L) ldFade(L); }, 20000);   // (a click, or 20 seconds, always lets you in)
@@ -40,7 +40,7 @@ function ldStart(sw) {   // (sw: switching pages on the site, not a first load)
    glides toward 90% over about that long, slowing as it goes, so it never stalls on one tower or rushes the rest. When loading
    is really done, the rest fill in (a quarter second, up to most of a second if many are left), the last towers finish rising, and everything holds for about half a
    second, so you can see them all, before it fades. A click (or 20 seconds) skips straight to the fade. */
-const LD_FILL = 250, LD_RISE = 450, LD_HOLD = 450, LD_FADE = 450;
+const LD_FILL = 250, LD_RISE = 400, LD_HOLD = 120, LD_FADE = 300;   // (the end: just a flash of the finished screen, then in)
 function ldSet(p) { if (LD && !LD.done) LD.p = Math.max(LD.p, Math.min(.97, p)); }   // (how much has really arrived: kept, but the towers go by time)
 function ldEnd(ev) {
   const L = LD; if (!L) return;
@@ -197,19 +197,19 @@ function ldTypeEngine(S) {
     if (!L.done) L.shown = .9 * (1 - Math.exp(-2.2 * el / L.expect));
     else { const k = Math.min(1, (now - L.done) / L.fill); L.shown = L.from + (1 - L.from) * (1 - (1 - k) ** 2); }
     const after = L.done ? now - L.done - L.fill : -1;
-    if (after > 1500 && !L.fin) { L.fin = true; S.send({fin: 1}); }
+    if (after > 1000 && !L.fin) { L.fin = true; S.send({fin: 1}); }
     const P = Math.max(3, Math.round(Math.min(W, H) / 170)), w = Math.ceil(W / P), h = Math.ceil(H / P);
     if (!lo) lo = mk(w, h); if (lo.width !== w || lo.height !== h) { lo.width = w; lo.height = h; }
     const g = lo.getContext('2d'), R = (x, y, ww, hh, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), Math.round(ww), Math.round(hh)); };
     R(0, 0, w, h, C.bg);
     const cx = Math.round(w / 2), kbY = Math.round(h * .52);
-    const ding = after >= 0 ? Math.min(1, after / 300) : 0, reach = after > 300 ? Math.min(1, (after - 300) / 380) : 0, push = after > 680 ? Math.min(1, (after - 680) / 420) : 0;
-    const back = after > 1250, typing = after < 0 || back;   // (typing, except while it dings and returns)
+    const ding = after >= 0 ? Math.min(1, after / 250) : 0, reach = after > 200 ? Math.min(1, (after - 200) / 300) : 0, push = after > 500 ? Math.min(1, (after - 500) / 380) : 0;
+    const back = after > 900, typing = after < 0 || back;   // (typing, except while it dings and returns)
     // keystrokes: the gloves take turns; each one lifts, hops to its key and strikes it
     const tk = calm ? 0 : el / 1000 * RATE, k = Math.floor(tk), frac = tk - k, press = typing && !calm && frac > .3 && frac < .8;
     if (k !== L.stepK && after < 0) { L.stepK = k; L.stepV = L.shown; }
     if (after >= 0) L.stepV = 1;
-    const n2 = back ? Math.floor((after - 1250) / 1000 * RATE) : 0;   // (keys struck on the new line, after the return)
+    const n2 = back ? Math.floor((after - 900) / 1000 * RATE) : 0;   // (keys struck on the new line, after the return)
     const A = 16, car = push && !back ? Math.round(-A + 2 * A * ease(push)) : back ? A - Math.min(2 * A, n2) : Math.round(A - 2 * A * L.stepV);
     const rowH = 3, rollY = kbY - 24, feed = push ? ease(push) * rowH : 0, scroll = L.stepV * L.lines * rowH + feed;
     // the paper, from the carriage up into the dark: one endless page, swaying and fading as it rises
@@ -231,10 +231,10 @@ function ldTypeEngine(S) {
     // the body and the bell
     [[-40, kbY - 18, 4], [-44, kbY - 14, 4], [-48, kbY - 10, 26], [-52, kbY + 16, 4]].forEach(([dx, y, hh]) => { R(cx + dx, y, -dx * 2, hh, C.body); R(cx + dx, y, -dx * 2, 1, C.hi); });
     R(cx - 52, kbY + 20, 104, 2, C.lo);
-    const bx = cx + 40, by = kbY - 21, ringing = after >= 0 && after < 500 && Math.floor(after / 80) % 2 === 0;
+    const bx = cx + 40, by = kbY - 21, ringing = after >= 0 && after < 400 && Math.floor(after / 80) % 2 === 0;
     R(bx, by, 6, 3, ringing ? C.ding : C.bell); R(bx + 2, by - 1, 2, 1, ringing ? C.ding : C.bell);
-    if (ding && after < 1100) {   // DING!
-      const ty = by - 8 - Math.round(ding * 5); g.globalAlpha = Math.max(0, 1 - Math.max(0, after - 700) / 400);
+    if (ding && after < 900) {   // DING!
+      const ty = by - 8 - Math.round(ding * 5); g.globalAlpha = Math.max(0, 1 - Math.max(0, after - 550) / 350);
       let tx = bx - 6; for (const ch of 'DING!') { FONT[ch].forEach((r, yy) => [...r].forEach((b, xx) => { if (b === '1') R(tx + xx, ty + yy, 1, 1, C.ding); })); tx += FONT[ch][0].length + 1; }
       g.globalAlpha = 1;
     }
