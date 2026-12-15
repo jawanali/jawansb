@@ -129,6 +129,7 @@ document.addEventListener('keydown', ev => {
   ev.preventDefault(); ev.stopPropagation(); nBackupNow();
 }, true);
 async function nBackupNow() {
+  if (offline || nOffOpen) return nOffSaveNow(true);   // (the Offline Dochub: saved on this computer)
   if (!owner || !inpLoaded || !nDoc) return flash('INP is still loading');
   await nFlush();
   if (nPend.length || nDirty) return flash('Could not save just now; try Command+S again');

@@ -18,6 +18,7 @@ const nDelta = () => Quill.import('delta');
 
 /* --- saving straight to the database, without reloading the whole site each time (it happens every few seconds) --- */
 async function nUpsert(rows) {
+  if (offline) return false;   // (offline: read-only; new writing goes to the Offline Dochub)
   if (!inpLoaded && rows.some(r => isInpRow(r) || r.id === N_HUB)) return false;   // (INP's writing hasn't arrived yet: never save over it)
   const {error} = await sb.from('items').upsert(rows.map(row));
   if (error) { flash('INP could not save: ' + error.message); return false; }
@@ -120,7 +121,7 @@ function renderInp() {
   if (focus && want !== focus) history.replaceState(null, '', '/inp');
   if (want !== nId) { nOpen(want); setTimeout(nLand); }
   else if (nJump) setTimeout(nLand);
-  nSide(); nInfo();
+  nSide(); nInfo(); nOffBar();
 }
 function nOpen(id) {
   if (nHist) nHistOff();
@@ -128,7 +129,7 @@ function nOpen(id) {
   nId = id; nDelArm = ''; nHovHide(); nArchOff(); nPickClose(false);
   const n = all.find(x => x.id === id);
   $('nTitle').hidden = !n.tag; $('nTitle').value = n.tag ? n.title || '' : '';
-  nQ.enable(true);
+  nQ.enable(!offline);   // (offline: read-only)
   nFresh = new Set();
   if (n.hub) { nView = null; nWinShow(nWinTail()); }
   else nViewBuild();
@@ -173,7 +174,7 @@ async function nHistAt(i) {
   $('nHistAt').textContent = i ? nWhen(nChT(ch, i) || nHub().created) : 'Before the first word';
   if (!document.querySelector('[data-act="nrestore"]')) nInfo();
 }
-function nHistOff() { if (!nHist) return; nQ.setContents(nHist.now, 'silent'); nQ.enable(true); nHist = null; nInfo(); nDecor(); }
+function nHistOff() { if (!nHist) return; nQ.setContents(nHist.now, 'silent'); nQ.enable(!offline); nHist = null; nInfo(); nDecor(); }
 
 /* --- Markdown, straight from the document --- */
 function nDeltaMd(ops) {
@@ -210,7 +211,7 @@ document.addEventListener('click', async ev => {
   else if (a === 'nopen') { await nFlush(); nArchOff(); nav(v === N_HUB ? '/inp' : '/inp/' + v); }
   else if (a === 'nnow') nHistOff();
   else if (a === 'nrestore') {   // the old version comes back as a new change, so the history keeps everything
-    const back = nHist.d; nQ.enable(true); nHist = null;
+    const back = nHist.d; nQ.enable(!offline); nHist = null;
     nHubApply(nDoc.diff(back)); nWinShow(nWinTail()); nWinBar(); flash('Restored that version'); nFlush().then(nInfo);
   }
   else if (a === 'nexp') { await nFlush(); const n = all.find(x => x.id === nId); if (n) nSaveFile(n.hub ? 'Dochub ' + qToday() : nTagName(n), n.hub ? nHubMd() : nTagMd(n)); }

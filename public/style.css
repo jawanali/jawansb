@@ -1550,3 +1550,16 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 #ld.ld-inp .ldname,#ld.ld-inp .ldcount{font-family:ui-monospace,Menlo,monospace}
 #ld.ld-inp .ldbox{left:24px;bottom:24px;transform:none;width:min(220px,40vw);justify-items:start}
 #ld.ld-inp .ldbar{display:none}
+/* INP offline (src/expro/q-inp-off.js) */
+#nOffBar{padding:8px 16px;font-size:13px;color:#cfcfd6;background:#1a1a22;border-bottom:1px solid #2a2a36;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#nOffBar[hidden]{display:none}
+body > #nOffBar{position:fixed;top:0;left:0;right:0;z-index:200}
+#nOffPg{position:fixed;inset:0;z-index:150;background:#0e0e12;display:flex;flex-direction:column}
+#nOffPg[hidden]{display:none}
+#nOffPg .noffhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid #2a2a36;color:#cfcfd6;font-size:13px}
+#nOffPg .noffhead b{letter-spacing:1px}
+#nOffPg #nOffStat{color:#7d7d8a}
+#nOffPg .noffbtns{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+#nOffPg #nOffEd{flex:1;overflow:auto;max-width:760px;width:100%;margin:0 auto;font-size:17px;color:#e6e6ea}
+#nOffPg .ql-editor{min-height:100%;padding:24px 20px 40vh}
+body.offmode #nTools{opacity:.35;pointer-events:none}

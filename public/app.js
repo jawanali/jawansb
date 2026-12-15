@@ -112,14 +112,14 @@ async function load() {
   let got = 0, total = 0; const prog = (k, n) => { got += k; if (n) total += n; if (show && total) ldSet(.1 + .75 * Math.min(1, got / total)); };
   let site, inp;
   try { [site, inp] = await Promise.all([fetchRows(false, prog), wantInp ? fetchRows(true, prog) : null]); }
-  catch (e) { flash('Could not load: ' + (e.message || e)); return; }
+  catch (e) { if (!loaded && offNet(e) && await offStart()) return; flash('Could not load: ' + (e.message || e)); return; }   // (no internet: the copy kept on this device, read-only)
   all = [...site, ...(inp || all.filter(isInpRow))]; loaded = true; if (inp) inpLoaded = true;
-  afterLoad();
+  afterLoad(); if (inp) offSnapSave();
 }
 // INP's writing, when you open INP after something else
 function loadInp() {
   if (inpLoaded || !owner || !loaded) return inpBusy;
-  return inpBusy ||= fetchRows(true).then(rows => { all = [...all.filter(r => !isInpRow(r)), ...rows]; inpLoaded = true; render(); if (typeof ldCheck === 'function') ldCheck(); })
+  return inpBusy ||= fetchRows(true).then(rows => { all = [...all.filter(r => !isInpRow(r)), ...rows]; inpLoaded = true; render(); if (typeof ldCheck === 'function') ldCheck(); offSnapSave(); })
     .catch(e => flash('INP could not load: ' + (e.message || e))).finally(() => { inpBusy = null; });
 }
 function afterLoad() {
@@ -138,7 +138,7 @@ function xpLoadCode() {
   xpCode = (async () => {
     // your browser keeps a copy (on this device only); it asks the server just for the version, and downloads the code again only when it changed
     const v = await fetch('/api/expro-v', {cache: 'no-store'}).then(r => r.ok ? r.text() : '').catch(() => '');
-    let code = v && localStorage.getItem('xpV') === v ? localStorage.getItem('xpCode') : null;
+    let code = (v ? localStorage.getItem('xpV') === v : true) ? localStorage.getItem('xpCode') : null;   // (no answer: offline, so the kept copy)
     if (!code) {
       const s = (await sb.auth.getSession()).data.session;
       const r = await fetch('/api/expro', {headers: {authorization: 'Bearer ' + (s ? s.access_token : '')}, cache: 'no-store'});
@@ -154,9 +154,15 @@ function xpLoadCode() {
 }
 const xpReady = () => typeof renderExpro === 'function';
 async function init() {
+  if (!navigator.onLine && await offStart()) return;   // (no internet at all: straight to the copy kept on this device)
   if (sb) {
     const {data} = await sb.auth.getSession(); owner = !!data.session;
-    sb.auth.onAuthStateChange((_ev, sess) => { const was = owner; owner = !!sess; if (owner) xpLoadCode(); else { localStorage.removeItem('xpCode'); localStorage.removeItem('xpV'); } if (was !== owner) load(); });   // (logged out: the saved copy of EXPRO's code goes too)
+    sb.auth.onAuthStateChange((ev, sess) => {
+      if (offline) return;
+      const was = owner; owner = !!sess; if (owner) xpLoadCode();
+      if (ev === 'SIGNED_OUT') { localStorage.removeItem('xpCode'); localStorage.removeItem('xpV'); offDel('snap'); }   // (logging out: the kept copies of EXPRO's code and your data go; your Offline Dochub stays)
+      if (was !== owner) load();
+    });
   }
   if (owner) xpLoadCode();
   await load();
@@ -164,6 +170,7 @@ async function init() {
 // row() turns an item back into the shape Supabase stores: id, kind and is_public get their own columns, everything else goes in "data"
 const row = ({id, kind, is_public, ...rest}) => ({id, kind: kind || 'entry', is_public: kind === 'settings' ? true : !!is_public, data: rest});
 async function put(o) {
+  if (offline) { flash('Offline: nothing can be saved until you\'re back online'); return false; }
   const {error} = await sb.from('items').upsert(row(o));
   if (error) { flash('Save failed: ' + error.message); return false; }
   if (o.title) actQuiet(`Saved "${o.title}"`);
@@ -950,4 +957,33 @@ document.addEventListener('click', ev => {
 window.addEventListener('popstate', () => { const to = navPart(location.pathname); navLoad(route, navWas, to); });     // browser Back/Forward buttons
 window.addEventListener('hashchange', route);
 $('lpass').addEventListener('keydown', ev => { if (ev.key === 'Enter') doLogin(); });
+/* --- OFFLINE. With no internet, the site opens from files kept by the offline helper (public/sw.js) and your data from a copy
+       kept in this browser (IndexedDB, on this device only), updated each time INP loads and every few minutes while
+       you're in INP. Offline, everything is READ-ONLY: nothing can be saved to the site (every save is refused, below), so
+       an old copy can never be saved over newer writing. New writing goes to the Offline Dochub (src/expro/q-inp-off.js),
+       kept on this device until you decide what to do with it. Coming back online, the page reloads fresh from the site. --- */
+let offline = false, offAt = null;
+const offDb = () => new Promise((ok, no) => { const r = indexedDB.open('jsb-offline', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const offGet = k => offDb().then(d => new Promise(ok => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => ok(undefined); })).catch(() => undefined);
+const offPut = (k, v) => offDb().then(d => new Promise((ok, no) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => ok(true); t.onerror = () => no(t.error); }));
+const offDel = k => offDb().then(d => new Promise(ok => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = () => ok(true); t.onerror = () => ok(false); })).catch(() => false);
+const offNet = e => !navigator.onLine || /fetch|network|load failed|internet/i.test(String((e && e.message) || e));
+// the copy: only yours (logged in), only once INP's writing is here, so it's always complete
+let offSnapT = 0;
+function offSnapSave() {
+  if (offline || !owner || !inpLoaded || !loaded) return;
+  offSnapT = Date.now(); offPut('snap', {at: new Date().toISOString(), rows: all}).catch(() => {});
+}
+setInterval(() => { if (page === 'inp' && Date.now() - offSnapT > 18e4) offSnapSave(); }, 6e4);   // (in INP: every 3 minutes)
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && page === 'inp') setTimeout(offSnapSave, 1500); });   // (after the save that leaving starts)
+async function offStart() {
+  const s = await offGet('snap'); if (!s || !s.rows || !s.rows.length) return false;
+  offline = true; offAt = s.at; owner = true; all = s.rows; loaded = true; inpLoaded = true;
+  document.body.classList.add('offmode');
+  if (sb) { const from = sb.from.bind(sb); sb.from = t => { const q = from(t), no = () => Promise.resolve({data: null, error: {message: 'Offline: read-only'}}); ['upsert', 'insert', 'update', 'delete'].forEach(m => { q[m] = no; }); return q; }; }   // (belt and braces: nothing reaches the database)
+  xpLoadCode(); render(); if (typeof ldCheck === 'function') ldCheck();
+  addEventListener('online', () => { if (typeof nOffBackOnline === 'function') nOffBackOnline(); else location.reload(); });
+  return true;
+}
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 route(); init();
