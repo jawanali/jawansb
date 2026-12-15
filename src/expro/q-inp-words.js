@@ -44,11 +44,13 @@ function nLow() {
 }
 const nWordsOf = s => (s.toLowerCase().replace(/[‘’]/g, "'").match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu) || []);
 const nWNorm = s => nWordsOf(s).join(' ');
+const nNoApos = k => k.replace(/'/g, '');   // ("it's" and "its" count as the same, for tag names and counts)
+const nWordRe = w => [...nNoApos(w)].map(nReEsc).join("'?");
 const nReEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // every place in the Dochub these words were written, in this order (any spacing or punctuation between them, on one line)
 function nFindAll(words, cap = 3000) {
   if (!words.length || !nDoc) return [];
-  const re = new RegExp(`(?<![\\p{L}\\p{N}'])${words.map(nReEsc).join("[^\\p{L}\\p{N}'\\n]+")}(?![\\p{L}\\p{N}])`, 'gu'), low = nLow(), out = [];
+  const re = new RegExp(`(?<![\\p{L}\\p{N}'])${words.map(nWordRe).join("[^\\p{L}\\p{N}'\\n]+")}(?![\\p{L}\\p{N}])`, 'gu'), low = nLow(), out = [];
   for (let m; (m = re.exec(low)) && out.length < cap;) out.push([m.index, m.index + m[0].length]);
   return out;
 }
@@ -69,14 +71,14 @@ function nStats(words) {
 const nAllStop = ws => ws.every(w => N_STOP.has(w));
 // the tags you could be invoking, by their name's words (not the graveyard, not names longer than 6 words)
 function nTagNames() {
-  const m = new Map(); nTags().forEach(t => { if (t.graveyard || !t.title) return; const k = nWNorm(t.title), n = k.split(' ').length; if (k && n <= 6 && !m.has(k)) m.set(k, t); });
+  const m = new Map(); nTags().forEach(t => { if (t.graveyard || !t.title) return; const k = nNoApos(nWNorm(t.title)), n = k.split(' ').length; if (k && n <= 6 && !m.has(k)) m.set(k, t); });
   return m;
 }
 
 /* --- right-click: the numbers for the word (or the selected words) --- */
 function nStatHtml(m) {
   if (!m.stat) return '';
-  const {words, shown} = m.stat, s = nStats(words), tag = nTagNames().get(words.join(' '));
+  const {words, shown} = m.stat, s = nStats(words), tag = nTagNames().get(nNoApos(words.join(' ')));
   if (!s.n) return '';
   const can = s.n >= 1 && !(tag && s.hits.every(([a, b]) => nHubHasTag(a, b, tag.id)));
   return `<div class="nhovs nstat"><small>"${esc(shown.length > 50 ? shown.slice(0, 47) + '...' : shown)}"</small>
@@ -101,7 +103,7 @@ function nWordUnder(x, y) {
 /* --- PHRASE TO TAG: every time you wrote it, to tag at once --- */
 let nMk = null;   // {words, shown, tag (an existing one), hits: [[a, b]], skip: Set, name}
 function nMkOpen(words, shown) {
-  const tag = nTagNames().get(words.join(' ')) || null, hits = nFindAll(words);
+  const tag = nTagNames().get(nNoApos(words.join(' '))) || null, hits = nFindAll(words);
   nMk = {words, shown, tag, hits, skip: new Set(), name: tag ? nTagName(tag) : shown.replace(/\s+/g, ' ').trim()};
   nMkDraw();
 }
@@ -143,6 +145,8 @@ document.addEventListener('keydown', ev => { if (!nMk) return; if (ev.key === 'E
 
 /* --- SHIFT+ENTER with nothing selected: a small menu at the cursor (nothing ever shows up on its own).
      Up/down to choose, Enter to take it, Escape to close. As you move over a choice, its words light up in the writing.
+     - Call: the first choice when you just wrote (or selected) a tag's name: the words get the tag, and you go into it on a
+       fresh line, to write in it.
      - Tags you just named: the tag names in what you wrote just before the cursor. Enter: those words get that tag (on
        a tag's page: that tag goes inside this one, right there; if it's already inside, the words get the tag).
      - Words to tag: the last few words before the cursor, short to long, up to the whole sentence, with how often
@@ -163,10 +167,11 @@ function nPickOpen() {
   // tags named in this line before the cursor (the nearest first)
   if (low.trim()) {
     const found = [];
-    nTagNames().forEach((t, k) => { if (t.id === here) return; const re = new RegExp(`(?<![\\p{L}\\p{N}'])${k.split(' ').map(nReEsc).join("[^\\p{L}\\p{N}'\\n]+")}(?![\\p{L}\\p{N}])`, 'gu'); let m, last = null; while ((m = re.exec(low))) last = m; if (last) found.push({t, a: base + last.index, b: base + last.index + last[0].length}); });
+    nTagNames().forEach((t, k) => { if (t.id === here) return; const re = new RegExp(`(?<![\\p{L}\\p{N}'])${k.split(' ').map(nWordRe).join("[^\\p{L}\\p{N}'\\n]+")}(?![\\p{L}\\p{N}])`, 'gu'); let m, last = null; while ((m = re.exec(low))) last = m; if (last) found.push({t, a: base + last.index, b: base + last.index + last[0].length}); });
     found.sort((x, y) => y.b - x.b || (y.b - y.a) - (x.b - x.a)).forEach(({t, a, b}) => {
-      if (seen.has(t.id) || items.length >= 5) return; seen.add(t.id);
+      if (seen.has(t.id) || items.length >= 8) return; seen.add(t.id);
       const inside = here && !(t.parents || []).includes(here) && !nUnderTag(t.id).has(here);
+      items.push({type: 'call', t, a, b, html: `<i class="qsw" style="background:${nTagColor(t)}"></i>Call <b>${esc(nTagName(t))}</b><small>write in it</small>`});
       if (!inside && nEdHasTag(a, b, t.id)) return;
       items.push({type: 'tag', t, a, b, html: `<i class="qsw" style="background:${nTagColor(t)}"></i>${inside ? `Put <b>${esc(nTagName(t))}</b> inside this tag` : `Tag "${esc(nQ.getText(a, b - a))}" <b>${esc(nTagName(t))}</b>`}`});
     });
@@ -204,7 +209,7 @@ function nPickDraw() {
   el.style.left = Math.max(8, Math.min(innerWidth - 340, nPk.top.left)) + 'px'; el.style.top = Math.min(innerHeight - 60, nPk.top.bottom + 6) + 'px';
   let grp = '';
   el.innerHTML = `<input id="nPkIn" value="${esc(nPk.q)}" placeholder="A tag to go into, or a new one" autocomplete="off" spellcheck="false"><div class="npkl">${its.map((it, i) => {
-    const g = {tag: 'Tags you just named', words: 'Tag these words', go: nPk.q.trim() ? '' : 'Go into a tag', new: '', hub: ''}[it.type], head = g && g !== grp ? `<small class="npkh">${g}</small>` : ''; if (g) grp = g;
+    const g = {call: 'Tags you just named', tag: 'Tags you just named', words: 'Tag these words', go: nPk.q.trim() ? '' : 'Go into a tag', new: '', hub: ''}[it.type], head = g && g !== grp ? `<small class="npkh">${g}</small>` : ''; if (g) grp = g;
     return head + `<button class="${i === hi ? 'hi' : ''}" data-npk="${i}">${it.html}</button>`; }).join('')}</div><small class="ntbk">Up and down to choose · Enter · Esc closes</small>`;
   const hgt = el.offsetHeight; if (nPk.top.bottom + 6 + hgt > innerHeight - 8 && nPk.top.top - 6 - hgt > 8) el.style.top = nPk.top.top - 6 - hgt + 'px';   // (no room below: above the line)
   const i = $('nPkIn'); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
@@ -220,6 +225,7 @@ function nPickDraw() {
 async function nPickGo(it) {
   const o = nPk; if (!it || !o) return;
   if (it.type === 'words') { nPickClose(false); nQ.focus(); nQ.setSelection(it.a, it.b - it.a, 'silent'); const b = nQ.getBounds(it.a, it.b - it.a), box = nQ.root.getBoundingClientRect(); nTBOpen({target: 'text', index: it.a, length: it.b - it.a}, {left: box.left + b.left, bottom: box.top + b.bottom, top: box.top + b.top}); return; }
+  if (it.type === 'call') { nPickClose(false); return nCall(it.t, it.a, it.b - it.a); }
   if (it.type === 'tag') {
     nPickClose(false);
     const inside = nView && nView.tag && !(it.t.parents || []).includes(nView.tag) && !nUnderTag(it.t.id).has(nView.tag);
@@ -252,6 +258,17 @@ document.addEventListener('mousedown', ev => {
   if (!ev.target.closest('#nPick')) nPickClose(false);
 });
 addEventListener('scroll', ev => { if (nPk && !(ev.target.closest && ev.target.closest('#nPick'))) nPickClose(false); }, {passive: true, capture: true});
+// CALL a tag: the words you wrote to call it get the tag, and you go into its page, on a new line at the end, to write in it
+async function nCall(t, index, length) {
+  if (length && !nEdHasTag(index, index + length, t.id)) { const id = await nTagSel(index, length, [t.id]); if (id) await nGapNew(t.id, id); }
+  await nFlush(); nArchOff(); nav('/inp/' + t.id);
+  setTimeout(() => {
+    if (nId !== t.id || !nQ) return; nQ.focus();
+    const end = nQ.getLength() - 1, [line] = nQ.getLine(end);
+    if (line && line.length() > 1) { nQ.insertText(end, '\n', 'user'); }
+    nQ.setSelection(nQ.getLength() - 1, 0, 'user'); nQ.scrollSelectionIntoView && nQ.scrollSelectionIntoView();
+  }, 250);
+}
 function nEdHasTag(a, b, tagId) {   // do these words in the editor already carry this tag?
   const ops = nQ.getContents(a, b - a).ops; if (!ops.length) return false;
   return ops.every(o => { const s = o.attributes && o.attributes.snip; return s && s.split(' ').some(id => { const sn = all.find(x => x.id === id); return sn && sn.tags.includes(tagId); }); });
@@ -310,7 +327,7 @@ function nWordsHtml() {
   const g = top(grams, 400, 4), keep = g.filter(([k, c]) => !g.some(([k2, c2]) => k2 !== k && k2.length > k.length && (' ' + k2 + ' ').includes(' ' + k + ' ') && c2 >= c * 0.8)).slice(0, 30);
   const mine = top(me, 200, 3), mineK = mine.filter(([k, c]) => !mine.some(([k2, c2]) => k2 !== k && k2.startsWith(k + ' ') && c2 >= c * 0.8)).slice(0, 15);
   const names = nTagNames(), chip = (k, c) => `<button class="nwchip" data-act="nwfind" data-v="${esc(k)}">${esc(k)}<small>${c}</small></button>`;
-  const phrase = ([k, c]) => `<div class="nwrow"><button class="link" data-act="nwfind" data-v="${esc(k)}">${esc(k)}</button><small>${c} times</small>${names.has(k) ? `<small class="mute">a tag</small>` : `<button class="link" data-act="nwmk" data-v="${esc(k)}">Make it a tag</button>`}</div>`;
+  const phrase = ([k, c]) => `<div class="nwrow"><button class="link" data-act="nwfind" data-v="${esc(k)}">${esc(k)}</button><small>${c} times</small>${names.has(nNoApos(k)) ? `<small class="mute">a tag</small>` : `<button class="link" data-act="nwmk" data-v="${esc(k)}">Make it a tag</button>`}</div>`;
   const wl = [...weeks.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-12), mx = Math.max(1, ...wl.map(([, o]) => o.n ? o.neg / o.n : 0), ...wl.map(([, o]) => o.n ? o.pos / o.n : 0));
   const tone = wl.length ? `<div class="nwtone">${wl.map(([k, o]) => `<div title="${o.n} words: ${o.neg} heavy, ${o.pos} light"><small>${qFmt(k, {month: 'short', day: 'numeric'})}</small><i class="neg" style="width:${(o.n ? o.neg / o.n / mx : 0) * 100}%"></i><i class="pos" style="width:${(o.n ? o.pos / o.n / mx : 0) * 100}%"></i></div>`).join('')}</div>` : '';
   const hv = heavy.sort((a, b) => b.t - a.t).slice(0, 12);

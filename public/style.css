@@ -1502,3 +1502,4 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 .nwtone{display:grid;gap:3px}.nwtone div{display:grid;grid-template-columns:56px 1fr 1fr;align-items:center;gap:6px}.nwtone small{font-size:11px;color:#6e6e6e}
 .nwtone i{display:block;height:8px;min-width:1px}.nwtone i.neg{justify-self:end;background:#7a4a5e}.nwtone i.pos{background:#4e7a62}
 .nwheavy{display:grid;gap:2px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #262626;padding:8px 0;color:#bdbdbd;font:inherit;cursor:pointer}.nwheavy small{color:#6e6e6e;font-size:11px}.nwheavy span{font-family:Georgia,serif;font-size:14px}.nwheavy:hover span{color:var(--ink)}
+.ntbl button small{margin-left:auto;color:#6e6e6e;font-size:11px}

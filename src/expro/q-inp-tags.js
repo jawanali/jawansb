@@ -98,6 +98,7 @@ function nSelLines(index, length) {
 function nTBOpen(o, at) {
   const lines = o.target === 'text' && o.length && !o.memo ? nSelLines(o.index, o.length) : [];
   nTB = {...o, snip: null, added: [], q: '', hi: -1, lines: lines.length > 1 ? lines : null, each: lines.length > 1, snips: []};
+  if (nTBList()[0]?.call) nTB.hi = 0;   // (the words are a tag's name: Enter calls it)
   const el = $('nTagBox'); el.hidden = false;
   el.style.left = Math.max(8, Math.min(innerWidth - 330, at.left)) + 'px'; el.style.top = (at.bottom + 6) + 'px';
   nTBDraw(); setTimeout(() => { const i = $('nTBIn'); if (i) i.focus(); });
@@ -113,7 +114,8 @@ function nTBList() {
   l = q ? l.filter(t => key(nTagName(t)).includes(q)).sort((a, b) => (key(nTagName(b)).startsWith(q) - key(nTagName(a)).startsWith(q)) || ((used.get(b.id) || 0) - (used.get(a.id) || 0))) : l.sort((a, b) => (used.get(b.id) || 0) - (used.get(a.id) || 0) || (b.updated || '').localeCompare(a.updated || ''));
   l = l.slice(0, 8);
   const fresh = q && !nTags().some(t => key(nTagName(t)) === q);
-  return [...l.map(t => ({id: t.id, html: `<i class="qsw" style="background:${nTagColor(t)}"></i>${esc(nTagName(t))}`})), ...(fresh ? [{fresh: nTB.q.trim(), html: q === 'meta' && nTB.target === 'text' ? '+ New tag named after these words' : `+ New tag "${esc(nTB.q.trim())}"`}] : [])];
+  const called = !q && nTB.target === 'text' && nTB.length && nTagNames().get(nNoApos(nWordsOf(nQ.getText(nTB.index, nTB.length)).join(' ')));   // (the words are a tag's name: call it)
+  return [...(called && called.id !== (nView && nView.tag) ? [{call: called.id, html: `<i class="qsw" style="background:${nTagColor(called)}"></i>Call <b>${esc(nTagName(called))}</b><small>write in it</small>`}] : []),...l.map(t => ({id: t.id, html: `<i class="qsw" style="background:${nTagColor(t)}"></i>${esc(nTagName(t))}`})), ...(fresh ? [{fresh: nTB.q.trim(), html: q === 'meta' && nTB.target === 'text' ? '+ New tag named after these words' : `+ New tag "${esc(nTB.q.trim())}"`}] : [])];
 }
 function nTBDraw() {
   const el = $('nTagBox'); if (!nTB) return;
@@ -122,7 +124,7 @@ function nTBDraw() {
   const mode = nTB.lines && !nTB.snip && !nTB.snips.length ? `<div class="ntbm"><button class="${nTB.each ? 'on' : ''}" data-ntbm="each">Each line on its own</button><button class="${nTB.each ? '' : 'on'}" data-ntbm="one">As one passage</button></div>` : '';
   el.innerHTML = `<small class="ntbh">${what}${nTB.added.length ? ': ' + nTB.added.map(id => esc(nTagName(all.find(x => x.id === id)))).join(', ') : ''}</small>
     ${mode}<input id="nTBIn" value="${esc(nTB.q)}" placeholder="Tag name, then Enter" autocomplete="off" spellcheck="false">
-    <div class="ntbl">${items.map((it, i) => `<button class="${i === hi ? 'hi' : ''}" data-ntb="${it.id || ''}" data-new="${esc(it.fresh || '')}">${it.html}</button>`).join('') || '<small class="mute">Type a name for a new tag.</small>'}</div>
+    <div class="ntbl">${items.map((it, i) => `<button class="${i === hi ? 'hi' : ''}" data-ntb="${it.id || ''}" data-new="${esc(it.fresh || '')}"${it.call ? ` data-call="${it.call}"` : ''}>${it.html}</button>`).join('') || '<small class="mute">Type a name for a new tag.</small>'}</div>
     <small class="ntbk">Enter adds · Shift+Enter adds and stays · Esc closes</small>`;
   const i = $('nTBIn'); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
 }
@@ -190,6 +192,7 @@ document.addEventListener('keydown', ev => {
   if (ev.key === 'Enter') {
     ev.preventDefault(); const v = nTB.q.trim(), stay = ev.shiftKey;
     if (!v && nTB.hi < 0) return stay ? null : nTBClose();   // nothing typed: Enter is done
+    if (nTB.hi >= 0 && items[nTB.hi % items.length].call) { const o = nTB, c = items[nTB.hi % items.length].call; nTBClose(false); return nCall(all.find(x => x.id === c), o.index, o.length); }
     const it = nTB.hi >= 0 ? items[nTB.hi % items.length] : (nTags().find(t => key(nTagName(t)) === key(v)) ? {id: nTags().find(t => key(nTagName(t)) === key(v)).id} : {fresh: v});
     nTBPick(it.id, it.fresh).then(() => { if (!stay && nTB) nTBClose(); });
   }
@@ -198,6 +201,7 @@ document.addEventListener('input', ev => { if (nTB && ev.target.id === 'nTBIn') 
 document.addEventListener('mousedown', ev => {
   if (!nTB) return;
   const b = ev.target.closest('[data-ntb]');
+  if (b && b.dataset.call) { ev.preventDefault(); const o = nTB; nTBClose(false); nCall(all.find(x => x.id === b.dataset.call), o.index, o.length); return; }
   if (b) { ev.preventDefault(); nTBPick(b.dataset.ntb || null, b.dataset.new || null); return; }
   const m = ev.target.closest('[data-ntbm]'); if (m) { ev.preventDefault(); nTB.each = m.dataset.ntbm === 'each'; nTBDraw(); return; }
   if (!ev.target.closest('#nTagBox')) nTBClose(false);
