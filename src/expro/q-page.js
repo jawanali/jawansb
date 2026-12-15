@@ -10,6 +10,9 @@
    - SETUP: the library, big, for making your types: type a name, Enter. It opens by itself until you've logged something. --- */
 
 const exproTheme = () => { const h = new Date().getHours(); return h >= 5 && h < 17 ? 'xplight' : 'exp'; };   // app.js: light from 5am to 5pm
+// SETUP: which nests you closed or opened (on this device). Types 3 levels down and deeper start closed when they hold anything.
+const qSetShut = new Set(JSON.parse(localStorage.getItem('qSetShut') || '[]')), qSetOpen = new Set(JSON.parse(localStorage.getItem('qSetOpen') || '[]'));
+const qSetIsOpen = (t, d) => qSetShut.has(t.id) ? false : qSetOpen.has(t.id) ? true : d < 2;
 let qSetup = false, qSetupSeen = false, qNewIn = '', qLibOpen = new Set(), qLibQ = '', qLibPick = null, qThemeT = 0, qWTop = null, qHist = null, qHistQ = '', qHistAt = null;
 
 /* --- the library --- */
@@ -27,9 +30,9 @@ function qLibHtml(big) {
 }
 const qHitHtml = l => `<button class="qhit" style="--c:${qColorOfLog(l)}" data-act="${qNoDue(l) ? 'qcedit' : 'qcgoto'}" data-v="${l.id}"><b>${esc(l.title)}</b><small>${qNote(l) ? esc(qNote(l)) + ' · ' : ''}${qNoDue(l) ? 'no due date' : qFmt(l.day, {month: 'short', day: 'numeric', year: 'numeric'})}</small></button>`;
 function qTypeRow(t, d, big, flat) {
-  const kids = flat ? [] : qKids(t.id).filter(x => !x.archived), open = !flat && (big || qLibOpen.has(t.id)), L = qLogsOf(t.id).filter(l => qStateOf(l) === 'done'), last = L.reduce((m, l) => l.day > m ? l.day : m, ''), on = qLibPick === t.id && !big;
-  return `<div class="qlt" style="--d:${d}"><div class="qltr${on ? ' on' : ''}" draggable="true" data-qtype="${t.id}">${kids.length && !big ? `<button class="qcar" data-act="qltog" data-v="${t.id}" aria-label="${open ? 'Close' : 'Open'}">${open ? '-' : '+'}</button>` : '<span class="qcar"></span>'}
-      <button class="qltn" data-act="${big ? 'qltype' : 'qlpick'}" data-v="${t.id}" title="${esc(qPath(t))}${qShared(t) ? esc(' (also in ' + qWheres(qSame(t).filter(x => x.id !== t.id)) + ')') : ''}"><span class="qsw" style="background:${qColor(t)}"></span><b${qShared(t) ? ' class="qsh"' : ''}>${esc(flat ? qPath(t) : t.name)}</b><small>${L.length ? `${L.length}${last ? ', ' + qFmt(last, {month: 'short', day: 'numeric'}) : ''}` : ''}</small></button>
+  const kids = flat ? [] : qKids(t.id).filter(x => !x.archived), open = !flat && (big ? !kids.length || qSetIsOpen(t, d) : qLibOpen.has(t.id)), L = qLogsOf(t.id).filter(l => qStateOf(l) === 'done'), last = L.reduce((m, l) => l.day > m ? l.day : m, ''), on = qLibPick === t.id && !big;
+  return `<div class="qlt" style="--d:${d}"><div class="qltr${on ? ' on' : ''}" draggable="true" data-qtype="${t.id}">${kids.length ? `<button class="qcar" data-act="${big ? 'qstog' : 'qltog'}" data-v="${t.id}" data-d="${d}" aria-label="${open ? 'Close' : 'Open'}">${open ? '-' : '+'}</button>` : '<span class="qcar"></span>'}
+      <button class="qltn" data-act="${big ? 'qltype' : 'qlpick'}" data-v="${t.id}" title="${esc(qPath(t))}${qShared(t) ? esc(' (also in ' + qWheres(qSame(t).filter(x => x.id !== t.id)) + ')') : ''}"><span class="qsw" style="background:${qColor(t)}"></span><b${qShared(t) ? ' class="qsh"' : ''}>${esc(flat ? qPath(t) : t.name)}</b><small>${big && kids.length && !open ? `${qUnder(t.id).size - 1} inside${L.length ? ' · ' : ''}` : ''}${L.length ? `${L.length}${last ? ', ' + qFmt(last, {month: 'short', day: 'numeric'}) : ''}` : ''}</small></button>
       <button class="ib qgear" data-act="qltype" data-v="${t.id}" title="${esc(t.name)}: settings" aria-label="Settings">${Q_GEAR}</button></div>
     ${on ? `<div class="qlact"><button class="go2" data-act="qllog" data-v="${t.id}">LOG IT</button><button class="go2" data-act="qlstart" data-v="${t.id}">START NOW</button><button class="go2" data-act="qlplan" data-v="${t.id}">PLAN IT</button><button class="go2" data-act="qlhist" data-v="${t.id}">HISTORY</button><button class="link" data-act="qlnewt" data-v="${t.id}">+ Type inside</button>${qShared(t) ? `<small class="mute">Also in ${esc(qWheres(qSame(t).filter(x => x.id !== t.id)))}</small>` : ''}</div>` : ''}
     ${open ? `<div class="qlin">${kids.map(x => qTypeRow(x, d + 1, big)).join('')}${big ? `<div class="qladd qladdin">${qNewIn === t.id ? `<input class="qinew" data-qin="${t.id}" placeholder="Inside ${esc(t.name)}, then Enter" maxlength="40" autocomplete="off" list="qNamesL">` : `<button class="link" data-act="qlin" data-v="${t.id}">+ Inside ${esc(t.name)}</button>`}</div>` : ''}</div>` : ''}</div>`;
@@ -190,6 +193,7 @@ document.addEventListener('click', ev => {
   if (a === 'qlsort') { qSortAll = !qSortAll; return renderExpro(); }
   if (a === 'qlin') { qNewIn = v; renderExpro(); return qInFocus(); }
   if (a === 'qpsetup') { qSetup = !qSetup; return renderExpro(); }
+  if (a === 'qstog') { const d = +b.dataset.d, now = !qSetIsOpen(qGet(v), d); qSetShut.delete(v); qSetOpen.delete(v); if (now !== d < 2) (now ? qSetOpen : qSetShut).add(v); localStorage.setItem('qSetShut', JSON.stringify([...qSetShut])); localStorage.setItem('qSetOpen', JSON.stringify([...qSetOpen])); return renderExpro(); }
   if (a === 'qltog') { qLibOpen.has(v) ? qLibOpen.delete(v) : qLibOpen.add(v); return renderExpro(); }
   if (a === 'qltype') return qTypeOpen(v);
   if (a === 'qlnewt') return qTypeOpen(null, t => { if (t.parent) qLibOpen.add(t.parent); renderExpro(); }, {parent: v || ''});

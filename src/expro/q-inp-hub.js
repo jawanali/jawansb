@@ -418,10 +418,10 @@ document.addEventListener('drop', async ev => {
 
 /* --- the sidebar --- */
 let nSort = (() => { try { return localStorage.getItem('nSort') || 'level'; } catch (e) { return 'level'; } })();
-function nSide() {
+function nSide() { if (typeof nFxSoon === 'function') nFxSoon();
   const box = $('nList'); if (!box) return;
   const q = key(nQ0.trim());
-  box.innerHTML = `<button class="nrow nhubrow${nId === N_HUB ? ' on' : ''}" data-act="nopen" data-v="${N_HUB}"><span>Dochub</span><small>0</small></button><button class="nrow${nArch === true ? ' on' : ''}" data-act="narch"><span>Calendar</span></button><button class="nrow${nArch === 'map' ? ' on' : ''}" data-act="nmap"><span>Map</span></button><button class="nrow${nArch === 'words' ? ' on' : ''}" data-act="nwords"><span>Words</span></button>` + nGathHtml() + (q ? nFindHtml(q) : nTagsHtml());
+  box.innerHTML = `<button class="nrow nhubrow${nId === N_HUB ? ' on' : ''}" data-act="nopen" data-v="${N_HUB}"><span>Dochub</span><small>0</small></button><button class="nrow${nArch === 'ledger' ? ' on' : ''}" data-act="nledger"><span>LifeLedger</span></button><button class="nrow${nArch === true ? ' on' : ''}" data-act="narch"><span>Calendar</span></button><button class="nrow${nArch === 'map' ? ' on' : ''}" data-act="nmap"><span>Map</span></button><button class="nrow${nArch === 'words' ? ' on' : ''}" data-act="nwords"><span>Words</span></button>` + nGathHtml() + (q ? nFindHtml(q) : nTagsHtml());
 }
 const nTagRow = (t, pad = 10) => nGath ? `<button class="nrow ntrow ngp${nGath.ids.has(t.id) ? ' on' : ''}" style="padding-left:${pad}px" data-act="ngpick" data-v="${t.id}"><b class="ngbox"></b><i style="background:${nTagColor(t)}"></i><span>${esc(nTagName(t))}</span><small>${nCount(t.id) || ''}</small></button>`
   : `<button class="nrow ntrow${t.id === nId ? ' on' : ''}" style="padding-left:${pad}px" draggable="true" data-act="nopen" data-v="${t.id}" data-drop="tag"><i style="background:${nTagColor(t)}"></i><span>${esc(nTagName(t))}</span><small>${nCount(t.id) || ''}</small></button>`;

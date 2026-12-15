@@ -93,7 +93,7 @@ function renderInp() {
     try { const TM = Quill.import('modules/table'); if (TM && !TM.nNoBal) { TM.prototype.listenBalanceCells = function () {}; TM.nNoBal = true; } } catch (e) {}   // (Quill would quietly add cells to rows it thinks are short; that edited tables on its own)
     nQ = new Quill('#nEditor', {theme: 'bubble', placeholder: 'Write.', modules: {toolbar: false, table: true}});   // (formatting: the bar above the writing, nTools)
     pasteClean(nQ, 'inp');   // (public/app.js: pasted text takes INP's own look)
-    nToolsInit(); nTblAddInit(); nTblSizeInit();
+    nToolsInit(); nTblAddInit(); nTblSizeInit(); nFxInit();
     nQ.on('text-change', (d, old, src) => {
       nDecor();
       if (src !== 'user' || nHist || !nId || !nDoc) return;
@@ -103,7 +103,7 @@ function renderInp() {
       else { const hd = nViewChange(d, old); if (!hd) return; nGraveSee(hd, od, ot); nPend.push({t, d: hd.ops}); nApplyTimes(nTimes, hd.ops, t); }   // (a tag's page: the same change, made to the Dochub)
       nDirty = true;
       const m = Math.floor(t / 6e4); if (m !== nLastMin) { nLastMin = m; const h = nHub(); if (h) h.mins = (h.mins || 0) + 1; }   // a minute you were writing in
-      nSoon();
+      nSoon(); nWriteTick();
     });
     nQ.on('selection-change', r => { nGraveMoved(r); if (r) { nCursor(r.index); nHere(r.index); if (nView && nView.nextLvl != null) nDecor(); } });
     nQ.root.addEventListener('keydown', nTabKey, true);   // Shift+Enter: take the hint, or tag the selected words; Tab / Shift+Tab: indent
@@ -244,7 +244,7 @@ function nToolsInit() {
     <i class="ntsep"></i>${b('bold', null, '<b>B</b>', 'Bold')}${b('italic', null, '<i>I</i>', 'Italic')}${b('underline', null, '<u>U</u>', 'Underline')}${b('strike', null, '<s>S</s>', 'Strikethrough')}
     <i class="ntsep"></i>${b('list', 'bullet', N_ICON.bullet, 'Bulleted list')}${b('list', 'ordered', N_ICON.ordered, 'Numbered list')}${b('list', 'check', N_ICON.check, 'Checklist')}${b('indent', '-1', N_ICON.outdent, 'Less indent')}${b('indent', '+1', N_ICON.indent, 'More indent')}
     <i class="ntsep"></i>${b('blockquote', null, N_ICON.quote, 'Quote')}${b('link', null, N_ICON.link, 'Link')}<button class="ntb ntbtag" data-act="npick" title="Tag (Shift+Enter)" aria-label="Tag">Tag</button>${b('table', null, N_ICON.table, 'Insert a table')}${b('clean', null, N_ICON.clean, 'Clear formatting')}
-  </div><div class="ntools ntable" id="nTblBar" hidden><small>Table</small>${b('trow', 'above', 'Row above', 'Add a row above')}${b('trow', 'below', 'Row below', 'Add a row below')}${b('tcol', 'left', 'Column left', 'Add a column to the left')}${b('tcol', 'right', 'Column right', 'Add a column to the right')}<i class="ntsep"></i>${b('tdel', 'row', 'Delete row', 'Delete this row')}${b('tdel', 'col', 'Delete column', 'Delete this column')}${b('tdel', 'table', 'Delete table', 'Delete the table')}</div>`;
+  </div><div class="ntools ntable" id="nTblBar" hidden><small>Table</small>${b('trow', 'above', 'Row above', 'Add a row above')}${b('trow', 'below', 'Row below', 'Add a row below')}${b('tcol', 'left', 'Column left', 'Add a column to the left')}${b('tcol', 'right', 'Column right', 'Add a column to the right')}<i class="ntsep"></i>${b('tdel', 'row', 'Delete row', 'Delete this row')}${b('tdel', 'col', 'Delete column', 'Delete this column')}${b('tdel', 'table', 'Delete table', 'Delete the table')}<i class="ntsep"></i><button class="ntb" data-act="ncalc" data-k="drop" title="Make this column a dropdown (or ordinary again)">Dropdown column</button><button class="ntb" data-act="ncalc" data-k="total" title="A row of totals at the bottom">Total row</button><small class="nfxh">=SUM(B2:B9), =B2*3</small></div>`;
   $('nTools').addEventListener('mousedown', ev => { if (ev.target.closest('button')) ev.preventDefault(); });   // (keeps your place in the writing)
   $('nStyle').addEventListener('change', ev => { const r = nQ.getSelection(true); nQ.formatLine(r.index, r.length, 'header', +ev.target.value || false, 'user'); nQ.focus(); nToolsNow(); });
   nQ.on('editor-change', () => nToolsNow());
