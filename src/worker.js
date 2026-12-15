@@ -279,6 +279,19 @@ async function backupApi(req, env, u, p) {
     if (!r.ok) return json({error: 'Database: ' + r.status + ' ' + (await r.text()).slice(0, 300)}, 502);
     return new Response(await r.text(), {headers: {'content-type': 'application/json', 'cache-control': 'no-store'}});
   }
+  // Command+S in INP leaves a request (the "bkask" item: when you asked); your Mac checks it every few seconds, makes the
+  // backup, and says here when it's done (only if no newer request came in meanwhile), which INP shows you
+  if (p === 'backup/ask' || p === 'backup/done') {
+    if (!env.SB_SERVICE) return json({error: 'The SB_SERVICE secret is not set.'}, 500);
+    const h = {apikey: env.SB_SERVICE, 'content-type': 'application/json'}; if (env.SB_SERVICE.startsWith('eyJ')) h.authorization = 'Bearer ' + env.SB_SERVICE;
+    const r = await fetch(`${SB_URL}/rest/v1/items?id=eq.bkask&select=data`, {headers: h}); if (!r.ok) return json({error: 'Database: ' + r.status}, 502);
+    const d = ((await r.json())[0] || {}).data || {};
+    if (p === 'backup/ask') return json({asked: d.asked || null, done: d.done || null});
+    const b = await req.json().catch(() => ({}));
+    if (!b.asked || b.asked !== d.asked) return json({ok: false, newer: true});   // (you pressed Command+S again meanwhile: that one's next)
+    const w = await fetch(`${SB_URL}/rest/v1/items?id=eq.bkask`, {method: 'PATCH', headers: h, body: JSON.stringify({data: {...d, done: b.asked, doneAt: new Date().toISOString(), file: String(b.file || '').slice(0, 200)}})});
+    return w.ok ? json({ok: true}) : json({error: 'Database: ' + w.status}, 502);
+  }
   if (p === 'backup/audio') {
     const id = u.searchParams.get('id');
     if (!id) { const keys = []; let cur; do { const l = await env.AUDIO.list({cursor: cur}); l.keys.forEach(x => keys.push({id: x.name, type: x.metadata && x.metadata.type, at: x.metadata && x.metadata.at})); cur = l.list_complete ? null : l.cursor; } while (cur); return json({memos: keys}); }

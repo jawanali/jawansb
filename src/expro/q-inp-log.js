@@ -119,3 +119,32 @@ document.addEventListener('click', ev => {
   else if (a === 'nledmore') { nLed.n += 500; nLedDraw(); }
   else if (a === 'nledgo') { const l = qGet(v); if (!l) return; qCur = l.day; qView = 'list'; qOpened.add(v); qZoomTo = v; qScrolled = false; nav('/expro'); }
 });
+
+/* --- COMMAND+S (or Ctrl+S): save right now, and back up. It leaves a request (the "bkask" item: when you pressed it); your
+       Mac sees it within a few seconds, makes a backup named for that moment (in INP Backup/data/saves), and says so here.
+       The status line then shows when the last backup was made. --- */
+let nBkAsk = null, nBkLast = null;
+document.addEventListener('keydown', ev => {
+  if (page !== 'inp' || !(ev.metaKey || ev.ctrlKey) || ev.altKey || ev.shiftKey || (ev.key || '').toLowerCase() !== 's') return;
+  ev.preventDefault(); ev.stopPropagation(); nBackupNow();
+}, true);
+async function nBackupNow() {
+  if (!owner || !inpLoaded || !nDoc) return flash('INP is still loading');
+  await nFlush();
+  if (nPend.length || nDirty) return flash('Could not save just now; try Command+S again');
+  const asked = new Date().toISOString();
+  const {error} = await sb.from('items').upsert(row({id: 'bkask', kind: 'bkask', is_public: false, asked}));
+  if (error) return flash('Saved. The backup could not be asked for: ' + error.message);
+  nBkAsk = asked; flash('Saved. Backing up...');
+  const t0 = Date.now(), tick = async () => {
+    if (nBkAsk !== asked) return;
+    const {data} = await sb.from('items').select('data').eq('id', 'bkask');
+    const d = (data && data[0] && data[0].data) || {};
+    if (d.done === asked) { nBkAsk = null; nBkLast = new Date(); flash('Backed up: ' + (d.file || 'done')); return nStatusSoon(); }
+    if (Date.now() - t0 > 45000) { nBkAsk = null; return flash('Saved. Your Mac hasn\'t made the backup yet; it will as soon as it\'s on and online.'); }
+    setTimeout(tick, 1500);
+  };
+  setTimeout(tick, 1200);
+}
+const nStatusSoon = () => { try { nInfo(); } catch (e) {} };
+const nBkText = () => nBkLast ? ` · backed up ${nBkLast.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}` : '';

@@ -1,16 +1,21 @@
 #!/usr/bin/env node
-/* THE BACKUP ON YOUR MAC. Your Mac runs this on its own every hour (set up once with tools/inp-backup-setup.sh).
+/* THE BACKUP ON YOUR MAC. It runs on its own, always (set up once with tools/inp-backup-setup.sh), and backs up when
+   you press Command+S in INP: it checks every few seconds whether you did, makes the backup, and tells INP it's done.
    It copies everything saved on jawansb.com into a folder in your home folder, "INP Backup":
-     data/2026-12-11.json   every item in the database, exactly as saved: the Dochub with its formatting and full
-                            history, every passage, every tag (levels, nesting, your order, blank lines), and
-                            everything from EXP, EXPRO and the blog too. One file per day (the day's latest copy).
-                            This is the complete copy: INP could be put back together from it.
+     data/saves/2026-12-15 141405.json   one for each Command+S (the date and time you pressed it): every item in the
+                            database, exactly as saved: the Dochub with its formatting and full history, every passage,
+                            every tag (levels, nesting, your order, blank lines), and everything from EXP, EXPRO and the
+                            blog too. This is the complete copy: INP could be put back together from it.
+                            Kept: the latest 30, and the last one of every day, forever.
+     data/2026-12-15.json   a quiet daily copy, made once a day (the first time your Mac is on that day), in case you
+                            forget to press Command+S. Never replaced, never deleted.
      audio/                 your voice memo recordings
      Readable/Dochub.md     your writing as plain Markdown, to read anywhere
      Readable/Tags/*.md     each tag's page: its passages, the tags it's inside and the tags it holds
      backup-log.txt         when each backup ran, and how it went
    Only reads: it can't change anything on the site. The backup key lives outside this folder (in
    ~/Library/Application Support/jawansb-backup), so syncing this folder somewhere never copies the key.
+   Run it by hand: node inp-backup.mjs (a backup right now, like Command+S). --watch: what your Mac runs, always.
    Test: node tools/inp-backup.mjs --from saved.json --to /some/folder (makes the folder from a saved file, no internet). */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,12 +34,15 @@ const log = msg => {
 };
 const put = (file, data) => { fs.mkdirSync(path.dirname(file), {recursive: true}); const tmp = file + '.part'; fs.writeFileSync(tmp, data); fs.renameSync(tmp, file); };   // (never half a file)
 
-async function main() {
+const KEEP = 30;   // Command+S backups kept besides the last of each day
+const key = () => fs.readFileSync(path.join(CONF, 'key'), 'utf8').trim();
+const stamp = d => `${d.toLocaleDateString('en-CA')} ${d.toTimeString().slice(0, 8).replace(/:/g, '')}`;   // 2026-12-15 141405
+async function fetchAll() {
   // 1. everything saved
   let items;
   if (arg('--from')) items = JSON.parse(fs.readFileSync(arg('--from'), 'utf8'));
   else {
-    const key = fs.readFileSync(path.join(CONF, 'key'), 'utf8').trim(), h = {'x-backup-key': key};
+    const h = {'x-backup-key': key()};
     items = [];
     for (let off = 0; ; off += 1000) {
       const r = await fetch(`${SITE}/api/backup/items?offset=${off}`, {headers: h});
@@ -54,21 +62,67 @@ async function main() {
     if (got) log(`saved ${got} new voice memo${got === 1 ? '' : 's'}`);
   }
   if (!Array.isArray(items) || !items.length) throw new Error('nothing came back, so nothing was saved (your older copies are untouched)');
-
-  // 3. the complete copy, one item per line. A copy much smaller than the last one never replaces it (if
-  //    something went wrong on the site, the good copy stays): it's kept beside it, with the time in its name.
-  const day = new Date().toLocaleDateString('en-CA'), dataDir = path.join(OUT, 'data');
-  let file = path.join(dataDir, day + '.json');
-  const last = fs.existsSync(dataDir) ? fs.readdirSync(dataDir).filter(f => /^\d{4}-\d\d-\d\d\.json$/.test(f)).sort().pop() : null;   // (today's earlier copy, or the latest before it)
-  if (last) { try { const before = JSON.parse(fs.readFileSync(path.join(dataDir, last), 'utf8')).length; if (items.length < before * 0.8) file = path.join(dataDir, `${day} ${new Date().toTimeString().slice(0, 5).replace(':', '')} (smaller).json`); } catch (e) {} }
-  put(file, '[\n' + items.map(x => JSON.stringify(x)).join(',\n') + '\n]\n');
-
-  // 4. the readable copy (left as it was when this copy came back much smaller: worth a look)
-  const small = file.endsWith('(smaller).json');
-  if (!small) readable(items);
+  return items;
+}
+const dataDir = () => path.join(OUT, 'data'), savesDir = () => path.join(OUT, 'data', 'saves');
+const dump = items => '[\n' + items.map(x => JSON.stringify(x)).join(',\n') + '\n]\n';
+// how many items the newest copy so far has (to notice a copy that came back much smaller)
+function lastCount() {
+  const l = [...(fs.existsSync(savesDir()) ? fs.readdirSync(savesDir()).filter(f => /^\d{4}-\d\d-\d\d \d{6}\.json$/.test(f)).map(f => [f.slice(0, 17), path.join(savesDir(), f)]) : []),
+    ...(fs.existsSync(dataDir()) ? fs.readdirSync(dataDir()).filter(f => /^\d{4}-\d\d-\d\d\.json$/.test(f)).map(f => [f.slice(0, 10), path.join(dataDir(), f)]) : [])].sort((a, b) => a[0].localeCompare(b[0])).pop();
+  try { return l ? JSON.parse(fs.readFileSync(l[1], 'utf8')).length : 0; } catch (e) { return 0; }
+}
+// 3. a Command+S backup: its own file, named for the moment you pressed it. Nothing is ever written over.
+async function save(when = new Date(), items = null) {
+  items = items || await fetchAll();
+  const before = lastCount(), small = before && items.length < before * 0.8;
+  let name = stamp(when) + '.json', file = path.join(savesDir(), name);
+  for (let n = 2; fs.existsSync(file); n++) file = path.join(savesDir(), name.replace('.json', ` (${n}).json`));
+  put(file, dump(items));
+  if (!small) readable(items);   // (the readable copy is left as it was when this one came back much smaller: worth a look)
   put(path.join(OUT, 'README.txt'), README);
-  log(small ? `WARNING: this copy has far fewer items than the last one (${items.length.toLocaleString()}); saved it as data/${path.basename(file)} and kept the earlier one and the readable pages as they were`
-    : `backed up ${items.length.toLocaleString()} items to data/${path.basename(file)}`);
+  prune();
+  log(small ? `WARNING: this backup has far fewer items than the last one (${items.length.toLocaleString()} instead of ${before.toLocaleString()}); saved it as data/saves/${path.basename(file)}, and every earlier one is still there`
+    : `backed up ${items.length.toLocaleString()} items to data/saves/${path.basename(file)} (Command+S)`);
+  return path.basename(file);
+}
+// the quiet daily copy: once a day, the first time the Mac is on; never replaced
+async function daily() {
+  const file = path.join(dataDir(), new Date().toLocaleDateString('en-CA') + '.json');
+  if (fs.existsSync(file)) return;
+  const items = await fetchAll();
+  put(file, dump(items)); readable(items); put(path.join(OUT, 'README.txt'), README);
+  log(`daily copy: ${items.length.toLocaleString()} items to data/${path.basename(file)}`);
+}
+// keep the latest KEEP Command+S backups, and the last one of each day; only ever touches data/saves
+function prune() {
+  if (!fs.existsSync(savesDir())) return;
+  const l = fs.readdirSync(savesDir()).filter(f => /^\d{4}-\d\d-\d\d \d{6}( \(\d+\))?\.json$/.test(f)).sort();
+  const keep = new Set(l.slice(-KEEP)), lastOfDay = new Map();
+  l.forEach(f => lastOfDay.set(f.slice(0, 10), f)); lastOfDay.forEach(f => keep.add(f));
+  l.filter(f => !keep.has(f)).forEach(f => fs.unlinkSync(path.join(savesDir(), f)));
+}
+// what your Mac runs, always: checks every few seconds for a Command+S, and makes the daily copy
+async function watch() {
+  const h = {'x-backup-key': key()}; let quietUntil = 0;
+  for (;;) {
+    try {
+      await daily();
+      const r = await fetch(`${SITE}/api/backup/ask`, {headers: h});
+      if (!r.ok) throw new Error(`the site said ${r.status}`);
+      const {asked, done} = await r.json();
+      if (asked && asked !== done) {
+        const file = await save(new Date(asked));
+        await fetch(`${SITE}/api/backup/done`, {method: 'POST', headers: {...h, 'content-type': 'application/json'}, body: JSON.stringify({asked, file})});
+      }
+    } catch (e) { if (Date.now() > quietUntil) { log('BACKUP PROBLEM (will keep trying): ' + e.message); quietUntil = Date.now() + 36e5; } }   // (at most once an hour in the log)
+    await new Promise(r => setTimeout(r, 4000));
+  }
+}
+async function main() {
+  if (process.argv.includes('--watch')) return watch();
+  if (arg('--from')) return save(new Date(), await fetchAll());
+  await save();
 }
 const ext = t => /mp4|m4a|aac/.test(t || '') ? '.m4a' : /ogg/.test(t || '') ? '.ogg' : /mpeg|mp3/.test(t || '') ? '.mp3' : /wav/.test(t || '') ? '.wav' : '.webm';
 
@@ -183,18 +237,20 @@ function md(ops) {
 }
 
 const README = `INP BACKUP
-This folder is filled by your Mac on its own, every hour, from jawansb.com. Nothing in here changes the site.
+This folder is filled by your Mac from jawansb.com, each time you press Command+S in INP. Nothing in here changes the site.
 
-data/       The complete copy, one file per day (that day's latest). Everything you've saved: the Dochub with its
-            formatting and full history, every passage, every tag (levels, nesting, your order, blank lines), and
-            all of EXP, EXPRO and the blog. Plain text (JSON): any text editor opens it, and INP can be rebuilt from it.
-            A copy much smaller than the one before it never replaces it; it's saved beside it with "(smaller)" in its name.
+data/saves/ One complete copy for each Command+S, named for the moment you pressed it. Everything you've saved: the
+            Dochub with its formatting and full history, every passage, every tag (levels, nesting, your order, blank
+            lines), and all of EXP, EXPRO and the blog. Plain text (JSON): any text editor opens it, and INP can be
+            rebuilt from it. Kept: the latest 30, and the last one of every day, forever.
+data/       A quiet daily copy (one per day, made the first time your Mac is on that day), in case you forget to
+            press Command+S. Never replaced or deleted. (The older ones here are from the hourly backup.)
 audio/      Your voice memo recordings.
-Readable/   Your writing to read anywhere: Dochub.md, and Tags/ with a page for each tag. Rewritten each hour from the
-            latest copy. (The complete copy in data/ is the one to keep; this one is for reading.)
+Readable/   Your writing to read anywhere: Dochub.md, and Tags/ with a page for each tag. Rewritten with each
+            backup. (The complete copy in data/ is the one to keep; this one is for reading.)
 backup-log.txt   When each backup ran and how it went, newest first.
 
-Old copies are never deleted. Photos from EXP and the blog stay where they are online; their addresses are in data/.
+Nothing outside data/saves is ever deleted, and there only Command+S copies beyond the latest 30 that weren't a day's last. Photos from EXP and the blog stay where they are online; their addresses are in data/.
 `;
 
 main().catch(e => { try { log('BACKUP FAILED: ' + e.message); } catch (x) { console.error(e); } process.exit(1); });

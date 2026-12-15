@@ -144,8 +144,8 @@ let nShowInfo = false;
 function nInfo() {
   const box = $('nInfo'); if (!box) return;
   const n = all.find(x => x.id === nId), st = $('nStat');
-  if (st) st.textContent = !n ? '' : n.hub ? `${n.words || 0} words${n.mins ? ' · ' + dur(n.mins) + ' writing' : ''} · ${nPend.length || nDirty ? 'saving' : 'saved'}`
-    : `${nCount(n.id)} passage${nCount(n.id) === 1 ? '' : 's'} · ${nPend.length || nDirty ? 'saving' : 'saved'}`;
+  if (st) st.textContent = !n ? '' : n.hub ? `${n.words || 0} words${n.mins ? ' · ' + dur(n.mins) + ' writing' : ''} · ${nPend.length || nDirty ? 'saving' : 'saved'}${nBkText()}`
+    : `${nCount(n.id)} passage${nCount(n.id) === 1 ? '' : 's'} · ${nPend.length || nDirty ? 'saving' : 'saved'}${nBkText()}`;
   nOrderBar();
   box.hidden = !nShowInfo || !n; document.querySelector('.npage').classList.toggle('withinfo', nShowInfo && !!n);
   if (!n) { box.innerHTML = ''; return; }

@@ -2,7 +2,7 @@
 # ONE-TIME SETUP for the backup on your Mac (run it again any time; it's safe to repeat).
 #   1. makes a backup key, keeps it on this Mac (never in the backup folder) and gives it to the site (BACKUP_KEY)
 #   2. asks for Supabase's secret key once and gives it to the site (SB_SERVICE); it isn't kept on this Mac
-#   3. has your Mac run the backup every hour, on its own (and once right away)
+#   3. has your Mac keep the backup running, always: it backs up when you press Command+S in INP, plus a daily copy
 # Run from the jawansb folder:  bash tools/inp-backup-setup.sh
 set -e
 cd "$(dirname "$0")/.."
@@ -38,8 +38,8 @@ cat > "$PLIST" <<EOF
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>com.jawansb.backup</string>
-  <key>ProgramArguments</key><array><string>$NODE</string><string>$CONF/inp-backup.mjs</string></array>
-  <key>StartInterval</key><integer>3600</integer>
+  <key>ProgramArguments</key><array><string>$NODE</string><string>$CONF/inp-backup.mjs</string><string>--watch</string></array>
+  <key>KeepAlive</key><true/>
   <key>RunAtLoad</key><true/>
   <key>StandardErrorPath</key><string>$CONF/errors.txt</string>
 </dict></plist>
@@ -50,4 +50,4 @@ launchctl bootstrap "gui/$(id -u)" "$PLIST"
 echo
 echo "Running the first backup (the site can take a few seconds to pick up a new key)..."
 sleep 8
-"$NODE" "$CONF/inp-backup.mjs" && echo && echo "Done. Your backup folder: $HOME/INP Backup  (it updates every hour from now on)" && open "$HOME/INP Backup"
+"$NODE" "$CONF/inp-backup.mjs" && echo && echo "Done. Your backup folder: $HOME/INP Backup  (from now on: each Command+S in INP, plus a daily copy)" && open "$HOME/INP Backup"
