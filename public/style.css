@@ -1540,3 +1540,8 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 #ld.ld-exp{background:radial-gradient(ellipse at 50% 40%,#1e1708 0%,#070604 70%)}
 #ld.ld-expro{background:radial-gradient(ellipse at 50% 40%,#0b1e1a 0%,#040908 70%)}
 #ld.ld-blog{background:radial-gradient(ellipse at 50% 40%,#1e0b16 0%,#080407 70%)}
+#ld.ld-expro .ldbar{display:none}
+#ld.ld-expro.ld-day{background:#f3f2ee}#ld.ld-expro.ld-night{background:#0e0e0e}
+#ld.ld-day .ldname{color:rgba(0,0,0,.7)}#ld.ld-day .ldcount{color:rgba(0,0,0,.45)}
+#ld.ld-inp{background:radial-gradient(ellipse at 50% 45%,#1c1c20 0%,#09090b 75%)}
+#ld.ld-inp .ldbox,#ld.ld-expro .ldbox{bottom:7vh}

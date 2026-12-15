@@ -1,4 +1,4 @@
-/* ===== THE LOADING SCREEN (V0.0.8). A dark field of glass towers, after the PlayStation 2's start-up screen. They light up
+/* ===== THE LOADING SCREENS (V0.0.8). EXPRO: a clock (ldClockMake). INP: a typewriter (ldTypeMake). The rest: a dark field of glass towers, after the PlayStation 2's start-up screen. They light up
    and rise as the site loads, over a thin progress bar that follows what has really arrived (the rows from the database,
    then EXPRO's code).
    HOW MANY TOWERS: INP's screen counts the words you've written in INP; EXP's, EXPRO's (and the rest's) count your total EXP.
@@ -26,7 +26,11 @@ function ldStart() {
   const el = document.createElement('div'); el.id = 'ld'; el.className = 'ld-' + mode;
   el.innerHTML = `<canvas></canvas><div class="ldbox"><div class="ldname">${{inp: 'INP', expro: 'EXPRO', blog: 'BLOG', exp: 'EXP'}[mode]}</div><div class="ldbar"><i></i></div><div class="ldcount">${v ? (mode === 'inp' ? `${v.toLocaleString()} words` : `${v.toLocaleString()} EXP`) : ''}</div></div>`;
   document.body.appendChild(el);
-  LD = {mode, v, ...ldTowers(v), p: 0, shown: 0, done: false, t0: performance.now(), el, cv: el.querySelector('canvas'), lit: new Map()};
+  const kind = mode === 'expro' ? 'clock' : mode === 'inp' ? 'type' : 'towers';
+  if (kind === 'clock') { el.classList.add(new Date().getHours() >= 5 && new Date().getHours() < 17 ? 'ld-day' : 'ld-night'); }
+  LD = {mode, kind, v, ...(kind === 'clock' ? ldClockMake(v) : kind === 'type' ? ldTypeMake(v) : ldTowers(v)), p: 0, shown: 0, done: false, t0: performance.now(), el, cv: el.querySelector('canvas'), lit: new Map(),
+    hold: kind === 'clock' ? 600 : kind === 'type' ? 1550 : LD_RISE + LD_HOLD};
+  if (kind === 'clock') el.querySelector('.ldcount').textContent = v ? `${v.toLocaleString()} EXP · a dash is ${ldClockUnit(LD.unit)}` : '';
   LD.raf = requestAnimationFrame(ldFrame);
   const L = LD; el.addEventListener('click', ldEnd); setTimeout(() => { if (LD === L) ldFade(L); }, 20000);   // (a click, or 20 seconds, always lets you in)
 }
@@ -52,9 +56,10 @@ function ldFrame(now) {
   // the bar: by time while loading (toward 90%, slowing down), then quickly to the end
   const expect = Math.max(700, Math.min(8000, ldNum('ldDur') || 1600));
   if (!L.done) L.shown = .9 * (1 - Math.exp(-2.2 * (now - L.t0) / expect));
-  else { const k = Math.min(1, (now - L.done) / L.fill); L.shown = L.from + (1 - L.from) * (1 - (1 - k) ** 2); if (now - L.done > L.fill + LD_RISE + LD_HOLD) ldFade(L); }
+  else { const k = Math.min(1, (now - L.done) / L.fill); L.shown = L.from + (1 - L.from) * (1 - (1 - k) ** 2); if (now - L.done > L.fill + L.hold) ldFade(L); }
   L.el.querySelector('.ldbar i').style.width = (L.shown * 100).toFixed(1) + '%';
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, t = calm ? 0 : (now - L.t0) / 1000;
+  if (L.kind !== 'towers') { (L.kind === 'clock' ? ldClock : ldType)(c, W, H, L, now, calm); L.raf = requestAnimationFrame(ldFrame); return; }
   const [hu, sa, li] = ldCol[L.mode], col = a => `hsla(${hu},${sa}%,${li}%,${a})`;
   const a = Math.max(7, Math.min(30, W * .32 / L.side, H * .5 / (L.side + L.levels * 2))), cx = W / 2 + Math.sin(t * .25) * a * .6, cy = H * .44 - (L.side * a * .5) / 2 + a * L.levels * .5;
   // faint motes drifting up
@@ -85,5 +90,105 @@ function ldCheck() {
   if (!LD || LD.done || !loaded) return;
   if (owner && ['inp', 'expro'].includes(page) && typeof renderExpro !== 'function') return ldSet(.9);
   ldEnd();
+}
+
+/* ===== EXPRO: THE CLOCK. Each dash on a clock is 10 hours of EXP (600 EXP); a clock holds 60 dashes (600 hours), then another
+   clock starts. Past 30 clocks a dash stands for more hours (doubling), so the screen never crowds. All the clocks fill at once.
+   The minutes hand sweeps clockwise to a random empty minute and leaves a dash there as it moves on: how far it has to go is
+   set by how loading goes, so it's slow while loading is slow and whips around when it speeds up. The seconds hand just
+   ticks, once a second. */
+function ldClockMake(v) {
+  let unit = 600; const D0 = Math.max(1, Math.floor(v / unit)); let D = D0;
+  while (Math.ceil(D / 60) > 30) { unit *= 2; D = Math.max(1, Math.floor(v / unit)); }
+  const clocks = [];
+  for (let left = D; left > 0; left -= 60) {
+    const n = Math.min(60, left), slots = [...Array(60).keys()].sort(() => Math.random() - .5).slice(0, n);
+    let at = 0; const path = slots.map(sl => { let g = ((sl - at) % 60 + 60) % 60 || 60; at += g; return at; });   // (in minutes, always forward)
+    clocks.push({n, slots, path, seen: new Map()});
+  }
+  return {clocks, unit};
+}
+const ldClockUnit = u => { const h = u / 60; return h >= 24 && h % 24 === 0 ? `${h / 24} days` : `${Math.round(h)} hours`; };
+function ldClock(c, W, H, L, now, calm) {
+  const C = L.clocks.length, cols = Math.max(1, Math.round(Math.sqrt(C * W / H))), rows = Math.ceil(C / cols);
+  const cellW = W / cols, cellH = H * .78 / rows, R = Math.min(170, Math.min(cellW, cellH) * .38), day = L.el.classList.contains('ld-day');
+  const ink = a => day ? `rgba(20,20,20,${a})` : `rgba(235,235,235,${a})`, sec = Math.floor((now - L.t0) / 1000);
+  L.clocks.forEach((k, i) => {
+    const r = Math.floor(i / cols), inRow = r === rows - 1 ? C - r * cols : cols;
+    const cx = W / 2 + (i % cols - (inRow - 1) / 2) * cellW, cy = H * .42 + (r - (rows - 1) / 2) * cellH;
+    c.lineWidth = Math.max(1, R / 70); c.strokeStyle = ink(.55); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.stroke();
+    // where the minutes hand is: x dashes along its path
+    const x = L.shown * k.n, j = Math.min(k.n - 1, Math.floor(x)), f = x - j, prev = j > 0 ? k.path[j - 1] : 0, m = x >= k.n ? k.path[k.n - 1] : prev + (k.path[j] - prev) * f;
+    // the dashes it has left
+    for (let d = 0; d < k.n; d++) {
+      if (x < d + 1) break;
+      const since = k.seen.get(d) ?? (k.seen.set(d, now), now), al = Math.min(1, (now - since) / 180), ang = k.slots[d] * Math.PI / 30 - Math.PI / 2, big = k.slots[d] % 5 === 0;
+      const r1 = R * (big ? .82 : .88), r2 = R * .95;
+      c.strokeStyle = ink(.85 * al); c.lineWidth = Math.max(1, R / (big ? 38 : 60)); c.beginPath(); c.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1); c.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2); c.stroke();
+    }
+    const hand = (ang, len, w, a, col) => { c.strokeStyle = col || ink(a); c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(cx - Math.cos(ang) * len * .12, cy - Math.sin(ang) * len * .12); c.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len); c.stroke(); };
+    hand(m * Math.PI / 30 - Math.PI / 2, R * .78, Math.max(1.5, R / 34), .9);
+    const tick = calm ? 1 : Math.min(1, ((now - L.t0) % 1000) / 90), sa = (sec - 1 + tick) * Math.PI / 30 - Math.PI / 2;   // (a quick tick, then still)
+    hand(sa, R * .9, Math.max(1, R / 110), .9, 'rgba(200,60,50,.9)');
+    c.fillStyle = ink(.9); c.beginPath(); c.arc(cx, cy, Math.max(2, R / 28), 0, 7); c.fill();
+  });
+}
+
+/* ===== INP: THE TYPEWRITER. Two floating hands type; the paper streams up out of the roller and off the top of the screen,
+   one continuous page. How many lines it types follows the words in INP, on a log scale (100 words: 6 lines, 10,000: 24,
+   a million: 42, never more than 80). At 100% the bell dings, a hand pushes the return lever, the carriage slides back. */
+function ldTypeMake(v) {
+  const lines = Math.max(6, Math.min(80, Math.round(6 + 9 * Math.log10(Math.max(100, v) / 100))));
+  let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, text = [];
+  for (let i = 0; i < lines + 30; i++) { const w = []; let x = 0, end = .55 + rnd() * .45; while (x < end) { const l = .04 + rnd() * .12; w.push([x, Math.min(end, x + l)]); x += l + .025; } text.push(w); }
+  return {lines, text, keys: [...Array(400)].map(() => [Math.floor(rnd() * 3), rnd()])};
+}
+function ldType(c, W, H, L, now, calm) {
+  const S = Math.min(W * .9, H * .62, 560), cx = W / 2, base = H * .6, ink = '#e9e5db', body = '#2a2a2d', after = L.done ? now - L.done - L.fill : -1;
+  // the end: ding (0-350ms), the hand reaches the lever (350-800), pushes (800-1150): the carriage slides back and the paper moves up a line
+  const ding = after >= 0 ? Math.min(1, after / 350) : 0, reach = after > 350 ? Math.min(1, (after - 350) / 450) : 0, push = after > 800 ? Math.min(1, (after - 800) / 350) : 0;
+  const ease = k => 1 - (1 - k) ** 3, car = push ? Math.sin(Math.PI * push) * S * .07 : 0;   // (a push to the right, and it springs back)
+  const rollY = base - S * .2, pw = S * .46, lh = S * .034, typed = L.shown * L.lines, cur = Math.min(L.lines, Math.floor(typed)), part = typed - cur;
+  const carX = cx + car;   // (the carriage: roller and paper)
+  // the paper, streaming up from the roller
+  const lift = (typed + (push ? ease(push) : 0)) * lh, top = -10;
+  c.fillStyle = ink; c.fillRect(carX - pw / 2, top, pw, rollY - top);
+  c.fillStyle = 'rgba(0,0,0,.08)'; c.fillRect(carX - pw / 2, top, 3, rollY - top);
+  for (let i = 0; i <= cur; i++) {
+    const y = rollY - S * .03 - (cur - i) * lh - (part * lh) - (lift - typed * lh); if (y < top - lh) continue; if (y > rollY - 4) continue;
+    const ws = L.text[i], upto = i < cur ? 1 : part;
+    c.fillStyle = 'rgba(40,40,40,.55)';
+    ws.forEach(([a, b]) => { const end = Math.min(b, upto * (ws[ws.length - 1][1])); if (a >= end) return; c.fillRect(carX - pw / 2 + pw * (.08 + a * .84), y - lh * .25, pw * .84 * (end - a), lh * .32); });
+  }
+  // the roller, its knobs and the return lever (left)
+  const rr = S * .045, rw = S * .62;
+  c.fillStyle = '#1b1b1d'; c.fillRect(carX - rw / 2, rollY - rr, rw, rr * 2);
+  c.fillStyle = 'rgba(255,255,255,.08)'; c.fillRect(carX - rw / 2, rollY - rr, rw, rr * .5);
+  c.fillStyle = '#3a3a3e'; [-1, 1].forEach(sd => { c.beginPath(); c.arc(carX + sd * (rw / 2 + rr * .6), rollY, rr * .9, 0, 7); c.fill(); });
+  const lvx = carX - rw / 2 - rr * .6, lvy = rollY - rr * .2, lex = lvx - S * .12, ley = lvy - S * .07;
+  c.strokeStyle = '#8a8a90'; c.lineWidth = S * .012; c.lineCap = 'round'; c.beginPath(); c.moveTo(lvx, lvy); c.lineTo(lex, ley); c.stroke();
+  // the body and its keys
+  c.fillStyle = body; c.beginPath(); c.moveTo(cx - S * .38, base - S * .14); c.lineTo(cx + S * .38, base - S * .14); c.lineTo(cx + S * .47, base + S * .2); c.lineTo(cx - S * .47, base + S * .2); c.closePath(); c.fill();
+  c.fillStyle = 'rgba(255,255,255,.06)'; c.fillRect(cx - S * .38, base - S * .14, S * .76, S * .012);
+  // the bell (right), ringing
+  const bx = cx + S * .33, by = base - S * .1; c.fillStyle = ding && ding < 1 ? '#e8d27a' : '#77716a'; c.beginPath(); c.arc(bx, by, S * .022, Math.PI, 0); c.fill();
+  if (ding) { c.globalAlpha = Math.max(0, 1 - Math.max(0, after - 500) / 700); c.fillStyle = '#f0e6c0'; c.font = `${Math.round(S * .045)}px Georgia, serif`; c.textAlign = 'center'; c.fillText('ding', bx + S * .02, by - S * .05 - ding * S * .03); c.globalAlpha = 1; }
+  const rowsY = [base - S * .05, base + S * .03, base + S * .11], kr = S * .024, typing = !L.done || after < 0, stroke = calm ? 0 : (now - L.t0) / 1000 * 12, k = Math.floor(stroke), dip = typing ? Math.sin(Math.PI * (stroke - k)) : 0, key = L.keys[k % L.keys.length];
+  rowsY.forEach((y, ri) => { const n = 10 - ri, span = S * (.66 + ri * .06); for (let q = 0; q < n; q++) {
+    const x = cx - span / 2 + span * (q + .5) / n, on = typing && key[0] === ri && Math.floor(key[1] * n) === q && dip > .3;
+    c.fillStyle = on ? '#d9d6cf' : '#4a4a50'; c.beginPath(); c.arc(x, y + (on ? 2 : 0), kr, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,255,255,.15)'; c.lineWidth = 1; c.stroke(); } });
+  // the hands: floating, ghostly; the one that's typing dips onto its key
+  const hand = (x, y, flip, press) => {
+    c.save(); c.translate(x, y); c.scale(flip, 1); c.fillStyle = 'rgba(236,236,240,.82)'; c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineWidth = 1;
+    const u = S * .02;
+    c.beginPath(); c.roundRect(-u * 2.6, -u * 4.6, u * 5.2, u * 4.2, u * 1.4); c.fill();   // palm
+    [[-2.2, 2.6], [-.9, 3.2], [.4, 3.1], [1.6, 2.4]].forEach(([fx, fl], i) => { c.beginPath(); c.roundRect(u * fx, -u * 1.2, u * 1, u * fl + (i === 1 ? press * u * 1.2 : 0), u * .5); c.fill(); });
+    c.beginPath(); c.roundRect(u * 2.2, -u * 3.6, u * 2.4, u * .95, u * .45); c.fill();   // thumb
+    c.restore();
+  };
+  const lhX = cx - S * .17 + (reach ? (lex - (cx - S * .17)) * ease(reach) : 0), lhY = base - S * .09 + (reach ? (ley - (base - S * .09)) * ease(reach) : 0);
+  const left = k % 2 === 0;
+  hand(lhX, lhY + (typing && left ? dip * S * .02 : 0), 1, typing && left ? dip : 0);
+  hand(cx + S * .17, base - S * .09 + (typing && !left ? dip * S * .02 : 0), -1, typing && !left ? dip : 0);
 }
 ldStart();
