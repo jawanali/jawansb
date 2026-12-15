@@ -841,6 +841,7 @@ function route() {
   focus = n || null;
   if (/^[eb]-/.test(h)) { page = h[0] === 'b' ? 'blog' : 'exp'; focus = h.slice(2); }
   else if (p !== 'strictlybusiness' && page === 'port') history.replaceState(null, '', '/strictlybusiness');
+  document.title = {inp: "Jawan's INP", expro: "Jawan's EXPRO", blog: "Jawan's Blog", news: "Jawan's Blog", write: "Jawan's Blog", design: "Jawan's Blog", port: 'Strictly Business'}[page] || "Jawan's EXP";   // (the browser tab's name)
   render();
 }
 const nav = path => { history.pushState(null, '', path); route(); scrollTo(0, 0); };

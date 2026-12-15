@@ -22,6 +22,8 @@ function ldTowers(v) {
 }
 function ldStart() {
   if (LD || matchMedia('print').matches) return;
+  const p0 = (location.pathname.split('/')[1] || '').toLowerCase();   // (the tab's name, right away; app.js keeps it up as you move around)
+  document.title = {inp: "Jawan's INP", expro: "Jawan's EXPRO", blog: "Jawan's Blog", newsletter: "Jawan's Blog", exp: "Jawan's EXP", stats: "Jawan's EXP", settings: "Jawan's EXP"}[p0] || 'Strictly Business';
   const mode = ldMode(), v = mode === 'inp' ? ldNum('ldWords') : ldNum('ldExp');
   const el = document.createElement('div'); el.id = 'ld'; el.className = 'ld-' + mode;
   el.innerHTML = `<canvas></canvas><div class="ldbox"><div class="ldname">${{inp: 'INP', expro: 'EXPRO', blog: 'BLOG', exp: 'EXP'}[mode]}</div><div class="ldbar"><i></i></div><div class="ldcount">${v ? (mode === 'inp' ? `${v.toLocaleString()} words` : `${v.toLocaleString()} EXP`) : ''}</div></div>`;
