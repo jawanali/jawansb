@@ -1545,3 +1545,7 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 #ld.ld-day .ldname{color:rgba(0,0,0,.7)}#ld.ld-day .ldcount{color:rgba(0,0,0,.45)}
 #ld.ld-inp{background:radial-gradient(ellipse at 50% 45%,#1c1c20 0%,#09090b 75%)}
 #ld.ld-inp .ldbox,#ld.ld-expro .ldbox{bottom:7vh}
+#ld.ld-inp{background:#0b0b10}
+#ld.ld-expro.ld-night{background:#000}#ld.ld-night .ldname{color:#fff}#ld.ld-night .ldcount{color:rgba(255,255,255,.7)}
+#ld.ld-inp .ldname,#ld.ld-inp .ldcount{font-family:ui-monospace,Menlo,monospace}
+#ld.ld-inp .ldbox{left:24px;bottom:24px;transform:none;width:min(220px,40vw);justify-items:start}
