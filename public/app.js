@@ -91,17 +91,38 @@ function actDraw() {
 }
 const actToggle = show => { $('actLog').hidden = !(show ?? $('actLog').hidden); $('toast').hidden = true; actDraw(); };
 const toDoc = r => ({...r.data, id: r.id, is_public: r.is_public, kind: r.kind === 'entry' ? undefined : r.kind});
+/* --- LOADING: the site's rows and INP's writing are fetched separately. INP's (its Dochub, the Dochub's whole history, tagged
+       passages, voice memos) is most of it, and only INP needs it: it's fetched when you open INP (alongside the rest, at the
+       same time), and kept from then on. Each part comes 1000 rows at a time (the most the database hands out), all the
+       pages at once. Until INP's writing has arrived, nothing of INP's can be saved (nUpsert refuses), so a half-loaded
+       INP can never save over your writing. --- */
+const INP_KINDS = ['note', 'notechg', 'snip', 'memo'], isInpRow = r => INP_KINDS.includes(r.kind);
+let inpLoaded = false, inpBusy = null;
+async function fetchRows(inp, prog) {
+  const q = (a, cnt) => { let x = sb.from('items').select('*', cnt ? {count: 'exact'} : undefined); x = inp ? x.in('kind', INP_KINDS) : x.or(`kind.is.null,kind.not.in.(${INP_KINDS.join(',')})`); return x.order('id').range(a, a + 999); };
+  const first = await q(0, true); if (first.error) throw first.error;
+  const n = first.count || first.data.length, rest = [];
+  for (let a = 1000; a < n; a += 1000) rest.push(q(a).then(res => { if (res.error) throw res.error; prog && prog(1000); return res.data; }));
+  prog && prog(first.data.length, n);
+  return [first.data, ...await Promise.all(rest)].flat().map(toDoc);
+}
 async function load() {
   if (!sb) { $('status').textContent = 'Could not load Supabase'; return; }
-  // visitors only receive public rows; you receive everything. The database hands out at most 1000 rows at a time, so ask a page at a time.
-  const data = [], show = typeof LD !== 'undefined' && LD && !LD.done; let total = 0;   // (the first load: the loading screen follows along)
-  for (;;) {
-    const {data: part, error, count} = await sb.from('items').select('*', show && !data.length ? {count: 'exact'} : undefined).order('id').range(data.length, data.length + 999);
-    if (error) { flash('Could not load: ' + error.message); return; }
-    if (count) total = count;
-    data.push(...part); if (show && total) ldSet(.1 + .75 * data.length / total); if (part.length < 1000) break;
-  }
-  all = data.map(toDoc); loaded = true;
+  const show = typeof LD !== 'undefined' && LD && !LD.done, wantInp = owner && (inpLoaded || page === 'inp');
+  let got = 0, total = 0; const prog = (k, n) => { got += k; if (n) total += n; if (show && total) ldSet(.1 + .75 * Math.min(1, got / total)); };
+  let site, inp;
+  try { [site, inp] = await Promise.all([fetchRows(false, prog), wantInp ? fetchRows(true, prog) : null]); }
+  catch (e) { flash('Could not load: ' + (e.message || e)); return; }
+  all = [...site, ...(inp || all.filter(isInpRow))]; loaded = true; if (inp) inpLoaded = true;
+  afterLoad();
+}
+// INP's writing, when you open INP after something else
+function loadInp() {
+  if (inpLoaded || !owner || !loaded) return inpBusy;
+  return inpBusy ||= fetchRows(true).then(rows => { all = [...all.filter(r => !isInpRow(r)), ...rows]; inpLoaded = true; render(); if (typeof ldCheck === 'function') ldCheck(); })
+    .catch(e => flash('INP could not load: ' + (e.message || e))).finally(() => { inpBusy = null; });
+}
+function afterLoad() {
   CANON = {}; TC = {}; all.filter(isLog).forEach(e => tagsOf(e, 'types').forEach(n => { CANON['types:' + key(n)] ??= n; if (e.tc && e.tc[n]) TC[key(n)] ??= e.tc[n]; }));
   if (typeof qColorsInto === 'function') qColorsInto(TC);   // EXPRO (you only): your types' own colors
   render(); if (!$('modal').hidden) drawDrafts();
@@ -115,10 +136,17 @@ let xpCode = null;
 function xpLoadCode() {
   if (xpCode || !owner) return xpCode;
   xpCode = (async () => {
-    const s = (await sb.auth.getSession()).data.session;
-    const r = await fetch('/api/expro', {headers: {authorization: 'Bearer ' + (s ? s.access_token : '')}, cache: 'no-store'});
-    if (!r.ok) throw new Error('EXPRO could not load (' + r.status + ')');
-    const el = document.createElement('script'); el.textContent = await r.text(); document.head.appendChild(el);
+    // your browser keeps a copy (on this device only); it asks the server just for the version, and downloads the code again only when it changed
+    const v = await fetch('/api/expro-v', {cache: 'no-store'}).then(r => r.ok ? r.text() : '').catch(() => '');
+    let code = v && localStorage.getItem('xpV') === v ? localStorage.getItem('xpCode') : null;
+    if (!code) {
+      const s = (await sb.auth.getSession()).data.session;
+      const r = await fetch('/api/expro', {headers: {authorization: 'Bearer ' + (s ? s.access_token : '')}, cache: 'no-store'});
+      if (!r.ok) throw new Error('EXPRO could not load (' + r.status + ')');
+      code = await r.text(); const nv = r.headers.get('x-expro-v');
+      try { if (nv) { localStorage.setItem('xpCode', code); localStorage.setItem('xpV', nv); } } catch (e) { localStorage.removeItem('xpCode'); localStorage.removeItem('xpV'); }   // (no room: just fetch it each time)
+    }
+    const el = document.createElement('script'); el.textContent = code; document.head.appendChild(el);
     render(); if (loaded && typeof qAfterLoad === 'function') qAfterLoad();
     if (typeof ldCheck === 'function') ldCheck();
   })().catch(e => { xpCode = null; flash(e.message); });
@@ -128,7 +156,7 @@ const xpReady = () => typeof renderExpro === 'function';
 async function init() {
   if (sb) {
     const {data} = await sb.auth.getSession(); owner = !!data.session;
-    sb.auth.onAuthStateChange((_ev, sess) => { const was = owner; owner = !!sess; if (owner) xpLoadCode(); if (was !== owner) load(); });
+    sb.auth.onAuthStateChange((_ev, sess) => { const was = owner; owner = !!sess; if (owner) xpLoadCode(); else { localStorage.removeItem('xpCode'); localStorage.removeItem('xpV'); } if (was !== owner) load(); });   // (logged out: the saved copy of EXPRO's code goes too)
   }
   if (owner) xpLoadCode();
   await load();
@@ -467,7 +495,7 @@ function render() {
   }
   if (page === 'set') renderSet();
   if (['news', 'write', 'design'].includes(page)) renderNews();
-  if (page === 'inp') { if (xpReady()) renderInp(); else $('pgInp').innerHTML = owner ? '<p class="mute">Loading INP...</p>' : '<p class="mute">Log in to use INP.</p>'; }
+  if (page === 'inp') { if (xpReady() && inpLoaded) renderInp(); else { $('pgInp').innerHTML = owner ? '<p class="mute">Loading INP...</p>' : '<p class="mute">Log in to use INP.</p>'; if (owner && loaded) loadInp(); } }
   if (page === 'expro') { if (xpReady()) renderExpro(); else $('pgExpro').innerHTML = owner ? '<p class="mute">Loading EXPRO...</p>' : '<p class="mute">Log in to use EXPRO.</p>'; }
 }
 /* --- FILTER MENU: slides open and shut instead of snapping. The search box hides tags that don't match what you type. --- */
@@ -848,9 +876,14 @@ function route() {
 // going to another part of the site (INP, EXP, EXPRO, Blog, Strictly Business) shows its loading screen while it gets ready
 const navPart = path => { const p = (String(path).split(/[?#]/)[0].split('/').filter(Boolean)[0] || '').toLowerCase();
   return p === 'inp' || p === 'expro' || p === 'blog' ? p : p === 'exp' || p === 'stats' ? 'exp' : p === 'settings' || p === 'newsletter' ? null : 'port'; };
+// (only when it really takes a moment: INP's writing still to fetch, or a part that took over a fifth of a second to draw last time)
+const navCost = (() => { try { return JSON.parse(localStorage.getItem('navCost') || '{}'); } catch (e) { return {}; } })();
 function navLoad(go, from, to) {
-  if (!loaded || typeof ldStart !== 'function' || LD || !from || !to || from === to) return go();
-  ldStart(true); requestAnimationFrame(() => setTimeout(() => { go(); ldCheck(); }, 0));   // (let the loading screen show first)
+  const timed = () => { const t = performance.now(); go(); navCost[to] = Math.round(performance.now() - t); try { localStorage.setItem('navCost', JSON.stringify(navCost)); } catch (e) {} };
+  if (!loaded || typeof ldStart !== 'function' || LD || !from || !to || from === to) return timed();
+  const slow = (to === 'inp' && owner && !inpLoaded) || !(to in navCost) || navCost[to] > 200;
+  if (!slow) return timed();
+  ldStart(true); requestAnimationFrame(() => setTimeout(() => { timed(); ldCheck(); }, 0));   // (let the loading screen show first)
 }
 const nav = path => { const from = navPart(location.pathname); history.pushState(null, '', path); navLoad(() => { route(); scrollTo(0, 0); }, from, navPart(path)); };
 let navWas = navPart(location.pathname);

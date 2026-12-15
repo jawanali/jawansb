@@ -16,6 +16,8 @@ const OWNER = 'jawanali@gmail.com';
 import q1 from './expro/q-model.js'; import q2 from './expro/q-set.js'; import q3 from './expro/q-log.js'; import q4 from './expro/q-cal.js';
 import q5 from './expro/q-google.js'; import q6 from './expro/q-mood.js'; import q7 from './expro/q-streak.js'; import q8 from './expro/q-page.js'; import q9 from './expro/q-convert.js'; import q10 from './expro/q-inp.js'; import q11 from './expro/q-inp-tags.js'; import q12 from './expro/q-inp-hub.js'; import q13 from './expro/q-inp-memo.js'; import q14 from './expro/q-game.js'; import q15 from './expro/q-inp-words.js'; import q16 from './expro/q-inp-log.js'; import q17 from './expro/q-inp-calc.js';
 const EXPRO_CODE = [q1, q2, q3, q4, q5, q6, q7, q14, q8, q9, q10, q11, q12, q13, q15, q16, q17].join('\n;\n');
+// its version (a fingerprint of the code): your browser keeps a copy of EXPRO's code and fetches it again only when this changes
+const EXPRO_V = (() => { let h = 2166136261; for (let i = 0; i < EXPRO_CODE.length; i++) { h ^= EXPRO_CODE.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + '-' + EXPRO_CODE.length.toString(36); })();
 const FROM_ADDR = 'newsletter@jawansb.com';
 const LIST = 'Newsletter';   // the name of the subscriber list (a "segment") in Resend; made automatically if missing
 const SB_URL = 'https://kbrizeqpoiqgimewxixw.supabase.co', SB_KEY = 'sb_publishable_sGD5U1QpwoL4Aa4zO28c4w_0IjhUAJm';
@@ -291,9 +293,10 @@ async function api(req, env, u) {
   if (u.pathname.startsWith('/api/inp/')) return inpApi(req, env, u, u.pathname.slice(5));
   const p = u.pathname.slice(5), body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
   if (p.startsWith('gcal/')) return gcal(req, env, u, p, body);
+  if (p === 'expro-v') return new Response(EXPRO_V, {headers: {'content-type': 'text/plain', 'cache-control': 'no-store'}});   // (just the version; says nothing else)
   if (p === 'expro') {   // EXPRO's code, for you only (FAKE_OWNER=1 exists only in the local test copy)
     if (env.FAKE_OWNER !== '1' && !await isOwner(req)) return json({error: 'Log in first.'}, 401);
-    return new Response(EXPRO_CODE, {headers: {'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'private, no-store'}});
+    return new Response(EXPRO_CODE, {headers: {'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'private, no-store', 'x-expro-v': EXPRO_V}});
   }
 
   if (p === 'health') return json({ok: true, key: !!env.RESEND_API_KEY, fake: env.FAKE_SEND === '1', host: u.hostname});

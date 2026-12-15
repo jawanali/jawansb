@@ -18,6 +18,7 @@ const nDelta = () => Quill.import('delta');
 
 /* --- saving straight to the database, without reloading the whole site each time (it happens every few seconds) --- */
 async function nUpsert(rows) {
+  if (!inpLoaded && rows.some(r => isInpRow(r) || r.id === N_HUB)) return false;   // (INP's writing hasn't arrived yet: never save over it)
   const {error} = await sb.from('items').upsert(rows.map(row));
   if (error) { flash('INP could not save: ' + error.message); return false; }
   rows.forEach(r => { const i = all.findIndex(x => x.id === r.id); if (i >= 0) all[i] = r; else all.push(r); });

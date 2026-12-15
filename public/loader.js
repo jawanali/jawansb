@@ -50,16 +50,15 @@ function ldEnd(ev) {
     if (!L.sw) localStorage.setItem('ldDur', String(Math.round(was ? was * .6 + took * .4 : took))); return L.post({ready: 1});
   }
   if (L.done) return;
-  L.done = performance.now(); L.from = L.shown; L.fill = LD_FILL + 550 * (1 - L.shown);   // (more left to light: a little longer, so they still come in one by one)
+  L.done = performance.now(); L.from = L.shown; L.fill = LD_FILL + 350 * (1 - L.shown);   // (more left to light: a little longer, so they still come in one by one)
   const took = L.done - L.t0, was = ldNum('ldDur'); if (!L.sw) localStorage.setItem('ldDur', String(Math.round(was ? was * .6 + took * .4 : took)));
 }
 function ldFade(L) { if (L.fading) return; L.fading = true; if (L.post) setTimeout(() => { L.post({stop: 1}); if (L.worker) L.worker.terminate(); removeEventListener('resize', L.onSize); }, LD_FADE); L.el.classList.add('out'); setTimeout(() => { cancelAnimationFrame(L.raf); L.el.remove(); if (LD === L) LD = null; }, LD_FADE); }
 /* INP's typewriter is drawn in a worker of its own (a separate thread, with the canvas handed over to it), so it keeps typing
    while the page is busy loading and building INP behind it. (Where a browser can't do that, it draws here as before.) */
-const LD_TYPEMIN = 1700;
 function ldTypeStart(L) {
   const cv = L.cv, dpr = Math.min(2, devicePixelRatio || 1), at = () => ({W: L.cv.clientWidth || innerWidth, H: L.cv.clientHeight || innerHeight, dpr});
-  const init = {init: 1, ...at(), v: L.v, expect: ldNum('ldDur') || 1600, min: LD_TYPEMIN, calm: false};   // (always animated, even with Reduce Motion on: it's short, gentle, and the point of the screen)
+  const init = {init: 1, ...at(), v: L.v, expect: ldNum('ldDur') || 1600, min: 0, calm: false};   // (always animated, even with Reduce Motion on: it's short, gentle, and the point of the screen)
   const here = canvas => { const S = {send: m => ldTypeMsg(L, m), raf: f => requestAnimationFrame(() => f())}; ldTypeEngine(S); S.onmsg({...init, canvas}); L.post = m => S.onmsg(m); };
   try {
     if (!cv.transferControlToOffscreen || typeof Worker === 'undefined') throw 0;
@@ -79,7 +78,7 @@ function ldFrame(now) {
   if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
   // the bar: by time while loading (toward 90%, slowing down), then quickly to the end
-  const expect = Math.max(700, Math.min(8000, ldNum('ldDur') || 1600));
+  const expect = Math.max(300, Math.min(8000, ldNum('ldDur') || 1600));
   if (!L.done) L.shown = .9 * (1 - Math.exp(-2.2 * (now - L.t0) / expect));
   else { const k = Math.min(1, (now - L.done) / L.fill); L.shown = L.from + (1 - L.from) * (1 - (1 - k) ** 2); if (now - L.done > L.fill + L.hold && !L.ending) { L.ending = true; setTimeout(() => ldFade(L), 0); } }
   L.el.querySelector('.ldbar i').style.width = (L.shown * 100).toFixed(1) + '%';
@@ -114,6 +113,7 @@ function ldRemember() {
 function ldCheck() {
   if (!LD || LD.done || !loaded) return;
   if (owner && ['inp', 'expro'].includes(page) && typeof renderExpro !== 'function') return ldSet(.9);
+  if (owner && page === 'inp' && !inpLoaded) return ldSet(.9);   // (INP's writing still on its way)
   ldEnd();
 }
 
@@ -176,14 +176,14 @@ function ldTypeEngine(S) {
   const hash = n => { let x = (n | 0) * 374761393 + 668265263; x = (x ^ (x >>> 13)) * 1274126177; return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
   const FONT = {D: ['110', '101', '101', '101', '110'], I: ['111', '010', '010', '010', '111'], N: ['1001', '1101', '1011', '1001', '1001'], G: ['011', '100', '101', '101', '011'], '!': ['1', '1', '1', '0', '1']};
   const mk = (w, h) => typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), {width: w, height: h});
-  const ease = t => 1 - (1 - t) ** 3, RATE = 9;   // (keystrokes a second)
+  const ease = t => 1 - (1 - t) ** 3;
   let cv = null, W = 0, H = 0, dpr = 1, st = null, lo = null;
   const size = () => { if (cv) { cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr)); } };
   S.onmsg = m => {
     if (m.init) {
       cv = m.canvas; W = m.W; H = m.H; dpr = m.dpr; size();
       st = {t0: performance.now(), last: performance.now(), lines: Math.max(6, Math.min(80, Math.round(6 + 9 * Math.log10(Math.max(100, m.v) / 100)))),
-        expect: Math.max(m.min, Math.min(8000, m.expect)), min: m.min, calm: m.calm, ready: false, done: 0, from: 0, fill: 0, shown: 0, stepK: -1, stepV: 0, hands: null, fin: false};
+        expect: Math.max(300, Math.min(8000, m.expect)), min: m.min, calm: m.calm, ready: false, done: 0, from: 0, fill: 0, shown: 0, stepK: -1, stepV: 0, hands: null, fin: false};
       S.raf(frame);
     } else if (m.size) { W = m.W; H = m.H; dpr = m.dpr; size(); }
     else if (m.ready && st) st.ready = true;
@@ -191,12 +191,12 @@ function ldTypeEngine(S) {
   };
   function frame() { if (!st || st.stop) return; try { draw(performance.now()); } catch (e) {} S.raf(frame); }
   function draw(now) {
-    const L = st, el = now - L.t0, calm = L.calm, dt = Math.min(100, now - L.last); L.last = now;
+    const L = st, RATE = Math.max(9, Math.min(22, 9 * 1600 / L.expect)), el = now - L.t0, calm = L.calm, dt = Math.min(100, now - L.last); L.last = now;
     // the pace: by time, toward 90% while loading (slowing down), then on to the end once loading is done (and 1.7s have gone by)
-    if (!L.done && L.ready && el >= L.min) { L.done = now; L.from = L.shown; L.fill = 250 + 550 * (1 - L.shown); }
+    if (!L.done && L.ready && el >= L.min) { L.done = now; L.from = L.shown; L.f = Math.max(.4, Math.min(1, el / 2500)); L.fill = (120 + 300 * (1 - L.shown)) * L.f; }   // (f: a quick load gets a quick ending)
     if (!L.done) L.shown = .9 * (1 - Math.exp(-2.2 * el / L.expect));
     else { const k = Math.min(1, (now - L.done) / L.fill); L.shown = L.from + (1 - L.from) * (1 - (1 - k) ** 2); }
-    const after = L.done ? now - L.done - L.fill : -1;
+    const f = L.f || 1, after = L.done ? (now - L.done - L.fill) / f : -1;   // (the ending's clock, sped up by f)
     if (after > 1000 && !L.fin) { L.fin = true; S.send({fin: 1}); }
     const P = Math.max(3, Math.round(Math.min(W, H) / 170)), w = Math.ceil(W / P), h = Math.ceil(H / P);
     if (!lo) lo = mk(w, h); if (lo.width !== w || lo.height !== h) { lo.width = w; lo.height = h; }
