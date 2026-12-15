@@ -1,12 +1,12 @@
 /* ===== INP: TAGGING, LEVELS, HOVERING.
-   - Select words and press TAB: the tag box opens. Type a tag and Enter (a new name makes the tag); Tab or Enter again
-     adds another; Escape closes. The tagged words are a PASSAGE (saved as a "snip"). Or drag the words onto a tag.
+   - Select words and press SHIFT+ENTER: the tag box opens. Type a tag and Enter (a new name makes the tag); Shift+Enter
+     adds it and stays, for another; Escape closes. (Tab and Shift+Tab only indent, as in any writing.) The tagged words are a PASSAGE (saved as a "snip"). Or drag the words onto a tag.
    - A passage stays on its words as you write around it or rewrite inside it, and keeps every version of its wording.
      Passages can overlap. Tagged words look like any other words until you hover over them.
    - LEVELS: the Dochub is level 0, and so is anything untagged. A tag is level 2 to start with, and one more than the
      biggest tag inside it; or whatever you set by hand. Words in a tag are one level below it (in a level 3 tag they're
-     level 2), unless you make them smaller (Tab on a line on a tag's page; Shift+Tab makes it bigger again).
-   - On a tag's page, select part of its name and press Tab to put it inside another tag (or drag it there in the sidebar).
+     level 2), unless you make them smaller (- and + on their right-click menu).
+   - On a tag's page, select part of its name and press Shift+Enter to put it inside another tag (or drag it there in the sidebar).
      A tag inside shows on the bigger tag's page as just its name; hover and Expand to see everything in it right there.
    Saved: a tag {kind "note", tag: true, title, parents: [tag ids], level (by hand), sort, order}; a passage {kind "snip",
    note "nhub", tags: [ids], lvl (by hand), text (its wording now), versions: [{t, text}], gone (its words were deleted)}. --- */
@@ -54,27 +54,37 @@ function nSnipLevel(s) {
 }
 const nCharLevel = attr => Math.max(0, ...String(attr).split(' ').map(id => { const s = all.find(x => x.id === id); return s ? nSnipLevel(s) : 0; }));
 
-/* --- TAB: tag the selected words (or the selected part of a tag's name); on a tag's page with nothing selected,
-       make the line's passage smaller (Tab) or bigger (Shift+Tab). Option + up/down moves it on a tag's page. --- */
+/* --- KEYS. Shift+Enter: tag the selected words (or the selected part of a tag's name); with nothing selected, the menu
+       to tag what you just wrote or go into a tag (q-inp-words.js). Tab / Shift+Tab: indent / un-indent, the selected lines or the line you're on (in a table: the
+       next / previous cell). Option + up/down moves a line on a tag's page. --- */
 let nTB = null;
+const nShEnter = ev => ev.key === 'Enter' && ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
+function nIndentLines(r, dir) {
+  nQ.getLines(r.index, r.length).forEach(line => { if (line.formats().table) return; const at = nQ.getIndex(line), n = Math.max(0, Math.min(8, (+line.formats().indent || 0) + dir)); nQ.formatLine(at, 1, 'indent', n || false, 'user'); });
+  nQ.setSelection(r.index, r.length, 'silent');
+}
 function nTabKey(ev) {
   if (nHist) return;
   if (ev.target.id === 'nTitle') {
-    if (ev.key !== 'Tab' || ev.shiftKey) return;
+    if (!nShEnter(ev)) return;
     const i = ev.target; if (i.selectionStart === i.selectionEnd) return;
     ev.preventDefault(); ev.stopPropagation(); nTBOpen({target: 'title'}, i.getBoundingClientRect());
     return;
   }
   const r = nQ.getSelection(); if (!r) return;
   if (ev.altKey && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && nView) { ev.preventDefault(); ev.stopImmediatePropagation(); nMoveItem(r.index, ev.key === 'ArrowUp' ? -1 : 1); return; }
-  if (ev.key !== 'Tab') return;
-  const tb = nQ.getModule('table'), [tt, , tc] = tb ? tb.getTable(r) : [];
-  if (tt && tc && !r.length) { ev.preventDefault(); ev.stopImmediatePropagation(); nTblTab(tt, tc, ev.shiftKey); return; }   // in a table: the next cell (or a new row)
-  if (r.length && !ev.shiftKey) {
+  if (nShEnter(ev)) {
     ev.preventDefault(); ev.stopImmediatePropagation();
+    if (!r.length) return nPickOpen();   // (nothing selected: the menu, q-inp-words.js)
     const b = nQ.getBounds(r.index, r.length), box = nQ.root.getBoundingClientRect();
     nTBOpen({target: 'text', index: r.index, length: r.length}, {left: box.left + b.left, bottom: box.top + b.bottom, top: box.top + b.top});
-  }   // (Tab with nothing selected: an ordinary indent, as in any writing)
+    return;
+  }
+  if (ev.key !== 'Tab' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const tb = nQ.getModule('table'), [tt, , tc] = tb ? tb.getTable(r) : [];
+  if (tt && tc) { ev.preventDefault(); ev.stopImmediatePropagation(); if (!r.length) nTblTab(tt, tc, ev.shiftKey); return; }   // in a table: the next cell (or a new row)
+  if (r.length) { ev.preventDefault(); ev.stopImmediatePropagation(); nIndentLines(r, ev.shiftKey ? -1 : 1); return; }   // selected lines: in or out
+  if (ev.shiftKey) { ev.preventDefault(); ev.stopImmediatePropagation(); nIndentLines(r, -1); }   // (Tab with nothing selected: Quill's own, a tab or a list's next level)
 }
 // the lines in a selection that have words (a table counts as one): selecting many lines tags each on its own
 function nSelLines(index, length) {
@@ -113,7 +123,7 @@ function nTBDraw() {
   el.innerHTML = `<small class="ntbh">${what}${nTB.added.length ? ': ' + nTB.added.map(id => esc(nTagName(all.find(x => x.id === id)))).join(', ') : ''}</small>
     ${mode}<input id="nTBIn" value="${esc(nTB.q)}" placeholder="Tag name, then Enter" autocomplete="off" spellcheck="false">
     <div class="ntbl">${items.map((it, i) => `<button class="${i === hi ? 'hi' : ''}" data-ntb="${it.id || ''}" data-new="${esc(it.fresh || '')}">${it.html}</button>`).join('') || '<small class="mute">Type a name for a new tag.</small>'}</div>
-    <small class="ntbk">Enter adds · Tab adds and stays · Esc closes</small>`;
+    <small class="ntbk">Enter adds · Shift+Enter adds and stays · Esc closes</small>`;
   const i = $('nTBIn'); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
 }
 // some words become a passage with these tags (on a tag's page: the same words in the Dochub)
@@ -177,8 +187,8 @@ document.addEventListener('keydown', ev => {
   const items = nTBList();
   if (ev.key === 'Escape') { ev.preventDefault(); return nTBClose(); }
   if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); nTB.hi = Math.max(-1, nTB.hi + (ev.key === 'ArrowDown' ? 1 : -1)); return nTBDraw(); }
-  if (ev.key === 'Enter' || ev.key === 'Tab') {
-    ev.preventDefault(); const v = nTB.q.trim(), stay = ev.key === 'Tab';
+  if (ev.key === 'Enter') {
+    ev.preventDefault(); const v = nTB.q.trim(), stay = ev.shiftKey;
     if (!v && nTB.hi < 0) return stay ? null : nTBClose();   // nothing typed: Enter is done
     const it = nTB.hi >= 0 ? items[nTB.hi % items.length] : (nTags().find(t => key(nTagName(t)) === key(v)) ? {id: nTags().find(t => key(nTagName(t)) === key(v)).id} : {fresh: v});
     nTBPick(it.id, it.fresh).then(() => { if (!stay && nTB) nTBClose(); });
@@ -248,7 +258,7 @@ function nHere(i) {
 function nDocTagsHtml(n) {
   if (n.hub) return '';
   const ts = n.parents || [];
-  if (!ts.length) return '<p class="mute qsmall">Select part of its name and press Tab to put it inside another tag.</p>';
+  if (!ts.length) return '<p class="mute qsmall">Select part of its name and press Shift+Enter to put it inside another tag.</p>';
   return `<p class="qsmall mute">Inside</p><p class="qchips">${ts.map(id => { const t = all.find(x => x.id === id); return t ? `<span class="nchipw">${nTagChip(t)}<button class="x" data-act="nunpage" data-v="${id}" aria-label="Take it out">x</button></span>` : ''; }).join('')}</p>`;
 }
 // a tag that's deleted comes off everything
@@ -275,7 +285,7 @@ function nMenuDraw() {
   const ids = (m.ids || []).filter(id => all.some(x => x.id === id));
   const st = $('nHovStyle') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nHovStyle'}));
   st.textContent = ids.length ? ids.map(id => `#nEditor .nsnip[data-s~="${id}"]`).join(',') + '{background:rgba(232,181,46,.16)!important;box-shadow:0 1px 0 rgba(232,181,46,.6)}' : '';
-  $('nHov').innerHTML = (m.memo ? '<div class="nhovs"><button class="link" data-act="nmtag">Tag this memo</button><small>The recording and its whole transcript</small></div>' : '') + (m.sel && m.sel.length ? '<div class="nhovs"><button class="link" data-act="ntagsel">Tag these words</button></div>' : '') + ids.map(nHovCard).join('')
+  $('nHov').innerHTML = nStatHtml(m) + (m.memo ? '<div class="nhovs"><button class="link" data-act="nmtag">Tag this memo</button><small>The recording and its whole transcript</small></div>' : '') + (m.sel && m.sel.length ? '<div class="nhovs"><button class="link" data-act="ntagsel">Tag these words</button></div>' : '') + ids.map(nHovCard).join('')
     + (m.ref ? `<div class="nhovs nrefs"><input id="nRefQ" placeholder="Put a tag here" value="${esc(m.q || '')}" autocomplete="off" spellcheck="false"><div id="nRefRes">${nRefFind(m.q)}</div></div>` : '');
 }
 /* --- putting a tag here: right-click on a tag's page (on a blank line, or on words you typed to find it), type a tag's name
@@ -327,14 +337,16 @@ function nHovHide() { const c = $('nHov'); if (c) c.hidden = true; nHovKey = '';
 document.addEventListener('contextmenu', ev => {
   if (page !== 'inp' || !nQ || nHist || !ev.target.closest || !ev.target.closest('#nEditor')) return;
   const sp = ev.target.closest('#nEditor .nsnip'), r = nQ.getSelection(), sel = r && r.length ? {index: r.index, length: r.length} : null;
-  if (!sp && !sel && !nView) return;   // (in the Dochub, nothing tagged here and nothing selected: the usual menu)
+  const shown = sel ? nQ.getText(sel.index, sel.length).replace(/\s+/g, ' ').trim() : nWordUnder(ev.clientX, ev.clientY), words = nWordsOf(shown);
+  const stat = words.length && words.length <= 8 && !(words.length === 1 && N_STOP.has(words[0])) && !nAllStop(words) ? {words, shown} : null;
+  if (!sp && !sel && !nView && !(stat && nFindAll(words, 3).length >= 3)) return;   // (in the Dochub, nothing tagged, selected or often written here: the usual menu)
   if (ev.target.closest('.ntref')) return;
   ev.preventDefault();
   let at = sel ? sel.index : null;   // (where you right-clicked: a tag put here goes there)
   if (at == null) { const cr = document.caretRangeFromPoint && document.caretRangeFromPoint(ev.clientX, ev.clientY), bl = cr && Quill.find(cr.startContainer, true); if (bl && bl.offset) at = bl.offset(nQ.scroll) + (cr.startContainer.nodeType === 3 ? cr.startOffset : 0); }
   if (at == null) at = r ? r.index : nQ.getLength() - 1;
   const q = sel ? nQ.getText(sel.index, sel.length).replace(/\s+/g, ' ').trim().slice(0, 60) : '';
-  nMenuAt = {ids: sp ? sp.dataset.s.split(' ') : [], sel, at, ref: !!nView, q, x: ev.clientX, y: ev.clientY, when: Date.now()}; nHovSpan = sp;
+  nMenuAt = {ids: sp ? sp.dataset.s.split(' ') : [], sel, at, ref: !!nView, q, stat, x: ev.clientX, y: ev.clientY, when: Date.now()}; nHovSpan = sp; nPickClose(false);
   nMenuShow(ev.clientX, ev.clientY);
   const i = $('nRefQ'); if (i && (!sp || sel)) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 });

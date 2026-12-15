@@ -106,8 +106,8 @@ function renderInp() {
       nSoon();
     });
     nQ.on('selection-change', r => { nGraveMoved(r); if (r) { nCursor(r.index); nHere(r.index); if (nView && nView.nextLvl != null) nDecor(); } });
-    nQ.root.addEventListener('keydown', nTabKey, true);   // Tab: tag the selected words, or (on a tag's page) make a line smaller or bigger
-    $('nTitle').addEventListener('keydown', nTabKey, true);   // Tab with part of a tag's name selected: put it inside another tag
+    nQ.root.addEventListener('keydown', nTabKey, true);   // Shift+Enter: take the hint, or tag the selected words; Tab / Shift+Tab: indent
+    $('nTitle').addEventListener('keydown', nTabKey, true);   // Shift+Enter with part of a tag's name selected: put it inside another tag
     $('nTitle').addEventListener('input', () => { nDirty = true; nSoon(); });
     $('nFind').addEventListener('input', () => { nQ0 = $('nFind').value; nSide(); });
   }
@@ -124,7 +124,7 @@ function renderInp() {
 function nOpen(id) {
   if (nHist) nHistOff();
   if (nId && nId !== id) { nGraveNow(); nFlush(); }   // leaving a page: save it (and words deleted there are buried)
-  nId = id; nDelArm = ''; nHovHide(); nArchOff();
+  nId = id; nDelArm = ''; nHovHide(); nArchOff(); nPickClose(false);
   const n = all.find(x => x.id === id);
   $('nTitle').hidden = !n.tag; $('nTitle').value = n.tag ? n.title || '' : '';
   nQ.enable(true);
@@ -243,7 +243,7 @@ function nToolsInit() {
     <select id="nStyle" title="Text style" aria-label="Text style"><option value="">Normal text</option><option value="1">Heading 1</option><option value="2">Heading 2</option><option value="3">Heading 3</option></select>
     <i class="ntsep"></i>${b('bold', null, '<b>B</b>', 'Bold')}${b('italic', null, '<i>I</i>', 'Italic')}${b('underline', null, '<u>U</u>', 'Underline')}${b('strike', null, '<s>S</s>', 'Strikethrough')}
     <i class="ntsep"></i>${b('list', 'bullet', N_ICON.bullet, 'Bulleted list')}${b('list', 'ordered', N_ICON.ordered, 'Numbered list')}${b('list', 'check', N_ICON.check, 'Checklist')}${b('indent', '-1', N_ICON.outdent, 'Less indent')}${b('indent', '+1', N_ICON.indent, 'More indent')}
-    <i class="ntsep"></i>${b('blockquote', null, N_ICON.quote, 'Quote')}${b('link', null, N_ICON.link, 'Link')}${b('table', null, N_ICON.table, 'Insert a table')}${b('clean', null, N_ICON.clean, 'Clear formatting')}
+    <i class="ntsep"></i>${b('blockquote', null, N_ICON.quote, 'Quote')}${b('link', null, N_ICON.link, 'Link')}<button class="ntb ntbtag" data-act="npick" title="Tag (Shift+Enter)" aria-label="Tag">Tag</button>${b('table', null, N_ICON.table, 'Insert a table')}${b('clean', null, N_ICON.clean, 'Clear formatting')}
   </div><div class="ntools ntable" id="nTblBar" hidden><small>Table</small>${b('trow', 'above', 'Row above', 'Add a row above')}${b('trow', 'below', 'Row below', 'Add a row below')}${b('tcol', 'left', 'Column left', 'Add a column to the left')}${b('tcol', 'right', 'Column right', 'Add a column to the right')}<i class="ntsep"></i>${b('tdel', 'row', 'Delete row', 'Delete this row')}${b('tdel', 'col', 'Delete column', 'Delete this column')}${b('tdel', 'table', 'Delete table', 'Delete the table')}</div>`;
   $('nTools').addEventListener('mousedown', ev => { if (ev.target.closest('button')) ev.preventDefault(); });   // (keeps your place in the writing)
   $('nStyle').addEventListener('change', ev => { const r = nQ.getSelection(true); nQ.formatLine(r.index, r.length, 'header', +ev.target.value || false, 'user'); nQ.focus(); nToolsNow(); });

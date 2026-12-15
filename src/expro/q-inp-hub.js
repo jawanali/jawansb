@@ -10,8 +10,7 @@
        wrote it on this page), and while you're still on the page it keeps going into the Dochub as you write;
        changing a passage that was already there changes it in the Dochub too (one copy of every word; each change is
        kept with its time). Right-clicking tagged words shows their level, tags and edit history, and tags selected words.
-       Tab on a line makes it smaller; Shift+Tab bigger again (Tab on an empty line first sets the level of what you're
-       about to write). Drag the handle at a line's left (or Option + up/down) to move it.
+       Tab and Shift+Tab indent and un-indent, as anywhere. Drag the handle at a line's left (or Option + up/down) to move it.
        Right-clicking a blank line (or words you just typed) finds a tag by its name or by words inside it and puts it
        inside this tag, right there.
    Older data: passages once had their own edited copy (cur); nFoldBack puts those words back into the Dochub (keeping the old copy as was).
@@ -422,13 +421,14 @@ let nSort = (() => { try { return localStorage.getItem('nSort') || 'level'; } ca
 function nSide() {
   const box = $('nList'); if (!box) return;
   const q = key(nQ0.trim());
-  box.innerHTML = `<button class="nrow nhubrow${nId === N_HUB ? ' on' : ''}" data-act="nopen" data-v="${N_HUB}"><span>Dochub</span><small>0</small></button><button class="nrow${nArch === true ? ' on' : ''}" data-act="narch"><span>Calendar</span></button><button class="nrow${nArch === 'map' ? ' on' : ''}" data-act="nmap"><span>Map</span></button>` + (q ? nFindHtml(q) : nTagsHtml());
+  box.innerHTML = `<button class="nrow nhubrow${nId === N_HUB ? ' on' : ''}" data-act="nopen" data-v="${N_HUB}"><span>Dochub</span><small>0</small></button><button class="nrow${nArch === true ? ' on' : ''}" data-act="narch"><span>Calendar</span></button><button class="nrow${nArch === 'map' ? ' on' : ''}" data-act="nmap"><span>Map</span></button><button class="nrow${nArch === 'words' ? ' on' : ''}" data-act="nwords"><span>Words</span></button>` + nGathHtml() + (q ? nFindHtml(q) : nTagsHtml());
 }
-const nTagRow = (t, pad = 10) => `<button class="nrow ntrow${t.id === nId ? ' on' : ''}" style="padding-left:${pad}px" draggable="true" data-act="nopen" data-v="${t.id}" data-drop="tag"><i style="background:${nTagColor(t)}"></i><span>${esc(nTagName(t))}</span><small>${nCount(t.id) || ''}</small></button>`;
+const nTagRow = (t, pad = 10) => nGath ? `<button class="nrow ntrow ngp${nGath.ids.has(t.id) ? ' on' : ''}" style="padding-left:${pad}px" data-act="ngpick" data-v="${t.id}"><b class="ngbox"></b><i style="background:${nTagColor(t)}"></i><span>${esc(nTagName(t))}</span><small>${nCount(t.id) || ''}</small></button>`
+  : `<button class="nrow ntrow${t.id === nId ? ' on' : ''}" style="padding-left:${pad}px" draggable="true" data-act="nopen" data-v="${t.id}" data-drop="tag"><i style="background:${nTagColor(t)}"></i><span>${esc(nTagName(t))}</span><small>${nCount(t.id) || ''}</small></button>`;
 function nTagsHtml() {
   const ts = nTags();
-  const bar = `<div class="nsorts">${[['level', 'Level'], ['recent', 'Recent'], ['az', 'A to Z']].map(([k, l]) => `<button class="${nSort === k ? 'on' : ''}" data-act="nsort" data-v="${k}">${l}</button>`).join('')}<button class="nadd" data-act="nnewtag">+ Tag</button></div>`;
-  if (!ts.length) return bar + '<p class="nnone">No tags yet. Select words and press Tab.</p>';
+  const bar = `<div class="nsorts">${[['level', 'Level'], ['recent', 'Recent'], ['az', 'A to Z']].map(([k, l]) => `<button class="${nSort === k ? 'on' : ''}" data-act="nsort" data-v="${k}">${l}</button>`).join('')}<button class="nadd" data-act="ngather">${nGath ? 'Stop gathering' : 'Gather'}</button><button class="nadd2" data-act="nnewtag">+ Tag</button></div>`;
+  if (!ts.length) return bar + '<p class="nnone">No tags yet. Select words and press Shift+Enter.</p>';
   if (nSort === 'level') {
     const by = new Map(); ts.forEach(t => { const l = nLevel(t); by.set(l, [...(by.get(l) || []), t]); });
     let html = '';
@@ -744,7 +744,7 @@ function nTagWords(id) {
 function nMapDraw() {
   const a = $('nArch'); if (nArch !== 'map' || !a) return;
   const box = a.clientWidth || 800, m = nMapLayout(box);
-  if (!m) { a.innerHTML = '<p class="mute">No tags yet. Select words and press Tab.</p>'; return; }
+  if (!m) { a.innerHTML = '<p class="mute">No tags yet. Select words and press Shift+Enter.</p>'; return; }
   const fit = Math.min(1, box / m.W), z = nMapZ || fit;
   a.innerHTML = `<div class="nmap"><div class="nmapbar"><button data-act="nmapz" data-v="-1" aria-label="Zoom out">-</button><button data-act="nmapz" data-v="1" aria-label="Zoom in">+</button><button data-act="nmapz" data-v="0" class="${nMapZ ? '' : 'on'}">Fit</button></div>
     <div class="nmapv" style="height:${Math.ceil(m.H * z)}px"><div class="nmapz" style="width:${m.W}px;height:${m.H}px;transform:scale(${z})">${m.svg}</div></div><div class="nmpop" hidden></div></div>`;
