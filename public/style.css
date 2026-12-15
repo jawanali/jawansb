@@ -1549,3 +1549,4 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 #ld.ld-expro.ld-night{background:#000}#ld.ld-night .ldname{color:#fff}#ld.ld-night .ldcount{color:rgba(255,255,255,.7)}
 #ld.ld-inp .ldname,#ld.ld-inp .ldcount{font-family:ui-monospace,Menlo,monospace}
 #ld.ld-inp .ldbox{left:24px;bottom:24px;transform:none;width:min(220px,40vw);justify-items:start}
+#ld.ld-inp .ldbar{display:none}
