@@ -467,7 +467,7 @@ function render() {
   }
   if (page === 'set') renderSet();
   if (['news', 'write', 'design'].includes(page)) renderNews();
-  if (page === 'inp') { if (xpReady()) renderInp(); else $('pgInp').innerHTML = owner ? '<p class="mute">Loading INP...</p>' : '<p class="mute">Log in to use INP.</p>'; }
+  if (page === 'inp') { if (xpReady() && !(typeof ldHold === 'function' && ldHold())) renderInp(); else if (xpReady()) {} else $('pgInp').innerHTML = owner ? '<p class="mute">Loading INP...</p>' : '<p class="mute">Log in to use INP.</p>'; }
   if (page === 'expro') { if (xpReady()) renderExpro(); else $('pgExpro').innerHTML = owner ? '<p class="mute">Loading EXPRO...</p>' : '<p class="mute">Log in to use EXPRO.</p>'; }
 }
 /* --- FILTER MENU: slides open and shut instead of snapping. The search box hides tags that don't match what you type. --- */

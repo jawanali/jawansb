@@ -43,10 +43,17 @@ function ldSet(p) { if (LD && !LD.done) LD.p = Math.max(LD.p, Math.min(.97, p));
 function ldEnd(ev) {
   const L = LD; if (!L) return;
   if (ev && ev.type === 'click' || L.quick) return ldFade(L);
-  if (L.done) return; L.done = performance.now(); L.from = L.shown; L.fill = LD_FILL + 550 * (1 - L.shown);   // (more left to light: a little longer, so they still come in one by one)
-  const took = L.done - L.t0, was = ldNum('ldDur'); localStorage.setItem('ldDur', String(Math.round(was ? was * .6 + took * .4 : took)));
+  if (L.done) return;
+  const early = L.kind === 'type' ? LD_TYPEMIN - (performance.now() - L.t0) : 0;   // (the typewriter always types a while first)
+  if (early > 0) { if (!L.wait) { L.wait = true; ldNote(L); setTimeout(() => { L.wait = false; if (LD === L) ldEnd(); }, early); } return; }
+  L.done = performance.now(); L.from = L.shown; L.fill = LD_FILL + 550 * (1 - L.shown);   // (more left to light: a little longer, so they still come in one by one)
+  const took = L.ready || L.done - L.t0, was = ldNum('ldDur'); localStorage.setItem('ldDur', String(Math.round(was ? was * .6 + took * .4 : took)));
 }
-function ldFade(L) { if (L.fading) return; L.fading = true; L.el.classList.add('out'); setTimeout(() => { cancelAnimationFrame(L.raf); L.el.remove(); if (LD === L) LD = null; }, LD_FADE); }
+// INP's page is heavy to build: it waits behind the typewriter (ldHold), and builds after the carriage return, under its last frame
+const LD_TYPEMIN = 1700, ldHold = () => !!(LD && LD.kind === 'type' && !LD.released);
+function ldNote(L) { if (!L.ready) L.ready = performance.now() - L.t0; }
+function ldRelease(L) { if (L.released) return; L.released = true; try { if (typeof render === 'function' && loaded) render(); } catch (e) { console.error(e); } }
+function ldFade(L) { if (L.fading) return; ldRelease(L); L.fading = true; L.el.classList.add('out'); setTimeout(() => { cancelAnimationFrame(L.raf); L.el.remove(); if (LD === L) LD = null; }, LD_FADE); }
 const ldCol = {inp: [205, 85, 72], expro: [168, 70, 62], blog: [330, 60, 72], exp: [42, 90, 64]};
 function ldFrame(now) {
   const L = LD; if (!L) return;
@@ -54,9 +61,9 @@ function ldFrame(now) {
   if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
   // the bar: by time while loading (toward 90%, slowing down), then quickly to the end
-  const expect = Math.max(700, Math.min(8000, ldNum('ldDur') || 1600));
+  const expect = Math.max(L.kind === 'type' ? LD_TYPEMIN : 700, Math.min(8000, ldNum('ldDur') || 1600));
   if (!L.done) L.shown = .9 * (1 - Math.exp(-2.2 * (now - L.t0) / expect));
-  else { const k = Math.min(1, (now - L.done) / L.fill); L.shown = L.from + (1 - L.from) * (1 - (1 - k) ** 2); if (now - L.done > L.fill + L.hold) ldFade(L); }
+  else { const k = Math.min(1, (now - L.done) / L.fill); L.shown = L.from + (1 - L.from) * (1 - (1 - k) ** 2); if (now - L.done > L.fill + L.hold && !L.ending) { L.ending = true; setTimeout(() => ldFade(L), 0); } }
   L.el.querySelector('.ldbar i').style.width = (L.shown * 100).toFixed(1) + '%';
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, t = calm ? 0 : (now - L.t0) / 1000;
   if (L.kind !== 'towers') { (L.kind === 'clock' ? ldClock : ldType)(c, W, H, L, now, calm); L.raf = requestAnimationFrame(ldFrame); return; }
@@ -143,7 +150,7 @@ function ldClock(c, W, H, L, now, calm) {
    line. At 100% it has reached the end: the bell dings, the left hand leaves the keys, takes the return lever and shoves the
    carriage all the way back to the start (the paper feeds one more line), and it fades into INP. */
 const LDP = {bg: '#0b0b10', body: '#3a3a4c', hi: '#5b5b74', lo: '#24242f', key: '#8e8ea8', keyTop: '#b4b4c8', keyOn: '#f2e27a', roll: '#17171f', knob: '#6a6a80',
-  paper: '#ebe5d2', paperLo: '#c9c2ab', ink: '#5d5747', hand: '#dcdce6', handLo: '#9a9aae', line: '#2a2a36', bell: '#c9a640', ding: '#ffe86a', lever: '#a8a8bc'};
+  paper: '#ebe5d2', paperLo: '#c9c2ab', ink: '#5d5747', hand: '#f4f4f8', handLo: '#b8b8c8', cuff: '#6b3fc0', cuffHi: '#9a6ee8', star: '#ffd84a', line: '#2a2a36', bell: '#c9a640', ding: '#ffe86a', lever: '#a8a8bc'};
 function ldTypeMake(v) {
   const lines = Math.max(6, Math.min(80, Math.round(6 + 9 * Math.log10(Math.max(100, v) / 100))));
   const lo = document.createElement('canvas');
@@ -198,20 +205,22 @@ function ldType(c, W, H, L, now, calm) {
     R(x, y + (on ? 1 : 0), 5, 4, on ? LDP.keyOn : LDP.key); R(x, y + (on ? 1 : 0), 5, 1, on ? LDP.ding : LDP.keyTop); pos.push({ri, q, x, y, on}); } });
   // the hands, from the bottom edge: forearms, palms, fingers up on the keys; the one striking reaches to its key
   const hit = pos.find(p => p.on);
-  const drawHand = (hx, hy, side, reachTo) => {   // hx, hy: the palm's top left; side -1 = left hand (thumb on its right)
-    const arm = (x0, y0) => { for (let y = y0; y < h; y++) { const t = (y - y0) / Math.max(1, h - y0), x = x0 + Math.round(side * t * 6); R(x - 1, y, 12, 1, LDP.line); R(x, y, 10, 1, LDP.hand); R(x + (side < 0 ? 0 : 9), y, 1, 1, LDP.handLo); } };
-    arm(hx, hy + 6);
+  // the hands: floating white gloves with a wizard's flared purple cuffs (a gold star on each), bobbing over the keys
+  const drawHand = (hx, hy, side, reachTo, bob) => {   // hx, hy: the palm's top left; side -1 = left hand (thumb on its right)
+    hy += bob;
+    R(hx - 3, hy + 7, 17, 5, LDP.line); R(hx - 2, hy + 8, 15, 3, LDP.cuff); R(hx - 2, hy + 8, 15, 1, LDP.cuffHi); R(hx + 4, hy + 9, 1, 1, LDP.star); R(hx + 3, hy + 9, 3, 1, LDP.star); R(hx + 4, hy + 8, 1, 3, LDP.star);
     R(hx - 1, hy - 1, 13, 9, LDP.line); R(hx, hy, 11, 7, LDP.hand); R(hx, hy + 6, 11, 1, LDP.handLo);
     [0, 3, 6, 9].forEach((fx, i) => { const reachF = reachTo && reachTo.f === i, top = hy - (i === 0 || i === 3 ? 5 : 6) - (reachF ? reachTo.up : 0);
-      R(hx + fx - 1, top - 1, 4, hy - top + 1, LDP.line); R(hx + fx, top, 2, hy - top + 1, LDP.hand); R(hx + fx, top, 2, 1, LDP.handLo); });
+      R(hx + fx - 1, top - 1, 4, hy - top + 1, LDP.line); R(hx + fx, top, 2, hy - top + 1, LDP.hand); R(hx + fx + 1, top + 1, 1, hy - top - 1, LDP.handLo); });
     const tx = side < 0 ? hx + 10 : hx - 3; R(tx - 1, hy, 5, 4, LDP.line); R(tx, hy + 1, 3, 2, LDP.hand);
   };
   const leftActive = hit && hit.x < cx, f = hit ? Math.min(3, Math.max(0, Math.floor(((hit.x - (leftActive ? cx - 40 : cx)) / 40) * 4))) : 0;
   // the left hand: on the keys, or (at the end) up to the lever and along with it
   let lhx = cx - 30, lhy = kbY + 12;
   if (reach || push) { const tx = lvX - 16, ty = lvY + 5, e = ease(reach); lhx = Math.round(lhx + (tx - lhx) * e); lhy = Math.round(lhy + (ty - lhy) * e); }
-  drawHand(lhx, lhy, -1, leftActive && typing ? {f, up: 2} : null);
-  drawHand(cx + 19, kbY + 12, 1, hit && !leftActive && typing ? {f, up: 2} : null);
+  const bob = i => calm ? 0 : Math.round(Math.sin((now - L.t0) / 420 + i * 2));
+  drawHand(lhx, lhy, -1, leftActive && typing ? {f, up: 2} : null, reach || push ? 0 : bob(0));
+  drawHand(cx + 19, kbY + 12, 1, hit && !leftActive && typing ? {f, up: 2} : null, bob(1));
   c.imageSmoothingEnabled = false; c.drawImage(lo, 0, 0, w * P, h * P);
 }
 ldStart();
