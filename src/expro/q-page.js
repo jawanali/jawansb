@@ -85,10 +85,11 @@ function qUpRow(x, how) {
   const n = (x.parts || []).length, adds = qStateOf(x) === 'running' && qKids(x.type).length, open = qOpenKids.has(x.id) || (adds && !qOpenShut.has(x.id));
   const m = qLogs().filter(y => y.of === x.id && qStateOf(y) === 'done').reduce((s, y) => s + (y.minutes || 0), 0);
   const when = how === 'day' ? (x.dateOnly ? '' : qClock(qLogMin(x))) : how === 'nd' ? 'since ' + qFmt(x.day, {month: 'short', day: 'numeric'}) : qUpWhen(x);
-  const more = [esc(qNote(x) || qGName1(x)), how !== 'in' && (x.path || []).length > 1 ? esc(x.path.slice(0, -1).join(' / ')) : '', how === 'in' && qPast(x) ? 'not marked done' : '', n ? `${qPartsDone(x)} of ${n} done` : '', m ? dur(m) + ' so far' : '', x.bonus ? `+${x.bonus} EXP bonus` : ''];
+  const own = x.nm || (x.parts || []).map(p => p.label).filter(Boolean).join(', ');   // its name, or else what's inside it
+  const more = [how === 'in' || !own || x.nm ? '' : esc(own), esc(qNote(x) || qGName1(x)), how !== 'in' && (x.path || []).length > (x.nm ? 0 : 1) ? esc(x.path.slice(0, x.nm ? undefined : -1).join(' / ')) : '', how === 'in' && qPast(x) ? 'not marked done' : '', n ? `${qPartsDone(x)} of ${n} done` : '', m ? dur(m) + ' so far' : '', x.bonus ? `+${x.bonus} EXP bonus` : ''];
   return `<div class="qop ${qStateOf(x)}${qPast(x) ? ' over' : ''}${qNoDue(x) ? ' nd' : ''}" style="--c:${qColorOfLog(x)}" draggable="true" data-qlog="${x.id}">
       <button class="qtickb" data-act="qcdone" data-v="${x.id}" title="Done" aria-label="Mark ${esc(x.title)} done"></button>
-      <button class="qopn" data-act="qcedit" data-v="${x.id}"><b>${how === 'in' ? when : esc(x.title)}</b><small>${[how === 'in' ? '' : when, ...more].filter(Boolean).join(' · ')}</small></button>
+      <button class="qopn" data-act="qcedit" data-v="${x.id}"><b>${how === 'in' ? esc(own) || when : esc(x.title)}</b><small>${[how === 'in' && !own ? '' : when, ...more].filter(Boolean).join(' · ')}</small></button>
       ${n || adds ? `<button class="qcar" data-act="qotog" data-v="${x.id}" data-k="${open ? 1 : ''}" aria-label="${open ? 'Hide' : 'Show'} what's inside">${open ? '-' : '+'}</button>` : ''}</div>
       ${open ? `<div class="qopkids">${qPartsHtml(x)}${qAddHtml(x)}</div>` : ''}`;
 }
@@ -113,7 +114,7 @@ const qUpIds = x => x.flatMap(k => ['t:' + k.t.id, ...qUpIds(k.kids)]);
 function qUpTypes(l, reps) {
   const tree = qUpTree(l, reps), lost = l.filter(x => !qGet(x.type)), ids = qUpIds(tree), all = ids.length && ids.every(id => qUp.open.includes(id));
   const draw = k => { const id = 't:' + k.t.id, open = qUp.open.includes(id);
-    return `<div class="qupt" style="--c:${qColor(k.t)}"><button class="qupth" data-act="qutype" data-v="${id}" aria-expanded="${open}"><span class="qcar">${open ? '-' : '+'}</span><b>${esc(k.t.name)}</b><small>${k.next ? qUpWhen(k.next) : ''}</small><em>${k.n}</em></button>
+    return `<div class="qupt" style="--c:${qColor(k.t)}"><button class="qupth" data-act="qutype" data-v="${id}" aria-expanded="${open}"><span class="qcar">${open ? '-' : '+'}</span><b>${esc(k.t.name)}</b><em title="${k.n} coming up">${k.n}</em><small>${k.next ? qUpWhen(k.next) : ''}</small></button>
       ${open ? `<div class="quptin">${k.kids.map(draw).join('')}${k.rp.length ? `<div class="qopl">${k.rp.map(qRepRow).join('')}</div>` : ''}${k.own.length ? qUpCut(id, k.own, x => `<div class="qopl">${x.map(y => qUpRow(y, 'in')).join('')}</div>`) : ''}</div>` : ''}</div>`; };
   return `<div class="qupbar">${[['soon', 'Soonest'], ['most', 'Most'], ['az', 'A to Z']].map(([v, n]) => `<button class="link${qUp.sort === v ? ' on' : ''}" data-act="qusort" data-v="${v}" aria-pressed="${qUp.sort === v}">${n}</button>`).join('')}<button class="link qupall" data-act="quall" data-k="${all ? 1 : ''}">${all ? 'Close all' : 'Open all'}</button></div>
     ${tree.map(draw).join('')}${lost.length ? `<div class="qopl">${lost.map(x => qUpRow(x)).join('')}</div>` : ''}`;

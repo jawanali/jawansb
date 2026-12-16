@@ -1569,3 +1569,7 @@ body.offmode #nTools{opacity:.35;pointer-events:none}
 div.qenrow{display:flex}div.qenrow>input{flex:1}
 .qenrow1>.qinew1{margin:0}.qenrow1{margin:8px 0 4px}
 .qenter{padding:0 14px;font-size:13px;flex:0 0 auto;min-height:36px;width:auto!important;margin:0!important}
+/* how many are coming up in a type: right beside its name, in its color */
+.qupth em{margin-left:0!important;order:0;font-style:normal;font-weight:700;font-size:13px;color:var(--ink)!important;border:2px solid var(--c);border-radius:11px;padding:0 7px;line-height:18px;align-self:center}
+/* a quest's own name (blank: its types name it) */
+.qnm input{width:100%;padding:6px 9px;font-size:14px}

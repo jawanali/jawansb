@@ -26,7 +26,7 @@ const qModeOf = l => ({running: 'now', due: l.noDue ? 'nodue' : 'due'})[qStateOf
 function qFormOpen(old, pre) {
   const o = old || {}, lk = (old && (qCfg().gmap || {})[old.id]) || {};
   qF = {type: qGet(o.type) ? o.type : pre.type || null, parts: (o.parts || []).map(p => qPart(qClone(p))), mode: old ? qModeOf(o) : pre.mode || (pre.done ? 'done' : 'auto'), was: old && qStateOf(old),
-    day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end && !o.dateOnly ? qHM(o.end) : pre.e || '', lh: 0, lm: 0, rec: [], guess: !!pre.guess, f: qClone(o.f), bonus: o.bonus || 0, of: o.of || pre.of || null,
+    day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end && !o.dateOnly ? qHM(o.end) : pre.e || '', lh: 0, lm: 0, rec: [], guess: !!pre.guess, f: qClone(o.f), bonus: o.bonus || 0, nm: o.nm || '', of: o.of || pre.of || null,
     start: o.start, running: qStateOf(o) === 'running' && !!old, saved: !!old && !old.draft && !!o.type, pubSet: !!old, g: pre.g || null, like: pre.like || [], all: !!pre.all, skip: new Set(), gt: lk.t, want: lk.want || '', find: pre.find || ''};
   qSetLen(qLenOf(o) || pre.len || 0);
   if (qF.mode !== 'now' && qF.s) {   // (both times known: that's its length; one and a length: the other)
@@ -160,7 +160,8 @@ function qLevelsHtml() {
         ${i === chain.length - 1 && i > 0 && !inside ? `<button type="button" class="link" data-act="qgmulti">+ Another ${esc(chain[i - 1].name)}</button>` : ''}</div>
       ${(x.fields || []).length ? `<div class="qlevf">${x.fields.map(f => qFieldHtml(f)).join('')}</div>` : ''}</div>`).join('')}
     <div class="qlev next"><small>TYPE ${n}</small><div class="qlevb">${kids.map(x => qTypeChip(x, inside ? 'qgpadd' : 'qgset')).join('')}${qAwayHtml(t, 'main')}${fresh('main')}</div>
-      ${qF.parts.length ? `<div class="qpts">${qF.parts.map(p => qPartHtml(p, fresh)).join('')}</div>` : ''}</div>`;
+      ${qF.parts.length ? `<div class="qpts">${qF.parts.map(p => qPartHtml(p, fresh)).join('')}</div>` : ''}</div>
+    ${t ? `<div class="qlev qnm"><small>NAME</small><input data-ew="nm" value="${esc(qF.nm || '')}" placeholder="${esc(t.name)}" maxlength="80" autocomplete="off" title="Leave it blank to go by its types"></div>` : ''}`;
 }
 function qPartHtml(p, fresh) {
   const own = qPartOwn(p), last = own[own.length - 1], kids = last ? qKids(last.id).filter(x => !x.archived) : [], w = qWhen(), timed = p.at && (w.state === 'running' || !w.dateOnly);
@@ -218,7 +219,7 @@ const qFieldsOut = (fds, vals) => { const f = {}; fds.forEach(fd => { let v = va
 const qPartsOut = () => qF.parts.map(p => ({k: p.k, type: p.type, done: p.done, at: p.at, min: p.min, f: qFieldsOut(qPartOwn(p).flatMap(x => x.fields || []), p.f), note: p.note || undefined}));
 // the quest as it stands in the form
 function qFormItem() {
-  qFormRead(); const w = qWhen(), fds = qFields(qFT()), l = {type: qF.type || undefined, name: undefined, parts: qPartsOut()};
+  qFormRead(); const w = qWhen(), fds = qFields(qFT()), l = {type: qF.type || undefined, name: undefined, nm: (qF.nm || '').trim() || undefined, parts: qPartsOut()};
   return {...l, ...qStamp(l), day: w.noDue ? qDay(w.start) : qDay(w.start), start: w.start.toISOString(), end: w.end ? w.end.toISOString() : null, dateOnly: w.dateOnly || undefined, noDue: w.noDue || undefined,
     len: w.len || undefined, minutes: w.minutes || undefined, bonus: +qF.bonus || undefined, state: w.state, worked: qF.mode === 'worked' || undefined, f: qFieldsOut(fds, qF.f), tags: qTagsOut(fds, qF.f), of: qF.of || undefined};
 }
