@@ -1563,3 +1563,9 @@ body > #nOffBar{position:fixed;top:0;left:0;right:0;z-index:200}
 #nOffPg #nOffEd{flex:1;overflow:auto;max-width:760px;width:100%;margin:0 auto;font-size:17px;color:#e6e6ea}
 #nOffPg .ql-editor{min-height:100%;padding:24px 20px 40vh}
 body.offmode #nTools{opacity:.35;pointer-events:none}
+
+/* the ADD button beside a box that takes a name and Enter (phones often have no Enter key) */
+.qenrow{display:inline-flex;align-items:stretch;gap:6px;max-width:100%}.qenrow>input{min-width:0}
+div.qenrow{display:flex}div.qenrow>input{flex:1}
+.qenrow1>.qinew1{margin:0}.qenrow1{margin:8px 0 4px}
+.qenter{padding:0 14px;font-size:13px;flex:0 0 auto;min-height:36px;width:auto!important;margin:0!important}

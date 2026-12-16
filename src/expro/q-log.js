@@ -153,7 +153,7 @@ const qTypeChip = (t, act, inner = '') => `<button type="button" class="chip" st
 function qLevelsHtml() {
   const t = qFT(), chain = qChain(t), n = chain.length + 1, inside = qFInside(), kids = qKids(qF.type).filter(x => !x.archived);
   const recent = []; if (!t) qLogs().sort((a, b) => (b.logged || '').localeCompare(a.logged || '')).some(l => { const x = qGet(l.type); if (x && x.parent && !recent.includes(x)) recent.push(x); return recent.length >= 6; });
-  const fresh = k => qF.nw === k ? `<input class="qnew" data-qnew="${k}" placeholder="New type, then Enter" maxlength="40" autocomplete="off" list="qNames"><datalist id="qNames">${[...new Set(qTypes().filter(x => !x.archived).map(x => x.name))].sort().map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : `<button type="button" class="link" data-act="qgnew" data-v="${k}">+ New type</button>`;
+  const fresh = k => qF.nw === k ? `<span class="qenrow"><input enterkeyhint="done" class="qnew" data-qnew="${k}" placeholder="New type, then Enter" maxlength="40" autocomplete="off" list="qNames">${Q_ENTER}</span><datalist id="qNames">${[...new Set(qTypes().filter(x => !x.archived).map(x => x.name))].sort().map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : `<button type="button" class="link" data-act="qgnew" data-v="${k}">+ New type</button>`;
   return `${t ? '' : `<div class="qfind"><input id="qTFind" placeholder="Find a type" value="${esc(qF.find)}" autocomplete="off" spellcheck="false"><div class="qsug" id="qTFound">${qFindHtml()}</div></div>
       ${recent.length ? `<div class="qlev"><small>RECENT</small><div class="qlevb">${recent.map(x => qTypeChip(x, 'qgset')).join('')}</div></div>` : ''}`}
     ${chain.map((x, i) => `<div class="qlev" style="--c:${qColor(x)}"><small>TYPE ${i + 1}</small><div class="qlevb">${qTypeChip(x, 'qgcut', ' <span class="x">x</span>')}<button type="button" class="ib qgear" data-act="qggear" data-v="${x.id}" title="${esc(x.name)}: settings" aria-label="Settings">${Q_GEAR}</button>
@@ -188,7 +188,7 @@ function qFieldHtml(fd, vals = qF.f, at = '') {
     const l = v || [], known = fd.kind === 'tags' ? qTagValues(fd) : fd.options || [];
     return `<div class="qfield">${lab}<div class="qchips">${l.map((x, i) => `<span class="chip ${fd.kind === 'tags' ? 'tchip' : ''}">${esc(x)}<button type="button" class="x" data-act="qgmx" data-k="${id}" data-v="${i}" aria-label="Remove">x</button></span>`).join('')}
       ${known.filter(o => !l.includes(o)).slice(0, 24).map(o => `<button type="button" class="tag qopt" data-act="qgmadd" data-k="${id}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>
-      <input data-qm="${id}" placeholder="${fd.kind === 'tags' ? 'Add a tag, then Enter' : 'Add one, then Enter'}" autocomplete="off"></div>`;
+      <div class="qenrow"><input enterkeyhint="done" data-qm="${id}" placeholder="${fd.kind === 'tags' ? 'Add a tag, then Enter' : 'Add one, then Enter'}" autocomplete="off">${Q_ENTER}</div></div>`;
   }
   if (fd.kind === 'sets') {
     const l = v && v.length ? v : [{w: '', r: ''}];

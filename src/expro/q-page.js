@@ -35,7 +35,7 @@ function qTypeRow(t, d, big, flat) {
       <button class="qltn" data-act="${big ? 'qltype' : 'qlpick'}" data-v="${t.id}" title="${esc(qPath(t))}${qShared(t) ? esc(' (also in ' + qWheres(qSame(t).filter(x => x.id !== t.id)) + ')') : ''}"><span class="qsw" style="background:${qColor(t)}"></span><b${qShared(t) ? ' class="qsh"' : ''}>${esc(flat ? qPath(t) : t.name)}</b><small>${big && kids.length && !open ? `${qUnder(t.id).size - 1} inside${L.length ? ' · ' : ''}` : ''}${L.length ? `${L.length}${last ? ', ' + qFmt(last, {month: 'short', day: 'numeric'}) : ''}` : ''}</small></button>
       <button class="ib qgear" data-act="qltype" data-v="${t.id}" title="${esc(t.name)}: settings" aria-label="Settings">${Q_GEAR}</button></div>
     ${on ? `<div class="qlact"><button class="go2" data-act="qllog" data-v="${t.id}">LOG IT</button><button class="go2" data-act="qlstart" data-v="${t.id}">START NOW</button><button class="go2" data-act="qlplan" data-v="${t.id}">PLAN IT</button><button class="go2" data-act="qlhist" data-v="${t.id}">HISTORY</button><button class="link" data-act="qlnewt" data-v="${t.id}">+ Type inside</button>${qShared(t) ? `<small class="mute">Also in ${esc(qWheres(qSame(t).filter(x => x.id !== t.id)))}</small>` : ''}</div>` : ''}
-    ${open ? `<div class="qlin">${kids.map(x => qTypeRow(x, d + 1, big)).join('')}${big ? `<div class="qladd qladdin">${qNewIn === t.id ? `<input class="qinew" data-qin="${t.id}" placeholder="Inside ${esc(t.name)}, then Enter" maxlength="40" autocomplete="off" list="qNamesL">` : `<button class="link" data-act="qlin" data-v="${t.id}">+ Inside ${esc(t.name)}</button>`}</div>` : ''}</div>` : ''}</div>`;
+    ${open ? `<div class="qlin">${kids.map(x => qTypeRow(x, d + 1, big)).join('')}${big ? `<div class="qladd qladdin">${qNewIn === t.id ? `<span class="qenrow"><input enterkeyhint="done" class="qinew" data-qin="${t.id}" placeholder="Inside ${esc(t.name)}, then Enter" maxlength="40" autocomplete="off" list="qNamesL">${Q_ENTER}</span>` : `<button class="link" data-act="qlin" data-v="${t.id}">+ Inside ${esc(t.name)}</button>`}</div>` : ''}</div>` : ''}</div>`;
 }
 
 /* --- history: a type (and everything under it) across the dates --- */
@@ -163,7 +163,7 @@ function renderExpro() {
     el.innerHTML = `<div class="qpage qsetup${first ? ' qfirst' : ''}">${first ? '' : top}<h2>${first ? 'Start with your types' : 'Your types'}</h2>
       <p class="mute">Type 1 is the broadest, and each one opens into narrower ones, as deep as you like. Something that belongs in two places can be in both: use the same name.</p>
       ${first ? `<p class="qeg">${egs.map((n, i) => `<span class="chip" style="--k:${i}">${n}</span>`).join('')}</p>` : ''}
-      <input class="qinew qinew1" data-qin="" placeholder="${first ? 'Your first Type 1' : 'Another Type 1'}, then Enter" maxlength="40" autocomplete="off" list="qNamesL">
+      <div class="qenrow qenrow1"><input enterkeyhint="done" class="qinew qinew1" data-qin="" placeholder="${first ? 'Your first Type 1' : 'Another Type 1'}, then Enter" maxlength="40" autocomplete="off" list="qNamesL">${Q_ENTER}</div>
       <datalist id="qNamesL">${[...new Set(qTypes().filter(x => !x.archived).map(x => x.name))].sort().map(x => `<option value="${esc(x)}">`).join('')}</datalist>
       ${first ? '' : `<div class="qlibbig">${qLibHtml(true)}</div><div class="xlbtns"><button class="go" data-act="qpsetup">DONE</button><button class="go2" data-act="qvnew">+ NEW VIDEO GAME</button></div>`}</div>${sheets}`;
     return;
@@ -205,6 +205,15 @@ document.addEventListener('click', ev => {
   if (a === 'qlstart') return openModal('e', null, {type: v, mode: 'now'});
   if (a === 'qlplan') return openModal('e', null, {type: v, day: qShift(qToday(), 1), mode: 'due'});
 });
+// phones: their keyboards often show Next instead of Enter, so the boxes that take a name and Enter have an ADD button beside them that does the same
+const Q_ENTER = '<button type="button" class="go qenter">ADD</button>';
+document.addEventListener('pointerdown', ev => { if (ev.target.closest && ev.target.closest('.qenter')) ev.preventDefault(); });   // (the box keeps focus, so the keyboard stays up)
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('.qenter'); if (!b) return;
+  const i = b.parentElement.querySelector('input'); if (!i) return;
+  ev.preventDefault(); ev.stopPropagation(); i.focus();
+  i.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+}, true);
 // setting up: type a name, Enter, and the box stays for the next one
 const qInFocus = () => { const i = document.querySelector(`[data-qin="${qNewIn}"]`); if (i) i.focus(); };
 document.addEventListener('keydown', async ev => {
