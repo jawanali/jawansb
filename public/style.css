@@ -1585,3 +1585,6 @@ div.qenrow{display:flex}div.qenrow>input{flex:1}
 /* a type you could pick (faded) next to the ones you have (full, with x) */
 .qlevb .chip.qoff{opacity:.45}.qlevb .chip.qoff:hover{opacity:.8}
 .qpt>small{display:block;font-size:11px;letter-spacing:.06em;color:var(--mute);margin-bottom:4px}
+/* the type picker: a box on top, the types you could pick under it */
+.qpk{margin-top:2px}.qpk .qenrow{display:flex;width:100%;margin-bottom:6px}.qpk .qpkin{flex:1;width:auto;max-width:none;padding:7px 10px;font-size:14px}
+.qpk .qlevb{align-items:center}.qpkall{font-size:12px;color:var(--mute)}.qpkmk{font-weight:600}
