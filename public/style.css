@@ -1582,3 +1582,6 @@ div.qenrow{display:flex}div.qenrow>input{flex:1}
 .etn i{width:10px;height:11px;margin:-8px 4px 0 -12px;border-left:1.5px solid currentColor;border-bottom:1.5px solid currentColor;opacity:.4;flex:none}
 .entry .etree .chip{font-size:12px!important;font-weight:600;padding:1px 7px;opacity:.75}
 .entry .etree .etn.on .chip{opacity:1;outline:2px solid currentColor;outline-offset:1px}
+/* a type you could pick (faded) next to the ones you have (full, with x) */
+.qlevb .chip.qoff{opacity:.45}.qlevb .chip.qoff:hover{opacity:.8}
+.qpt>small{display:block;font-size:11px;letter-spacing:.06em;color:var(--mute);margin-bottom:4px}

@@ -104,10 +104,10 @@ async function qDel(ids, msg) {
 const qValText = (f, v) => f.kind === 'sets' ? v.map(s => `${s.w}${s.w !== '' && s.r !== '' ? 'x' : ''}${s.r}`).join(', ') : [].concat(v).join(', ') + (f.unit ? ' ' + f.unit : '');
 const qTagsOut = (fds, vals) => { const out = {}; fds.filter(f => f.kind === 'tags').forEach(f => { const v = (vals || {})[f.id]; if (v && v.length) out[f.name] = [...(out[f.name] || []), ...v]; }); return Object.keys(out).length ? out : undefined; };
 function qStamp(l) {
-  const t = qGet(l.type), chain = qChain(t), above = new Set(chain.map(x => x.id)), tc = {};
+  const t = qGet(l.type), chain = qChain(t), above = new Set(chain.map(x => x.id)), tc = {}, ends = [];
   const parts = (l.parts || []).map(p => {
     const c = qGet(p.type) ? qChain(qGet(p.type)) : chain, own = c.filter(x => !above.has(x.id)), fds = own.flatMap(x => x.fields || []);
-    own.forEach(x => { tc[x.name] = qColor(x); });
+    own.forEach(x => { tc[x.name] = qColor(x); }); if (own.length) ends.push(own[own.length - 1]);
     return {...p, path: c.map(x => x.name), label: own.length ? own.map(x => x.name).join(' / ') : p.label || 'Item',
       vals: fds.filter(f => p.f && p.f[f.id] != null && f.kind !== 'tags').map(f => qValText(f, p.f[f.id])).join(', ') || undefined, tags: qTagsOut(fds, p.f)};
   });
@@ -115,7 +115,7 @@ function qStamp(l) {
   // (the ones that sit in several places, by name: EXP can then show them across all of them)
   const sh = [...new Set([...chain, ...parts.flatMap(p => qChain(qGet(p.type)))].filter(qShared).map(x => x.name))];
   chain.forEach(x => { tc[x.name] = qColor(x); });
-  return {type: t.id, path: chain.map(x => x.name), types: chain.map(x => x.name), tc, title: l.nm || (chain.find(x => x.id === l.nmT) || t).name, drain: qDrain(t) || undefined, sh: sh.length ? sh : undefined, parts: parts.length ? parts : undefined};
+  return {type: t.id, path: chain.map(x => x.name), types: chain.map(x => x.name), tc, title: l.nm || (p => (p.length ? p : ends.length ? ends : [t]).map(x => x.name).join(' & '))([...chain, ...ends].filter(x => [].concat(l.nmT || []).includes(x.id))), drain: qDrain(t) || undefined, sh: sh.length ? sh : undefined, parts: parts.length ? parts : undefined};
 }
 // quests whose stamped names or colors are out of date (after a type was renamed, moved or recolored)
 const qRestamp = () => all.filter(x => !x.kind && x.type && qGet(x.type)).map(l => { const n = {...l, ...qStamp(l)}; return JSON.stringify(n) === JSON.stringify(l) ? null : n; }).filter(Boolean);
