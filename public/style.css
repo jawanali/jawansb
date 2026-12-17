@@ -1573,3 +1573,12 @@ div.qenrow{display:flex}div.qenrow>input{flex:1}
 .qupth em{margin-left:0!important;order:0;font-style:normal;font-weight:700;font-size:13px;color:var(--ink)!important;border:2px solid var(--c);border-radius:11px;padding:0 7px;line-height:18px;align-self:center}
 /* a quest's own name (blank: its types name it) */
 .qnm input{width:100%;padding:6px 9px;font-size:14px}
+
+.qnm .qlevb input{flex:1 1 140px;min-width:0;width:auto;padding:5px 8px;font-size:13px}
+/* a quest on EXP: its title, then the little tree of its types */
+.etypes{display:block}.etitle{margin:0 0 6px;font-size:22px;line-height:1.2;font-weight:700;color:inherit}
+.etree{display:flex;flex-direction:column;gap:3px}
+.etn{display:flex;align-items:center;padding-left:calc(var(--i) * 16px)}
+.etn i{width:10px;height:11px;margin:-8px 4px 0 -12px;border-left:1.5px solid currentColor;border-bottom:1.5px solid currentColor;opacity:.4;flex:none}
+.entry .etree .chip{font-size:12px!important;font-weight:600;padding:1px 7px;opacity:.75}
+.entry .etree .etn.on .chip{opacity:1;outline:2px solid currentColor;outline-offset:1px}

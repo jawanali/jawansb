@@ -115,7 +115,7 @@ function qStamp(l) {
   // (the ones that sit in several places, by name: EXP can then show them across all of them)
   const sh = [...new Set([...chain, ...parts.flatMap(p => qChain(qGet(p.type)))].filter(qShared).map(x => x.name))];
   chain.forEach(x => { tc[x.name] = qColor(x); });
-  return {type: t.id, path: chain.map(x => x.name), types: chain.map(x => x.name), tc, title: l.nm || t.name, drain: qDrain(t) || undefined, sh: sh.length ? sh : undefined, parts: parts.length ? parts : undefined};
+  return {type: t.id, path: chain.map(x => x.name), types: chain.map(x => x.name), tc, title: l.nm || (chain.find(x => x.id === l.nmT) || t).name, drain: qDrain(t) || undefined, sh: sh.length ? sh : undefined, parts: parts.length ? parts : undefined};
 }
 // quests whose stamped names or colors are out of date (after a type was renamed, moved or recolored)
 const qRestamp = () => all.filter(x => !x.kind && x.type && qGet(x.type)).map(l => { const n = {...l, ...qStamp(l)}; return JSON.stringify(n) === JSON.stringify(l) ? null : n; }).filter(Boolean);

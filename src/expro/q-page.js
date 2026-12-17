@@ -85,11 +85,11 @@ function qUpRow(x, how) {
   const n = (x.parts || []).length, adds = qStateOf(x) === 'running' && qKids(x.type).length, open = qOpenKids.has(x.id) || (adds && !qOpenShut.has(x.id));
   const m = qLogs().filter(y => y.of === x.id && qStateOf(y) === 'done').reduce((s, y) => s + (y.minutes || 0), 0);
   const when = how === 'day' ? (x.dateOnly ? '' : qClock(qLogMin(x))) : how === 'nd' ? 'since ' + qFmt(x.day, {month: 'short', day: 'numeric'}) : qUpWhen(x);
-  const own = x.nm || (x.parts || []).map(p => p.label).filter(Boolean).join(', ');   // its name, or else what's inside it
-  const more = [how === 'in' || !own || x.nm ? '' : esc(own), esc(qNote(x) || qGName1(x)), how !== 'in' && (x.path || []).length > (x.nm ? 0 : 1) ? esc(x.path.slice(0, x.nm ? undefined : -1).join(' / ')) : '', how === 'in' && qPast(x) ? 'not marked done' : '', n ? `${qPartsDone(x)} of ${n} done` : '', m ? dur(m) + ' so far' : '', x.bonus ? `+${x.bonus} EXP bonus` : ''];
+  const inn = (x.parts || []).map(p => p.label).filter(Boolean).join(', ');   // what's inside it
+  const more = [esc(inn), esc(qNote(x) || qGName1(x)), how !== 'in' && (x.path || []).length > 1 ? esc(x.path.slice(0, -1).join(' / ')) : '', how === 'in' && qPast(x) ? 'not marked done' : '', n > 1 ? `${qPartsDone(x)} of ${n} done` : '', m ? dur(m) + ' so far' : '', x.bonus ? `+${x.bonus} EXP bonus` : ''];
   return `<div class="qop ${qStateOf(x)}${qPast(x) ? ' over' : ''}${qNoDue(x) ? ' nd' : ''}" style="--c:${qColorOfLog(x)}" draggable="true" data-qlog="${x.id}">
       <button class="qtickb" data-act="qcdone" data-v="${x.id}" title="Done" aria-label="Mark ${esc(x.title)} done"></button>
-      <button class="qopn" data-act="qcedit" data-v="${x.id}"><b>${how === 'in' ? esc(own) || when : esc(x.title)}</b><small>${[how === 'in' && !own ? '' : when, ...more].filter(Boolean).join(' · ')}</small></button>
+      <button class="qopn" data-act="qcedit" data-v="${x.id}"><b>${esc(x.title)}</b><small>${[when, ...more].filter(Boolean).join(' · ')}</small></button>
       ${n || adds ? `<button class="qcar" data-act="qotog" data-v="${x.id}" data-k="${open ? 1 : ''}" aria-label="${open ? 'Hide' : 'Show'} what's inside">${open ? '-' : '+'}</button>` : ''}</div>
       ${open ? `<div class="qopkids">${qPartsHtml(x)}${qAddHtml(x)}</div>` : ''}`;
 }

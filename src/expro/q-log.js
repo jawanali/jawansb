@@ -2,7 +2,7 @@
    this fills in the rest, on EXP and EXPRO alike. A quest has no title: picking its types is all there is to it.
    - TYPES, level by level: pick Type 1, then Type 2 and so on. Each level shows its own fields right under it. Or type any
      type's name in the search box to land on it with everything above it filled in. "+ New" makes a type on the spot.
-   - INSIDE: once a quest is saved (or after "+ Another"), the next level's types are added inside it, as many as you like,
+   - INSIDE: only after "+ Another" (picking a deeper type otherwise just makes it the quest's type), the next level's types are added inside it, as many as you like,
      each with its own fields, time and notes: start Lift at 2, add Bench at 2:15 and Squat at 2:40.
    - WHEN: the times say what it is (future = due, past = done), or say it yourself: Start now, Due, No due date, Worked on, Done.
      Start, end and length: any two give the third. Clear what you don't know; a length with no times is a quest on that date.
@@ -19,16 +19,18 @@ const qFT = () => qGet(qF && qF.type);
 // the levels a part adds below the quest's own types
 const qPartOwn = p => { const up = new Set(qChain(qFT()).map(t => t.id)); return qChain(qGet(p.type)).filter(t => !up.has(t.id)); };
 // the next level's types go inside the quest (rather than deeper into its own path) once it's saved or has something inside
-const qFInside = () => !!qFT() && (qF.parts.length > 0 || qF.saved);
+const qFInside = () => !!qFT() && qF.parts.length > 0;   // (only after "+ Another": otherwise picking the next level's type makes it the quest's type)
 
 // a quest's status as the form's buttons
 const qModeOf = l => ({running: 'now', due: l.noDue ? 'nodue' : 'due'})[qStateOf(l)] || (l.worked ? 'worked' : 'done');
 function qFormOpen(old, pre) {
   const o = old || {}, lk = (old && (qCfg().gmap || {})[old.id]) || {};
   qF = {type: qGet(o.type) ? o.type : pre.type || null, parts: (o.parts || []).map(p => qPart(qClone(p))), mode: old ? qModeOf(o) : pre.mode || (pre.done ? 'done' : 'auto'), was: old && qStateOf(old),
-    day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end && !o.dateOnly ? qHM(o.end) : pre.e || '', lh: 0, lm: 0, rec: [], guess: !!pre.guess, f: qClone(o.f), bonus: o.bonus || 0, nm: o.nm || '', of: o.of || pre.of || null,
+    day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end && !o.dateOnly ? qHM(o.end) : pre.e || '', lh: 0, lm: 0, rec: [], guess: !!pre.guess, f: qClone(o.f), bonus: o.bonus || 0, nm: o.nm || '', nmT: o.nmT || '', of: o.of || pre.of || null,
     start: o.start, running: qStateOf(o) === 'running' && !!old, saved: !!old && !old.draft && !!o.type, pubSet: !!old, g: pre.g || null, like: pre.like || [], all: !!pre.all, skip: new Set(), gt: lk.t, want: lk.want || '', find: pre.find || ''};
   qSetLen(qLenOf(o) || pre.len || 0);
+  { const p = qF.parts.length === 1 && qF.parts[0], pt = p && qGet(p.type);   // one bare type inside it (how a deeper type used to get added): it's the quest's type
+    if (pt && pt.parent === qF.type && !Object.keys(p.f || {}).length && !p.note && !p.min) { qF.type = pt.id; qF.parts = []; } }
   if (qF.mode !== 'now' && qF.s) {   // (both times known: that's its length; one and a length: the other)
     if (qF.e) qSetLen(old && o.end && !o.dateOnly ? Math.floor(+new Date(o.end) / 6e4) - Math.floor(+new Date(o.start) / 6e4) : qWrap(qHMmin(qF.e) - qHMmin(qF.s)));
     else if (qLen()) qF.e = qHMof(qHMmin(qF.s) + qLen());
@@ -161,7 +163,8 @@ function qLevelsHtml() {
       ${(x.fields || []).length ? `<div class="qlevf">${x.fields.map(f => qFieldHtml(f)).join('')}</div>` : ''}</div>`).join('')}
     <div class="qlev next"><small>TYPE ${n}</small><div class="qlevb">${kids.map(x => qTypeChip(x, inside ? 'qgpadd' : 'qgset')).join('')}${qAwayHtml(t, 'main')}${fresh('main')}</div>
       ${qF.parts.length ? `<div class="qpts">${qF.parts.map(p => qPartHtml(p, fresh)).join('')}</div>` : ''}</div>
-    ${t ? `<div class="qlev qnm"><small>NAME</small><input data-ew="nm" value="${esc(qF.nm || '')}" placeholder="${esc(t.name)}" maxlength="80" autocomplete="off" title="Leave it blank to go by its types"></div>` : ''}`;
+    ${t ? `<div class="qlev qnm"><small>TITLE</small><div class="qlevb">${chain.map(x => `<button type="button" class="tag${!(qF.nm || '').trim() && (qChain(t).some(y => y.id === qF.nmT) ? qF.nmT : t.id) === x.id ? ' on' : ''}" data-act="qgnmt" data-v="${x.id}">${esc(x.name)}</button>`).join('')}
+      <input data-ew="nm" value="${esc(qF.nm || '')}" placeholder="Or your own" maxlength="80" autocomplete="off"></div></div>` : ''}`;
 }
 function qPartHtml(p, fresh) {
   const own = qPartOwn(p), last = own[own.length - 1], kids = last ? qKids(last.id).filter(x => !x.archived) : [], w = qWhen(), timed = p.at && (w.state === 'running' || !w.dateOnly);
@@ -219,7 +222,7 @@ const qFieldsOut = (fds, vals) => { const f = {}; fds.forEach(fd => { let v = va
 const qPartsOut = () => qF.parts.map(p => ({k: p.k, type: p.type, done: p.done, at: p.at, min: p.min, f: qFieldsOut(qPartOwn(p).flatMap(x => x.fields || []), p.f), note: p.note || undefined}));
 // the quest as it stands in the form
 function qFormItem() {
-  qFormRead(); const w = qWhen(), fds = qFields(qFT()), l = {type: qF.type || undefined, name: undefined, nm: (qF.nm || '').trim() || undefined, parts: qPartsOut()};
+  qFormRead(); const w = qWhen(), fds = qFields(qFT()), l = {type: qF.type || undefined, name: undefined, nm: (qF.nm || '').trim() || undefined, nmT: qF.nmT && qF.nmT !== qF.type && qChain(qFT()).some(x => x.id === qF.nmT) ? qF.nmT : undefined, parts: qPartsOut()};
   return {...l, ...qStamp(l), day: w.noDue ? qDay(w.start) : qDay(w.start), start: w.start.toISOString(), end: w.end ? w.end.toISOString() : null, dateOnly: w.dateOnly || undefined, noDue: w.noDue || undefined,
     len: w.len || undefined, minutes: w.minutes || undefined, bonus: +qF.bonus || undefined, state: w.state, worked: qF.mode === 'worked' || undefined, f: qFieldsOut(fds, qF.f), tags: qTagsOut(fds, qF.f), of: qF.of || undefined};
 }
@@ -280,6 +283,7 @@ document.addEventListener('click', ev => {
   else if (a === 'qgclr') { qF[v] = ''; qTouch(v); }
   // types
   else if (a === 'qgset') qTypeSet(v);
+  else if (a === 'qgnmt') { qF.nmT = v; qF.nm = ''; }   // which of its types is its title (or your own, typed)
   else if (a === 'qgcut') { const up = (qGet(v) || {}).parent || null; if (up) qTypeSet(up); else { qF.type = null; qF.saved = false; } }
   else if (a === 'qggear') return qTypeOpen(v, () => qFormDraw());
   else if (a === 'qgall') qF.all = !!v;

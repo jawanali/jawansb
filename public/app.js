@@ -325,7 +325,9 @@ const typesFirst = e => { const o = orderOf(e); return e.order && !e.order.inclu
 // movable = in "Edit preview card": each part is wrapped with a ⠿ handle so you can drag it up or down on the card
 const card = (e, pv, movable) => {
   const s = new Date(e.start), en = e.end && new Date(e.end), tm = x => x.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}), x = expOf(e);
-  const types = tagsOf(e, 'types').length ? `<div class="types">${prefixes(pathOf(e)).map(p => typeChip(e, p)).join('')}</div>` : '';
+  // its title big (its deepest type, the type you picked, or your own), and under it a little tree of its types, the title's own one marked
+  const tp = prefixes(pathOf(e)), tl = e.title || (pathOf(e).slice(-1)[0] || '');
+  const types = tagsOf(e, 'types').length ? `<div class="types etypes"><h3 class="etitle">${esc(tl)}</h3><div class="etree">${tp.map((p, i) => `<div class="etn${!e.nm && p[p.length - 1] === tl ? ' on' : ''}" style="--i:${i}">${i ? '<i></i>' : ''}${typeChip(e, p)}</div>`).join('')}</div></div>` : '';
   const inside = (e.parts || []).length ? `<ul class="eparts">${e.parts.map(p => `<li class="${p.done ? 'done' : ''}"><b>${esc(p.label || p.name || '')}</b>${[p.min ? dur(p.min) : '', p.vals, ...Object.values(p.tags || {}).map(v => v.join(', ')), p.note].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</li>`).join('')}</ul>` : '';
   const tg = Object.entries(e.tags || {}).filter(([, v]) => v && v.length);   // tag fields: {"People": ["Sam"], "Location": ["Home"]}
   const ptags = tg.map(([n, v]) => `<span class="grp"><em>${esc(n.toLowerCase())}</em>${v.map(t => `<span class="chip tchip">${esc(t)}</span>`).join('')}</span>`).join('');
