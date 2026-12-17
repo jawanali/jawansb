@@ -14,7 +14,7 @@
        Right-clicking a blank line (or words you just typed) finds a tag by its name or by words inside it and puts it
        inside this tag, right there.
    Older data: passages once had their own edited copy (cur); nFoldBack puts those words back into the Dochub (keeping the old copy as was).
-   - Sidebar: the Dochub, then tags by level (highest first), most recent, or A to Z. Drag words onto a tag to tag them,
+   - Sidebar: the Dochub, then tags by level (highest first; within one, the latest changed first), most recent, or A to Z. Drag words onto a tag to tag them,
      a tag onto a tag to put it inside, a tag onto a level to set it. --- */
 
 const N_HUB = 'nhub', N_STEP = 28;
@@ -429,15 +429,15 @@ function nTagsHtml() {
   const ts = nTags();
   const bar = `<div class="nsorts">${[['level', 'Level'], ['recent', 'Recent'], ['az', 'A to Z']].map(([k, l]) => `<button class="${nSort === k ? 'on' : ''}" data-act="nsort" data-v="${k}">${l}</button>`).join('')}<button class="nadd" data-act="ngather">${nGath ? 'Stop gathering' : 'Gather'}</button><button class="nadd2" data-act="nnewtag">+ Tag</button></div>`;
   if (!ts.length) return bar + '<p class="nnone">No tags yet. Select words and press Shift+Enter.</p>';
+  const last = t => nSnips().filter(s => s.tags.includes(t.id)).reduce((m, s) => s.created > m ? s.created : m, t.updated || t.created || '');   // last changed: the tag itself, or words tagged with it
   if (nSort === 'level') {
     const by = new Map(); ts.forEach(t => { const l = nLevel(t); by.set(l, [...(by.get(l) || []), t]); });
     let html = '';
-    for (let l = Math.max(...by.keys()) + 1; l >= 1; l--) { const g = (by.get(l) || []).sort((a, b) => nTagName(a).localeCompare(nTagName(b)));
+    for (let l = Math.max(...by.keys()) + 1; l >= 1; l--) { const g = (by.get(l) || []).sort((a, b) => last(b).localeCompare(last(a)));   // (within a level: the latest changed first)
       html += `<div class="nlvl${g.length ? '' : ' empty'}" data-drop="level" data-v="${l}">Level ${l}</div>${g.map(t => nTagRow(t)).join('')}`; }
     return bar + html;
   }
   if (nSort === 'recent') {
-    const last = t => nSnips().filter(s => s.tags.includes(t.id)).reduce((m, s) => s.created > m ? s.created : m, t.updated || t.created || '');
     return bar + ts.sort((a, b) => last(b).localeCompare(last(a))).map(t => nTagRow(t)).join('');
   }
   const tree = (t, d, seen) => seen.has(t.id) ? '' : nTagRow(t, 10 + d * 14) + nKids(t.id).sort((a, b) => nTagName(a).localeCompare(nTagName(b))).map(k => tree(k, d + 1, new Set([...seen, t.id]))).join('');
