@@ -386,7 +386,7 @@ function nRelHtml(t) {
   const up = [...(t.parents || []), ...sh.up].map(id => all.find(x => x.id === id)).filter(Boolean).sort(byLv);
   const on = [...(nView && nView.tag === t.id ? nView.segs.filter(x => x.kid).sort((a, b) => a.vs - b.vs).map(x => all.find(y => y.id === x.kid)).filter(Boolean) : nKids(t.id)),
     ...sh.down.map(id => all.find(x => x.id === id)).filter(Boolean).sort(byLv)];
-  return up.length || on.length ? `<div class="nrel">${up.length ? `<span><small>Inside</small>${up.map(x => nRelChip(x, 'nopen')).join('')}</span>` : ''}${on.length ? `<span><small>Holds</small>${on.map(x => nRelChip(x, 'nrefgo')).join('')}</span>` : ''}</div>` : '';
+  return `<div class="nrel"><button class="nminib" data-act="nmini" aria-label="Where it sits on the map" aria-expanded="false">${N_MINI}Map</button>${up.length ? `<span><small>Inside</small>${up.map(x => nRelChip(x, 'nopen')).join('')}</span>` : ''}${on.length ? `<span><small>Holds</small>${on.map(x => nRelChip(x, 'nrefgo')).join('')}</span>` : ''}</div>`;
 }
 
 /* --- moving lines on a tag's page by dragging the handle at their left --- */
@@ -751,10 +751,10 @@ function nMapDraw() {
   a.querySelector('.nmapv').scrollLeft = 0;
   if (nMapPop) nMapPreview(nMapPop);
 }
-function nMapLayout(box) {
-  const ts = nTags(); if (!ts.length) return null;
+function nMapLayout(box, only) {   // only: just these tags (a set of ids)
+  const ts = nTags().filter(t => !only || only.has(t.id)); if (!ts.length) return null;
   const ctx = document.createElement('canvas').getContext('2d'); ctx.font = '600 13px system-ui, -apple-system, sans-serif';
-  const node = new Map(ts.map(t => [t.id, {t, l: nLevel(t), n: nCount(t.id), up: (t.parents || []).filter(p => ts.some(x => x.id === p)), down: nKids(t.id).map(k => k.id)}]));
+  const node = new Map(ts.map(t => [t.id, {t, l: nLevel(t), n: nCount(t.id), up: (t.parents || []).filter(p => ts.some(x => x.id === p)), down: nKids(t.id).map(k => k.id).filter(k => !only || only.has(k))}]));
   node.forEach(d => { const sh = nShared(d.t.id); d.sdown = sh.down.filter(id => node.has(id)); d.up = [...d.up, ...sh.up.filter(id => node.has(id))]; d.down = [...d.down, ...d.sdown]; });   // (tags that share passages: tied too, drawn dashed)
   node.forEach(d => { d.words = nTagWords(d.t.id); d.s = Math.min(2.1, 0.85 + 0.38 * Math.log10(1 + d.words));   // (bigger the more words it holds)
     d.h = Math.round(30 * d.s); d.w = Math.ceil((ctx.measureText(nTagName(d.t)).width + 24 + (d.n ? String(d.n).length * 7 + 10 : 0) + 38) * d.s); });
@@ -836,3 +836,50 @@ document.addEventListener('mouseover', ev => {
   svg.querySelectorAll('.nmn').forEach(n => n.classList.toggle('lit', lit.has(n.dataset.v)));
   svg.querySelectorAll('.nme').forEach(e => e.classList.toggle('lit', lit.has(e.dataset.a) && lit.has(e.dataset.b)));
 });
+
+/* --- the mini map: point at Map (beside Inside and Holds, under a tag's name) to see where this tag sits. On top, the tags
+       it's inside, all the way up, and the tags inside it, drawn like the map; under that the whole map, small, with the same
+       tags lit. Pointing at a tag traces its lines in both; clicking opens it. It only reads: nothing is saved from here. --- */
+const N_MINI = '<svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M7 4.2 3 9.8M7 4.2l4 5.6"/><circle cx="7" cy="2.8" r="1.8"/><circle cx="2.8" cy="11.2" r="1.8"/><circle cx="11.2" cy="11.2" r="1.8"/></svg>';
+const nMiniTies = id => { const t = all.find(x => x.id === id), sh = nShared(id); return {up: [...((t && t.parents) || []), ...sh.up], down: [...nKids(id).map(k => k.id), ...sh.down]}; };
+function nMiniNear(id) {   // this tag, everything above it and everything below it (only the nearest, if that's a crowd)
+  const walk = dir => { const near = nMiniTies(id)[dir], far = new Set(near), go = [...near]; while (go.length) nMiniTies(go.pop())[dir].forEach(x => { if (x !== id && !far.has(x)) { far.add(x); go.push(x); } }); return {near, far: [...far]}; };
+  const u = walk('up'), d = walk('down'), ups = u.far.length > 12 ? u.near : u.far;
+  return new Set([id, ...ups, ...(ups.length + d.far.length > 24 ? d.near : d.far)]);
+}
+let nMiniT = 0, nMiniPin = false;   // pinned: opened by a click or tap, so it stays until you click elsewhere
+const nMiniBtn = () => document.querySelector('#nTagHead .nminib');
+function nMiniHide() { clearTimeout(nMiniT); nMiniT = 0; nMiniPin = false; const p = $('nMini'); if (p) p.remove(); const b = nMiniBtn(); if (b) b.setAttribute('aria-expanded', 'false'); }
+function nMiniShow() {
+  clearTimeout(nMiniT); nMiniT = 0; const b = nMiniBtn(), t = all.find(x => x.id === nId); if (!b || !t || !t.tag || $('nMini')) return;
+  const near = nMiniNear(nId), wide = Math.min(640, innerWidth - 24), m = nMapLayout(wide - 26, near), whole = near.size < nTags().length ? nMapLayout(1100) : null; if (!m) return;
+  const z = Math.max(0.6, Math.min(1, (wide - 26) / m.W)), p = document.createElement('div'); p.id = 'nMini'; p.style.width = wide + 'px';
+  p.innerHTML = `<div class="nmap nminin"><div class="nmapv"><div style="width:${m.W * z}px;height:${m.H * z}px"><div class="nmapz" style="width:${m.W}px;height:${m.H}px;transform:scale(${z})">${m.svg}</div></div></div></div>
+    ${whole ? `<div class="nminiw"><small>Whole map</small>${whole.svg}</div>` : ''}`;
+  document.body.appendChild(p); b.setAttribute('aria-expanded', 'true');
+  p.querySelectorAll('.nminiw .nmn').forEach(g => { g.classList.toggle('near', near.has(g.dataset.v)); g.querySelector('title').remove(); });
+  p.querySelectorAll('.nminiw .nme').forEach(e => e.classList.toggle('near', near.has(e.dataset.a) && near.has(e.dataset.b)));
+  const r = b.getBoundingClientRect(), under = innerHeight - r.bottom - 20, over = r.top - 20, up = p.offsetHeight > under && over > under;
+  p.style.maxHeight = Math.max(160, up ? over : under) + 'px';
+  p.style.left = Math.max(12, Math.min(innerWidth - wide - 12, r.left)) + 'px';
+  if (up) p.style.bottom = (innerHeight - r.top + 6) + 'px'; else p.style.top = (r.bottom + 6) + 'px';
+  const v = p.querySelector('.nmapv'), h = p.querySelector('.nminin .nmn.here'); if (h) { const a = h.getBoundingClientRect(), c = v.getBoundingClientRect(); v.scrollLeft += a.left + a.width / 2 - c.left - c.width / 2; v.scrollTop += a.top + a.height / 2 - c.top - c.height / 2; }
+}
+document.addEventListener('pointerover', ev => {
+  if (page !== 'inp' || ev.pointerType === 'touch' || !ev.target.closest) return;
+  const p = $('nMini');
+  if (ev.target.closest('#nMini')) { clearTimeout(nMiniT); nMiniT = 0;
+    const g = ev.target.closest('.nmn'), id = g && g.dataset.v; p.querySelectorAll('.nmn').forEach(n => n.classList.toggle('pt', n.dataset.v === id));
+    p.querySelectorAll('.nminiw .nme').forEach(e => e.classList.toggle('pt', e.dataset.a === id || e.dataset.b === id));
+    const nm = p.querySelector('.nminiw small'); if (nm) nm.textContent = id ? nTagName(all.find(x => x.id === id)) : 'Whole map'; return; }
+  if (ev.target.closest('.nminib')) { clearTimeout(nMiniT); nMiniT = p ? 0 : setTimeout(nMiniShow, 140); return; }
+  if (!p) { clearTimeout(nMiniT); nMiniT = 0; } else if (!nMiniPin && !nMiniT) nMiniT = setTimeout(nMiniHide, 300);
+});
+document.addEventListener('click', ev => {
+  if (page !== 'inp' || !ev.target.closest) return;
+  if (ev.target.closest('.nminib')) { if (nMiniPin) return nMiniHide(); nMiniShow(); nMiniPin = true; return; }
+  if ($('nMini') && (!ev.target.closest('#nMini') || ev.target.closest('.nmn'))) setTimeout(nMiniHide);   // (after the click has opened the tag)
+});
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && $('nMini')) nMiniHide(); });
+addEventListener('scroll', ev => { if ($('nMini') && !(ev.target.closest && ev.target.closest('#nMini'))) nMiniHide(); }, true);
+addEventListener('popstate', nMiniHide); addEventListener('resize', nMiniHide);

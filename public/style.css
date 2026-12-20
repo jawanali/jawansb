@@ -1588,3 +1588,15 @@ div.qenrow{display:flex}div.qenrow>input{flex:1}
 /* the type picker: a box on top, the types you could pick under it */
 .qpk{margin-top:2px}.qpk .qenrow{display:flex;width:100%;margin-bottom:6px}.qpk .qpkin{flex:1;width:auto;max-width:none;padding:7px 10px;font-size:14px}
 .qpk .qlevb{align-items:center}.qpkall{font-size:12px;color:var(--mute)}.qpkmk{font-weight:600}
+
+/* INP's mini map: where this tag sits, from the Map button beside Inside and Holds */
+#nTagHead .nrel .nminib{display:inline-flex;align-items:center;gap:5px;opacity:1;padding:2px 8px;border:1px solid #333;border-radius:11px;background:none;color:#8a8a8a;font-size:12px;cursor:pointer}
+#nTagHead .nrel .nminib:hover,#nTagHead .nrel .nminib[aria-expanded="true"]{color:#eee;border-color:#666}
+#nMini{position:fixed;z-index:29;box-sizing:border-box;overflow-y:auto;background:#202020;border:1px solid #383838;box-shadow:0 8px 28px rgba(0,0,0,.5);padding:12px;font-family:system-ui,-apple-system,sans-serif}
+.nminin{padding:0}.nminin .nmapv{max-height:46vh}.nminin .nmx{display:none}.nminin .nmn.here rect{stroke:#fff}
+.nminin .nmn.pt rect{fill-opacity:.4}
+.nminiw{border-top:1px solid #333;margin-top:12px;padding-top:8px}.nminiw small{display:block;font-size:11px;color:#6a6a6a;letter-spacing:.04em;margin-bottom:6px}
+.nminiw svg{display:block;width:100%;height:auto;max-height:170px}.nminiw text,.nminiw .nmx{display:none}
+.nminiw .nmn{cursor:pointer;opacity:.3}.nminiw .nmn rect{fill-opacity:.35}.nminiw .nmn.near,.nminiw .nmn.pt{opacity:1}.nminiw .nmn.near rect{fill-opacity:.75}
+.nminiw .nmn.here rect,.nminiw .nmn.pt rect{stroke:#fff;stroke-width:6;fill-opacity:1}
+.nminiw .nme{fill:none;stroke-width:2;stroke-opacity:.12}.nminiw .nme.near,.nminiw .nme.pt{stroke-opacity:.9;stroke-width:4}
