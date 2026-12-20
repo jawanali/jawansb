@@ -1575,13 +1575,14 @@ div.qenrow{display:flex}div.qenrow>input{flex:1}
 .qnm input{width:100%;padding:6px 9px;font-size:14px}
 
 .qnm .qlevb input{flex:1 1 140px;min-width:0;width:auto;padding:5px 8px;font-size:13px}
-/* a quest on EXP: its title, then the little tree of its types */
-.etypes{display:block}.etitle{margin:0 0 6px;font-size:22px;line-height:1.2;font-weight:700;color:inherit}
-.etree{display:flex;flex-direction:column;gap:3px}
+/* a quest on EXP: the little tree of its types, its title the big outlined one */
+.etree{display:flex;flex-direction:column;gap:4px;margin:0 0 8px}
 .etn{display:flex;align-items:center;padding-left:calc(var(--i) * 16px)}
 .etn i{width:10px;height:11px;margin:-8px 4px 0 -12px;border-left:1.5px solid currentColor;border-bottom:1.5px solid currentColor;opacity:.4;flex:none}
-.entry .etree .chip{font-size:12px!important;font-weight:600;padding:1px 7px;opacity:.75}
-.entry .etree .etn.on .chip{opacity:1;outline:2px solid currentColor;outline-offset:1px}
+.etn h3{margin:4px 0;min-width:0;font-size:inherit;line-height:1.2}
+.entry .etree .chip{font-size:12px;font-weight:600;padding:1px 7px;opacity:.75}
+.entry .etree .on .chip{display:inline-block;font-size:22px;font-weight:700;line-height:1.2;padding:5px 12px;opacity:1;outline:2px solid currentColor;overflow-wrap:anywhere}
+.entry .etree .chip.own{background:none;color:inherit}
 /* a type you could pick (faded) next to the ones you have (full, with x) */
 .qlevb .chip.qoff{opacity:.45}.qlevb .chip.qoff:hover{opacity:.8}
 .qpt>small{display:block;font-size:11px;letter-spacing:.06em;color:var(--mute);margin-bottom:4px}
@@ -1600,3 +1601,6 @@ div.qenrow{display:flex}div.qenrow>input{flex:1}
 .nminiw .nmn{cursor:pointer;opacity:.3}.nminiw .nmn rect{fill-opacity:.35}.nminiw .nmn.near,.nminiw .nmn.pt{opacity:1}.nminiw .nmn.near rect{fill-opacity:.75}
 .nminiw .nmn.here rect,.nminiw .nmn.pt rect{stroke:#fff;stroke-width:6;fill-opacity:1}
 .nminiw .nme{fill:none;stroke-width:2;stroke-opacity:.12}.nminiw .nme.near,.nminiw .nme.pt{stroke-opacity:.9;stroke-width:4}
+/* on a small preview card: a smaller title and tighter steps, so its words stay whole */
+.bi:not(.open) .etn{padding-left:calc(var(--i) * 11px)}.bi:not(.open) .etn i{width:7px;margin-left:-9px;margin-right:4px}
+.bi:not(.open) .etree .on .chip{font-size:16px;padding:4px 8px}

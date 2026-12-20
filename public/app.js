@@ -325,12 +325,13 @@ const typesFirst = e => { const o = orderOf(e); return e.order && !e.order.inclu
 // movable = in "Edit preview card": each part is wrapped with a ⠿ handle so you can drag it up or down on the card
 const card = (e, pv, movable) => {
   const s = new Date(e.start), en = e.end && new Date(e.end), tm = x => x.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}), x = expOf(e);
-  // its title big (its deepest type, the type you picked, or your own), and under it a little tree of its types, the title's own one marked
-  // (several picked at the deepest level: each one branches off the last)
-  const tp = prefixes(pathOf(e)), tl = e.title || (pathOf(e).slice(-1)[0] || ''), tnm = e.nm ? [] : tl.split(' & '), d = pathOf(e).length;
-  const node = (p, i) => `<div class="etn${tnm.includes(p[p.length - 1]) ? ' on' : ''}" style="--i:${i}">${i ? '<i></i>' : ''}${typeChip(e, p)}</div>`;
-  const leaves = (e.parts || []).map(p => p.path || []).filter(p => p.length > d).flatMap(p => p.slice(d).map((_, j) => [p.slice(0, d + j + 1), d + j]));
-  const types = tagsOf(e, 'types').length ? `<div class="types etypes"><h3 class="etitle">${esc(tl)}</h3><div class="etree">${tp.map(node).join('')}${leaves.map(([p, i]) => node(p, i)).join('')}</div></div>` : '';
+  // the little tree of its types, its title the big outlined one in it: its deepest type (each of them, if you picked several),
+  // the type you picked, or your own title, as one more branch at the end
+  const d = pathOf(e).length, tl = e.title || pathOf(e)[d - 1] || '';
+  const rows = [...prefixes(pathOf(e)).map((p, i) => [p, i]), ...(e.parts || []).map(p => p.path || []).filter(p => p.length > d).flatMap(p => p.slice(d).map((_, j) => [p.slice(0, d + j + 1), d + j]))];
+  const names = rows.map(([p]) => p[p.length - 1]), tnm = e.nm ? [] : names.includes(tl) ? [tl] : tl.split(' & ').filter(n => names.includes(n));
+  const node = (chip, i, on) => `<div class="etn${on ? ' on' : ''}" style="--i:${i}">${i ? '<i></i>' : ''}${on ? `<h3>${chip}</h3>` : chip}</div>`;
+  const types = tagsOf(e, 'types').length ? `<div class="types etree">${rows.map(([p, i]) => node(typeChip(e, p), i, tnm.includes(p[p.length - 1]))).join('')}${tl && !tnm.length ? node(`<span class="chip own">${esc(tl)}</span>`, d, true) : ''}</div>` : '';
   const more = (e.parts || []).filter(p => p.min || p.vals || p.note || Object.keys(p.tags || {}).length);   // what's inside it, only where there's more to say
   const inside = more.length ? `<ul class="eparts">${more.map(p => `<li class="${p.done ? 'done' : ''}"><b>${esc(p.label || p.name || '')}</b>${[p.min ? dur(p.min) : '', p.vals, ...Object.values(p.tags || {}).map(v => v.join(', ')), p.note].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</li>`).join('')}</ul>` : '';
   const tg = Object.entries(e.tags || {}).filter(([, v]) => v && v.length);   // tag fields: {"People": ["Sam"], "Location": ["Home"]}
