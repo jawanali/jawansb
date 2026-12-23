@@ -132,7 +132,7 @@ async function nBackupNow() {
   if (offline || nOffOpen) return nOffSaveNow(true);   // (the Offline Dochub: saved on this computer)
   if (!owner || !inpLoaded || !nDoc) return flash('INP is still loading');
   await nFlush();
-  if (nPend.length || nDirty) return flash('Could not save just now; try Command+S again');
+  if (nFails) return flash('Not saved yet, so no backup was made. It keeps trying; press Command+S again once it says saved.');
   const asked = new Date().toISOString();
   const {error} = await sb.from('items').upsert(row({id: 'bkask', kind: 'bkask', is_public: false, asked}));
   if (error) return flash('Saved. The backup could not be asked for: ' + error.message);

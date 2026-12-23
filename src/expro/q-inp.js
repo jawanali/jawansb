@@ -17,11 +17,11 @@ const nWhen = t => new Date(t).toLocaleString([], {weekday: 'short', month: 'sho
 const nDelta = () => Quill.import('delta');
 
 /* --- saving straight to the database, without reloading the whole site each time (it happens every few seconds) --- */
-async function nUpsert(rows) {
+async function nUpsert(rows, quiet) {   // (quiet: nFlush says it itself, and tries again)
   if (offline) return false;   // (offline: read-only; new writing goes to the Offline Dochub)
   if (!inpLoaded && rows.some(r => isInpRow(r) || r.id === N_HUB)) return false;   // (INP's writing hasn't arrived yet: never save over it)
   const {error} = await sb.from('items').upsert(rows.map(row));
-  if (error) { flash('INP could not save: ' + error.message); return false; }
+  if (error) { if (!quiet) flash('INP could not save: ' + error.message); return false; }
   rows.forEach(r => { const i = all.findIndex(x => x.id === r.id); if (i >= 0) all[i] = r; else all.push(r); });
   return true;
 }
@@ -44,29 +44,64 @@ function nHubApply(hd, t = Date.now()) {
   if (!hd.ops.length) return;
   nDoc = nDoc.compose(hd); nPend.push({t, d: hd.ops}); nApplyTimes(nTimes, hd.ops, t); nDirty = true; nSoon();
 }
-async function nFlush() {
-  clearTimeout(nTimer); nTimer = 0; if (!nDoc || nHist) return;
+/* Saving sends the whole Dochub, so it goes ONE SAVE AT A TIME: the next one waits for this one to finish (saves piling up
+   on each other is what made the database give up with "statement timeout"), and the slower saves are, the longer it waits
+   between them. Nothing counts as saved until the site says so: a save that fails keeps everything and tries again by itself. */
+let nSaving = null, nQueued = null, nSaveMs = 0, nFails = 0, nLastEdit = 0, nSnipAt = 0, nSnipDue = false;
+const nTitles = new Map();   // names typed for tags, not saved yet
+const nUnsaved = () => !!(nPend.length || nDirty || nSaving || nTitles.size);
+const nSaveWord = () => nFails ? 'not saved yet, trying again' : nPend.length || nDirty ? 'saving' : 'saved';
+function nFlush(soft) {   // soft: a save while you're still typing
+  clearTimeout(nTimer); nTimer = 0;
+  const t = nDoc && !nHist && all.find(x => x.id === nId);   // (what's on the page now is noted now, even if the save has to wait)
+  if (t && t.tag && !$('nTitle').hidden) { const v = $('nTitle').value.trim() || undefined; if (nTitles.has(t.id) || v !== t.title) nTitles.set(t.id, v); }
+  if (t && nId === N_HUB && nQ && !nArch) nHubSync();
+  if (nSaving) return nQueued || (nQueued = nSaving.then(() => { nQueued = null; return nFlush(); }));
+  nSaving = nSave(soft).catch(() => false).then(ok => {
+    nSaving = null;
+    if (ok === false && !offline) { nDirty = true; if (!nFails++) flash('Not saved yet: saving failed. Your words are still here, and it keeps trying. Leave this page open.'); }
+    else if (ok && nFails) { nFails = 0; flash('Saved'); }
+    if (ok !== undefined) { nSide(); nInfo(); }
+    if ((nPend.length || nDirty || nSnipDue || nTitles.size) && !offline) nSoon(true);
+  });
+  return nSaving;
+}
+async function nSave(soft) {   // true: saved, false: failed, undefined: nothing to save
+  if (!nDoc || nHist) return;
   const h = nHub(); if (!h) return;
-  if (nId === N_HUB && nQ && !nArch) nHubSync();
-  const rows = [], t = all.find(x => x.id === nId);
-  if (t && t.tag && !$('nTitle').hidden && ($('nTitle').value.trim() || undefined) !== t.title) rows.push({...t, title: $('nTitle').value.trim() || undefined, updated: new Date().toISOString()});
-  if (nDirty || nPend.length) {
+  const rows = [], own = [...nOwnDirty], names = [...nTitles], sent = nPend.length, t0 = Date.now(); let ch = null, hub = null;
+  names.forEach(([id, title]) => { const t = all.find(x => x.id === id); if (!t) nTitles.delete(id); else rows.push({...t, title, updated: new Date().toISOString()}); });
+  if (nDirty || sent) {
     const text = nDocText({cur: nDoc.ops}).trim();
-    rows.push({...h, cur: nDoc.ops, html: undefined, text, words: text ? text.split(/\s+/).length : 0, updated: new Date().toISOString(), mins: h.mins || 0});
-    if (nPend.length) {
-      const last = nChunks(N_HUB).pop(), ch = nChunk && (nChunk.ops.length + nPend.length) <= N_CHUNK ? nChunk : {id: `nc-${N_HUB}-${(last ? last.seq : -1) + 1}`, kind: 'notechg', is_public: false, note: N_HUB, seq: (last ? last.seq : -1) + 1, ops: []};
-      nChunk = {...ch, ops: [...ch.ops, ...nPend]}; nPend = [];
-      rows.push(nChunk);
+    rows.push(hub = {...h, cur: nDoc.ops, html: undefined, text, words: text ? text.split(/\s+/).length : 0, updated: new Date().toISOString(), mins: h.mins || 0});
+    if (sent) {
+      const last = nChunks(N_HUB).pop(), seq = (last ? last.seq : -1) + 1;
+      ch = nChunk && (nChunk.ops.length + sent) <= N_CHUNK ? nChunk : {id: `nc-${N_HUB}-${seq}`, kind: 'notechg', is_public: false, note: N_HUB, seq, ops: []};
+      rows.push(ch = {...ch, ops: [...ch.ops, ...nPend]});
     }
-    rows.push(...nSnipSync(), ...nMemoLearn());   // tagged passages: their current wording (and a new version when it changed)
-    nDirty = false;
+    nSnipDue = true;
   }
-  if (rows.length && await nUpsert(rows)) { nSide(); nInfo(); }
+  // tagged passages: their current wording (and a new version when it changed). They carry every earlier version, so while
+  // you're typing they wait for a pause (or half a minute); the words themselves are already in the Dochub's save
+  const snips = nSnipDue && !(soft && !own.length && t0 - nLastEdit < 4000 && t0 - nSnipAt < 30000);
+  if (snips) { rows.push(...nSnipSync(), ...nMemoLearn()); nSnipDue = false; nSnipAt = t0; }
+  nDirty = false;
+  if (!rows.length) return;
+  let ok = false; try { ok = await nUpsert(rows, true); } catch (e) {}
+  if (!ok) { own.forEach(id => nOwnDirty.add(id)); if (snips) nSnipDue = true; return false; }
+  nSaveMs = Date.now() - t0;
+  if (hub) hub.mins = Math.max(hub.mins, h.mins || 0);   // (a minute counted while it was saving)
+  if (ch) { nChunk = ch; nPend = nPend.slice(sent); }
+  names.forEach(([id, title]) => { if (nTitles.get(id) === title) nTitles.delete(id); });
+  return true;
 }
 // saving: one second after a change, even while you keep typing (Google Docs style), and right away when you leave or hide the tab
-const nSoon = () => { if (!nTimer) nTimer = setTimeout(() => { nTimer = 0; nFlush(); }, 1000); };
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && page === 'inp' && (nPend.length || nDirty)) nFlush(); });
-addEventListener('beforeunload', ev => { if (page === 'inp' && (nPend.length || nDirty)) { nFlush(); ev.preventDefault(); ev.returnValue = ''; } });   // (unsaved words: the browser asks before leaving)
+const nSoon = again => {
+  if (!again) nLastEdit = Date.now();
+  if (nTimer || nSaving) return;   // (a save that's running looks for more when it's done)
+  nTimer = setTimeout(() => { nTimer = 0; nFlush(true); }, nFails ? Math.min(60000, 2000 * 2 ** nFails) : Math.min(15000, Math.max(1000, nSaveMs * 3)));
+};
+addEventListener('beforeunload', ev => { if (nUnsaved() && !offline) { nFlush(); ev.preventDefault(); ev.returnValue = ''; } });   // (unsaved words: the browser asks before leaving)
 
 /* --- every character's time: replay the changes, keeping a time for each character alongside the text --- */
 function nApplyTimes(times, ops, t) {   // (t 0: a repair, not writing: its words take the time of the words beside them)
@@ -145,8 +180,8 @@ let nShowInfo = false;
 function nInfo() {
   const box = $('nInfo'); if (!box) return;
   const n = all.find(x => x.id === nId), st = $('nStat');
-  if (st) st.textContent = !n ? '' : n.hub ? `${n.words || 0} words${n.mins ? ' · ' + dur(n.mins) + ' writing' : ''} · ${nPend.length || nDirty ? 'saving' : 'saved'}${nBkText()}`
-    : `${nCount(n.id)} passage${nCount(n.id) === 1 ? '' : 's'} · ${nPend.length || nDirty ? 'saving' : 'saved'}${nBkText()}`;
+  if (st) st.textContent = !n ? '' : n.hub ? `${n.words || 0} words${n.mins ? ' · ' + dur(n.mins) + ' writing' : ''} · ${nSaveWord()}${nBkText()}`
+    : `${nCount(n.id)} passage${nCount(n.id) === 1 ? '' : 's'} · ${nSaveWord()}${nBkText()}`;
   nOrderBar();
   box.hidden = !nShowInfo || !n; document.querySelector('.npage').classList.toggle('withinfo', nShowInfo && !!n);
   if (!n) { box.innerHTML = ''; return; }
@@ -224,8 +259,8 @@ document.addEventListener('click', async ev => {
   }
 });
 // leaving the page or the tab: save what's waiting
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && (nPend.length || nDirty)) nFlush(); });
-addEventListener('pagehide', () => { if (nPend.length || nDirty) nFlush(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && (nUnsaved() || nSnipDue)) nFlush(); });
+addEventListener('pagehide', () => { if (nUnsaved() || nSnipDue) nFlush(); });
 
 /* --- the formatting bar: always above the writing, like a word processor's (headings, bold..., lists, quote, link, tables) --- */
 const N_ICON = {
