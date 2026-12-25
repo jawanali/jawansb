@@ -59,7 +59,10 @@ const nSrcRange = s => nSnipPos({cur: s.in ? ((all.find(x => x.id === s.in) || {
 
 /* --- making the Dochub (the first time INP opens) --- */
 let nHubBusy = null;
-const nHubEnsure = () => nHub() ? Promise.resolve() : nHubBusy || (nHubBusy = nUpsert([{id: N_HUB, kind: 'note', hub: true, is_public: false, cur: [{insert: '\n'}], text: '', words: 0, mins: 0, created: new Date().toISOString(), updated: new Date().toISOString()}]).finally(() => { nHubBusy = null; }));
+async function nHubMake(h) {   // (only ever added, never put over one that's there)
+  if (!inpLoaded || offline) return; const {error} = await sb.from('items').insert(row(h)); if (error) return flash('INP could not start its Dochub: ' + error.message); all.push(h);
+}
+const nHubEnsure = () => nHub() ? Promise.resolve() : nHubBusy || (nHubBusy = nHubMake({id: N_HUB, kind: 'note', hub: true, is_public: false, cur: [{insert: '\n'}], text: '', words: 0, mins: 0, created: new Date().toISOString(), updated: new Date().toISOString()}).finally(() => { nHubBusy = null; }));
 
 /* --- landing: the end of the Dochub, or a passage you asked for (a search result, "See it in the Dochub") --- */
 let nJump = null;

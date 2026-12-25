@@ -16,33 +16,26 @@ const nChanges = id => nChunks(id).flatMap(c => c.ops || []);
 const nWhen = t => new Date(t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit'});
 const nDelta = () => Quill.import('delta');
 
-/* --- saving straight to the database, without reloading the whole site each time (it happens every few seconds) --- */
-async function nUpsert(rows, quiet) {   // (quiet: nFlush says it itself, and tries again)
-  if (offline) return false;   // (offline: read-only; new writing goes to the Offline Dochub)
-  if (!inpLoaded && rows.some(r => isInpRow(r) || r.id === N_HUB)) return false;   // (INP's writing hasn't arrived yet: never save over it)
-  const {error} = await sb.from('items').upsert(rows.map(row));
-  if (error) { if (!quiet) flash('INP could not save: ' + error.message); return false; }
-  rows.forEach(r => { const i = all.findIndex(x => x.id === r.id); if (i >= 0) all[i] = r; else all.push(r); });
-  return true;
-}
 // the Dochub in memory: its document (nDoc) and each character's time (nTimes), loaded once
 function nLoadHub() {
-  const h = nHub(), ch = nChanges(N_HUB);
-  const D = nDelta(); nDoc = new D(h.cur || [{insert: '\n'}]);
+  const h = nHub(); nAcked = 0; nBaseIs(h); nTailFold(h);   // (q-inp-guard.js)
+  const ch = nChanges(N_HUB), D = nDelta(); nDoc = new D(h.cur || [{insert: '\n'}]);
   // each character's time: the history played back. If the history doesn't end in exactly the saved Dochub (something
   // changed it without being recorded), the difference is recorded now as a repair and everything else keeps its time.
-  nTimes = []; ch.forEach(c => nApplyTimes(nTimes, c.d, c.t));
-  const was = nPlayText(ch), now = nDocText({cur: nDoc.ops});
-  if (was.text !== now || nTimes.length !== nDoc.length() - 1) {
-    let fix = null; if (was.whole) try { fix = nPlayed(new D([{insert: '\n'}]), ch).diff(nDoc); } catch (e) {}
-    if (fix && fix.ops.length) { nApplyTimes(nTimes, fix.ops, 0); nPend.push({t: 0, d: fix.ops}); nDirty = true; }
-    else {   // changes are missing from the history, so it can't be played through: the times are lined up with the words, here only (nothing is saved)
-      nApplyTimes(was.times, new D().insert(was.text).diff(new D().insert(now)).ops, 0); nTimes = was.times.slice(0, nDoc.length() - 1);
-    }
-  }
-  if (nTimes.length !== nDoc.length() - 1) nTimes = Array(Math.max(0, nDoc.length() - 1)).fill(+new Date(h.created));   // (last resort)
-  nChunk = nChunks(N_HUB).pop() || null;
+  const got = nTimesOf(nDoc, ch); nTimes = got.times;
+  if (got.fix) { nPend.push({t: 0, d: got.fix, fix: true}); nDirty = true; }
+  nChunk = null;   // (this visit starts a chunk of its own)
   nFoldBack(); nFixTables(); if (typeof nTblCss === "function") nTblCss();
+}
+function nTimesOf(doc, ch) {   // {times: a time for every character, fix: the repair to record, if there is one}
+  const D = nDelta(), was = nPlayText(ch), now = nDocText({cur: doc.ops}), n = doc.length() - 1; let times = was.times, out = null;
+  if (was.text !== now || times.length !== n + 1) {
+    let fix = null; if (was.whole) try { fix = nPlayed(new D([{insert: '\n'}]), ch).diff(doc); } catch (e) {}
+    if (fix && fix.ops.length) { nApplyTimes(times, fix.ops, 0); out = fix.ops; }
+    else nApplyTimes(times, new D().insert(was.text).diff(new D().insert(now)).ops, 0);   // (changes are missing from the history, so it can't be played through: the times are lined up with the words, here only; nothing is saved)
+  }
+  times = times.slice(0, n);
+  return {times: times.length === n ? times : Array(Math.max(0, n)).fill(+new Date((nHub() || {}).created || Date.now())), fix: out};   // (last resort)
 }
 // the history's words and their times, letter by letter. whole: every change landed inside the document (none are missing)
 function nPlayText(ch) {
@@ -77,7 +70,7 @@ function nHubApply(hd, t = Date.now()) {
    between them. Nothing counts as saved until the site says so: a save that fails keeps everything and tries again by itself. */
 let nSaving = null, nQueued = null, nSaveMs = 0, nFails = 0, nLastEdit = 0, nSnipAt = 0, nSnipDue = false;
 const nTitles = new Map();   // names typed for tags, not saved yet
-const nUnsaved = () => !!(nPend.length || nDirty || nSaving || nTitles.size);
+const nUnsaved = () => !!(nPend.length || nDirty || nSaving || nTitles.size || nChDue.size);
 const nSaveWord = () => nFails ? 'not saved yet, trying again' : nPend.length || nDirty ? 'saving' : 'saved';
 function nFlush(soft) {   // soft: a save while you're still typing
   clearTimeout(nTimer); nTimer = 0;
@@ -90,37 +83,40 @@ function nFlush(soft) {   // soft: a save while you're still typing
     if (ok === false && !offline) { nDirty = true; if (!nFails++) flash('Not saved yet: saving failed. Your words are still here, and it keeps trying. Leave this page open.'); }
     else if (ok && nFails) { nFails = 0; flash('Saved'); }
     if (ok !== undefined) { nSide(); nInfo(); }
-    if ((nPend.length || nDirty || nSnipDue || nTitles.size) && !offline) nSoon(true);
+    if ((nPend.length || nDirty || nSnipDue || nTitles.size || nChDue.size) && !offline) nSoon(true);
   });
   return nSaving;
 }
 async function nSave(soft) {   // true: saved, false: failed, undefined: nothing to save
   if (!nDoc || nHist) return;
-  const h = nHub(); if (!h) return;
-  const rows = [], own = [...nOwnDirty], names = [...nTitles], sent = nPend.length, t0 = Date.now(); let ch = null, hub = null;
-  names.forEach(([id, title]) => { const t = all.find(x => x.id === id); if (!t) nTitles.delete(id); else rows.push({...t, title, updated: new Date().toISOString()}); });
-  if (nDirty || sent) {
-    const text = nDocText({cur: nDoc.ops}).trim();
-    rows.push(hub = {...h, cur: nDoc.ops, html: undefined, text, words: text ? text.split(/\s+/).length : 0, updated: new Date().toISOString(), mins: h.mins || 0});
-    if (sent) {
-      const last = nChunks(N_HUB).pop(), seq = Math.max(last ? last.seq : -1, nChunk ? nChunk.seq : -1) + 1;   // (never the number of a chunk that's already there)
-      ch = nChunk && (nChunk.ops.length + sent) <= N_CHUNK ? nChunk : {id: `nc-${N_HUB}-${seq}`, kind: 'notechg', is_public: false, note: N_HUB, seq, ops: []};
-      rows.push(ch = {...ch, ops: [...ch.ops, ...nPend]});
+  if (!nHub()) return;
+  const t0 = Date.now(); let did = false;
+  if (nDirty || nPend.length) {
+    nSnipDue = true; did = true;
+    nForeign = false;
+    for (let k = 0; ; k++) {   // the Dochub first, only on top of the version this page knows (q-inp-guard.js)
+      nDirty = false; const r = await nHubSave(); if (r === true) break;
+      if (r === false || k > 4) { nDirty = true; return false; }
+      try { const since = Date.now(), f = await nFresh4(); nTake(f, since); } catch (e) { console.warn('INP: could not take in newer writing yet', e); nDirty = true; return false; }   // (saved elsewhere meanwhile: take that in, and save on top of it)
+      if (nPend.length === 0) { nDirty = false; break; }
     }
-    nSnipDue = true;
+    if (nChDue.size) await nChSave();
+    if (nForeign) flash('Took in writing from your other open INP');
   }
+  else if (nChDue.size) { did = true; if (!await nChSave()) return false; }
+  const rows = [], own = [...nOwnDirty], names = [...nTitles];
+  names.forEach(([id, title]) => { const t = all.find(x => x.id === id); if (!t) nTitles.delete(id); else rows.push({...t, title, updated: new Date().toISOString()}); });
   // tagged passages: their current wording (and a new version when it changed). They carry every earlier version, so while
   // you're typing they wait for a pause (or half a minute); the words themselves are already in the Dochub's save
   const snips = nSnipDue && !(soft && !own.length && t0 - nLastEdit < 4000 && t0 - nSnipAt < 30000);
   if (snips) { rows.push(...nSnipSync(), ...nMemoLearn()); nSnipDue = false; nSnipAt = t0; }
-  nDirty = false;
-  if (!rows.length) return;
-  let ok = false; try { ok = await nUpsert(rows, true); } catch (e) {}
-  if (!ok) { own.forEach(id => nOwnDirty.add(id)); if (snips) nSnipDue = true; return false; }
+  if (rows.length) {
+    did = true; let ok = false; try { ok = await nUpsert(rows, true); } catch (e) {}
+    if (!ok) { own.forEach(id => nOwnDirty.add(id)); if (snips) nSnipDue = true; return false; }
+    names.forEach(([id, title]) => { if (nTitles.get(id) === title) nTitles.delete(id); });
+  }
+  if (!did) return;
   nSaveMs = Date.now() - t0;
-  if (hub) hub.mins = Math.max(hub.mins, h.mins || 0);   // (a minute counted while it was saving)
-  if (ch) { nChunk = ch; nPend = nPend.slice(sent); }
-  names.forEach(([id, title]) => { if (nTitles.get(id) === title) nTitles.delete(id); });
   return true;
 }
 // saving: one second after a change, even while you keep typing (Google Docs style), and right away when you leave or hide the tab

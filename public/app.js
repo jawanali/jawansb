@@ -129,18 +129,19 @@ async function fetchInp(prog) {
 }
 async function load() {
   if (!sb) { $('status').textContent = 'Could not load Supabase'; return; }
-  const show = typeof LD !== 'undefined' && LD && !LD.done, wantInp = owner && (inpLoaded || page === 'inp');
+  const show = typeof LD !== 'undefined' && LD && !LD.done, wantInp = owner && (inpLoaded || page === 'inp'), since = Date.now();
   let got = 0, total = 0; const prog = (k, n) => { got += k; if (n) total += n; if (show && total) ldSet(.1 + .75 * Math.min(1, got / total)); };
   let site, inp;
   try { [site, inp] = await Promise.all([fetchSite(prog), wantInp ? fetchInp(prog) : null]); }
   catch (e) { if (!loaded && offNet(e) && await offStart()) return; flash('Could not load: ' + (e.message || e)); return; }   // (no internet: the copy kept on this device, read-only)
-  all = [...site, ...(inp || all.filter(isInpRow))]; loaded = true; if (inp) inpLoaded = true;
+  const was = all; all = [...site, ...(inp || all.filter(isInpRow))]; loaded = true; if (inp) inpLoaded = true;
+  if (inp && typeof nReloaded === 'function') nDoc ? nReloaded(inp, was, since) : nKnowAll();   // (INP is open: what it has and what's on the site are brought together, never swapped)
   afterLoad(); if (inp) setTimeout(offSnapSave, 2500);   // (not in the way of opening)
 }
 // INP's writing, when you open INP after something else
 function loadInp() {
   if (inpLoaded || !owner || !loaded) return inpBusy;
-  return inpBusy ||= fetchInp().then(rows => { all = [...all.filter(r => !isInpRow(r)), ...rows]; inpLoaded = true; render(); if (typeof ldCheck === 'function') ldCheck(); setTimeout(offSnapSave, 2500); })
+  return inpBusy ||= fetchInp().then(rows => { all = [...all.filter(r => !isInpRow(r)), ...rows]; inpLoaded = true; if (typeof nKnowAll === 'function') nKnowAll(); render(); if (typeof ldCheck === 'function') ldCheck(); setTimeout(offSnapSave, 2500); })
     .catch(e => flash('INP could not load: ' + (e.message || e))).finally(() => { inpBusy = null; });
 }
 function afterLoad() {
