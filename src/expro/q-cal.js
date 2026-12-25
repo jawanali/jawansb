@@ -4,7 +4,7 @@
    - Fixed things are solid, tasks with a guess of when are dashed.
    - Click something: the page goes to its row in the list below. A Google event with no type yet: give it one.
    - Drag things to move them. A task dropped in the hours goes to the nearest gap long enough for it (a dashed box shows where);
-     dropped in hours that have passed, it's done: the form opens. Drag a bottom edge to change a length. --- */
+     dropped in hours that have passed, it's done: the form opens. Lengths are only changed in the form, never by dragging. --- */
 
 let qView = 'day', qCur = null;
 // how tall an hour is, in pixels: the whole day always shows, with no scrolling of its own. It fits your screen until you drag the
@@ -84,9 +84,9 @@ function qWeekHtml(oneDay) {
   const cols = days.map(k => {
     const placed = qLanes(qHoursOn(k));
     return `<div class="qwc${k === t ? ' now' : ''}" data-qdrop="${k}" data-qhours="1">${k === t ? `<i class="qnow" style="top:${qHr(nowM)}"></i>` : ''}
-      ${placed.map(({x, s, e, i, n, w}) => { const st = qStateOf(x), here = x.day === k, all1 = here && s + qLogLen(x) <= 1440;
+      ${placed.map(({x, s, e, i, n, w}) => { const st = qStateOf(x), here = x.day === k;
         return `<div class="qblk ${x.g ? 'gev' : st}${qTask(x) ? ' task' : ''}${qPast(x) && !x.g ? ' late' : ''}" style="top:${qHr(s)};height:max(14px, ${qHr(e - s)} - 2px);left:${i / n * 100}%;width:${w / n * 100}%;--c:${qColorOfLog(x)}"${x.g || !here ? '' : ` draggable="true" data-qlog="${x.id}"`}>
-          <button class="qbb" data-act="qcopen" data-v="${esc(x.id)}"><b>${esc(x.title)}</b><small>${here ? qClock(s) : 'since ' + qUpDay(x.day).toLowerCase()}${st === 'running' ? ', running' : ''}</small></button>${st !== 'running' && !x.g && all1 ? `<i class="qrz" data-qrz="${x.id}"></i>` : ''}</div>`; }).join('')}</div>`;
+          <button class="qbb" data-act="qcopen" data-v="${esc(x.id)}"><b>${esc(x.title)}</b><small>${here ? qClock(s) : 'since ' + qUpDay(x.day).toLowerCase()}${st === 'running' ? ', running' : ''}</small></button></div>`; }).join('')}</div>`;
   }).join('');
   const hours = [...Array(24)].map((_, h) => `<span style="top:${qHr(h * 60)}">${h ? qClock(h * 60) : ''}</span>`).join('');
   return `<div class="qweek${oneDay ? ' one' : ''}" style="--n:${days.length};--hr:${qHour}px"><div class="qwrow"><span></span>${head}</div><div class="qwrow qwtop"><span class="qlbl">${oneDay ? 'any time' : ''}</span>${top}</div>
@@ -123,6 +123,7 @@ const qMonthShift = (k, n) => { const d = new Date(k.slice(0, 8) + '01T12:00'); 
 let qDragSrc = null;
 document.addEventListener('dragstart', ev => {
   const qe = ev.target.closest && ev.target.closest('[data-qlog]'); if (!qe || page !== 'expro') return;
+  if (qe.classList.contains('qblk') && ev.clientY > qe.getBoundingClientRect().bottom - 5) return ev.preventDefault();   // its bottom edge does nothing (no changing lengths by accident)
   qDragSrc = qe.dataset.qlog; ev.dataTransfer.setData('text/plain', qDragSrc); ev.dataTransfer.effectAllowed = 'move';
 });
 const qDragLen = l => l.dateOnly ? l.len || (qGet(l.type) ? qUsual(qGet(l.type)) : 30) : qLogLen(l);
@@ -151,19 +152,6 @@ function qDropAt(id, day, min) {
   if (qStateOf(l) === 'done' && min != null) patch.minutes = len;   // a done log placed in the hours earns its length
   qSet(l, patch, `${l.title}: ${qUpDay(day).toLowerCase()}${min == null ? '' : (task ? ' around ' : ' at ') + qClock(min)}`);
 }
-// a log's bottom edge: drag to change its length (15-minute steps)
-let qRz = null;
-document.addEventListener('pointerdown', ev => {
-  const h = ev.target.closest && ev.target.closest('[data-qrz]'); if (!h) return;
-  ev.preventDefault(); ev.stopPropagation(); const blk = h.parentElement;
-  qRz = {id: h.dataset.qrz, blk, y: ev.clientY, h0: blk.offsetHeight}; h.setPointerCapture(ev.pointerId);
-});
-document.addEventListener('pointermove', ev => { if (!qRz) return; qRz.blk.style.height = Math.max(qHour / 4, qRz.h0 + ev.clientY - qRz.y) + 'px'; });
-document.addEventListener('pointerup', () => {
-  if (!qRz) return; const {id, blk} = qRz; qRz = null;
-  const l = qGet(id), len = Math.max(15, Math.round(blk.offsetHeight / qHour * 4) * 15), end = new Date(+new Date(l.start) + len * 6e4).toISOString();
-  qSet(l, {end, len, ...(qStateOf(l) === 'done' ? {minutes: len} : {})}, `${l.title}: ${dur(len)}`);
-});
 function qCalAfter() {   // after drawing: until you've picked a zoom, the day ends where the screen does
   const g = $('qHours'); if (!g) return;
   qHourTo(qHourSet || Math.max(innerWidth < 700 ? 24 : 18, Math.min(44, (document.documentElement.clientHeight - g.getBoundingClientRect().top - scrollY - 24) / 24)));
