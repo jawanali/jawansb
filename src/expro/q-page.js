@@ -6,7 +6,7 @@ const exproTheme = () => { const h = new Date().getHours(); return h >= 5 && h <
 // SETUP: which nests you closed or opened (on this device). Types 3 levels down and deeper start closed when they hold anything.
 const qSetShut = new Set(JSON.parse(localStorage.getItem('qSetShut') || '[]')), qSetOpen = new Set(JSON.parse(localStorage.getItem('qSetOpen') || '[]'));
 const qSetIsOpen = (t, d) => qSetShut.has(t.id) ? false : qSetOpen.has(t.id) ? true : d < 2;
-let qSetup = false, qSetupSeen = false, qNewIn = '', qThemeT = 0, qWTop = null;
+let qSetup = false, qSetupSeen = false, qNewIn = '', qThemeT = 0;
 
 function qSetHtml() {
   const arch = qTypes().filter(t => t.archived);
@@ -34,7 +34,6 @@ function renderExpro() {
   if (!loaded) return;
   if (qOldThings()) { el.innerHTML = `<p class="mute">${qConvertErr ? 'Clearing the old quests failed: ' + esc(qConvertErr) + '. Reload to try again.' : 'Clearing the old quests...'}</p>`; return; }
   clearInterval(qThemeT); qThemeT = setInterval(() => { if (page === 'expro' && document.documentElement.dataset.page !== exproTheme()) render(); if (qRolls().length && $('modal').hidden) qRoll(); }, 60e3);
-  const ws = $('qWScroll'); if (ws) qWTop = ws.scrollTop;
   qStreakMemo = null; qGOnRender();
   const first = !qTypes().length; if (first || (!qSetupSeen && !qLogs().length)) qSetup = true;   // nothing here yet: start with the types (until you press Done)
   qSetupSeen = true;
@@ -59,7 +58,7 @@ function renderExpro() {
     <aside class="qlib"><h4 class="qh">YOUR TYPES</h4><input id="qLibQ" placeholder="Find a type or quest" value="${esc(qLibQ)}" autocomplete="off"><div class="qtree">${qLibHtml()}</div></aside>
     <div class="qmid">${st ? qStatHtml(st) : qCalHtml() + qGLineHtml() + qListHtml()}</div>
     ${st ? '' : `<aside class="qright">${qNumsHtml()}${qMoodBoxHtml()}${qStreaksHtml()}${qGamesHtml()}</aside>`}</div></div>${sheets}`;
-  const s = $('qWScroll'); if (s) { if (qWTop != null && qScrolled) s.scrollTop = qWTop; else qCalAfter(); s.addEventListener('scroll', () => { qWTop = s.scrollTop; }); }
+  qCalAfter();
   if (qJumpTo && !st) qJump();
 }
 
@@ -109,4 +108,4 @@ document.addEventListener('keydown', async ev => {
   if (!await qTypeMake(i.value, w || null)) { i.disabled = false; return; }
   renderExpro(); qInFocus();
 });
-addEventListener('resize', () => { if (page === 'expro' && qView === 'week' && document.querySelector('.qweek') && +getComputedStyle(document.querySelector('.qweek')).getPropertyValue('--n') !== qAcross()) renderExpro(); });
+addEventListener('resize', () => { if (page === 'expro' && !qHourSet && innerWidth >= 700) qCalAfter(); if (page === 'expro' && qView === 'week' && document.querySelector('.qweek') && +getComputedStyle(document.querySelector('.qweek')).getPropertyValue('--n') !== qAcross()) renderExpro(); });

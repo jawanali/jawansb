@@ -1006,10 +1006,9 @@ textarea{
 .qwtop{border-bottom:1px solid var(--line)}.qlbl{font-size:10px;color:var(--mute);padding:6px 4px 0 0;text-align:right}
 .qwt{min-height:34px;padding:3px;border-left:1px solid var(--line);position:relative}
 .qtopi{position:relative}
-.qwscroll{height:min(62vh,640px);overflow-y:auto;position:relative}
-.qwgrid{position:relative}
+.qwgrid{position:relative;flex:1;min-width:0;height:calc(var(--hr) * 24)}
 .qhrs{position:relative}.qhrs span{position:absolute;right:6px;font-size:10px;color:var(--mute);transform:translateY(-50%)}
-.qwc{position:relative;border-left:1px solid var(--line);background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 43px,var(--line) 43px,var(--line) 44px)}
+.qwc{position:relative;border-left:1px solid var(--line);background-image:repeating-linear-gradient(to bottom,transparent 0,transparent calc(var(--hr) - 1px),var(--line) calc(var(--hr) - 1px),var(--line) var(--hr))}
 .qwc.now{background-color:color-mix(in srgb,var(--ink) 3%,transparent)}
 .qnow{position:absolute;left:0;right:0;height:2px;background:#d92d20;z-index:2;pointer-events:none}
 .qblk{position:absolute;background:color-mix(in srgb,var(--c) 30%,var(--card));border:1px solid var(--c);border-left-width:3px;overflow:visible;z-index:1;cursor:grab}
@@ -1583,7 +1582,13 @@ div.qenrow{display:flex}div.qenrow>input{flex:1}
 @media (max-width:560px){.qwhen.ant{grid-template-columns:1fr 1fr}}
 /* --- the calendar --- */
 .qbb{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start}.qbb b,.qbb small{max-width:100%}.qblk{overflow:hidden}
-.qwscroll{height:min(46vh,480px)}.qwgrid{overflow:hidden}
+.qwbody{display:flex;margin-top:8px}.qwgrid{overflow:visible}.qweek>.qwrow{padding-right:18px}
+.qblk{container-type:size}@container (max-height:32px){.qbb{flex-direction:row;align-items:center;gap:7px;padding:0 5px}.qbb b,.qbb small{white-space:nowrap;line-height:1}.qweek .qbb b{font-size:11px!important}}
+/* the handle at the right of the hours: drag it to stretch or squeeze the day */
+.qzh{flex:none;width:18px;position:relative;cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none;outline:none}
+.qzh::before{content:"";position:absolute;left:10px;top:0;bottom:0;width:2px;background:var(--line)}
+.qzh i{position:sticky;display:block;margin:0 0 0 6px;width:10px;height:44px;top:calc(50vh - 22px);background:color-mix(in srgb,var(--ink) 45%,var(--card))}
+.qzh:hover i,.qzh.on i,.qzh:focus-visible i{background:var(--ink)}
 .qblk.due:not(.task){border-style:solid;background:color-mix(in srgb,var(--c) 16%,var(--card));opacity:1}.qchip.due:not(.task){border-style:solid;background:color-mix(in srgb,var(--c) 16%,var(--card));opacity:1}
 .qblk.task,.qchip.task{border-style:dashed;opacity:1}.qblk.late{opacity:.7}
 .qchip.task{border:1px dashed var(--c);border-left:3px solid var(--c)}

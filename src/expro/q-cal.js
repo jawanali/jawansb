@@ -6,8 +6,11 @@
    - Drag things to move them. A task dropped in the hours goes to the nearest gap long enough for it (a dashed box shows where);
      dropped in hours that have passed, it's done: the form opens. Drag a bottom edge to change a length. --- */
 
-let qView = 'day', qCur = null, qScrolled = false;
-const Q_HOUR = 44;   // pixels for an hour
+let qView = 'day', qCur = null;
+// how tall an hour is, in pixels: the whole day always shows, with no scrolling of its own. It fits your screen until you drag the
+// handle at its right side (kept on this device; double-click the handle: fits the screen again). Everything in the hours is placed by --hr.
+let qHour = 28, qHourSet = +(localStorage.getItem('qHour') || 0);
+const Q_HMIN = 14, Q_HMAX = 160, qHr = min => `calc(var(--hr) * ${+(min / 60).toFixed(4)})`;
 const qAcross = () => innerWidth < 700 ? 3 : 7;
 const qLogsOn = k => qLogs().filter(l => l.day === k && qStateOf(l) !== 'archived');
 const qColorOfLog = l => { if (l.g) return qGColor(l.cal); const t = qGet(l.type); return t ? qColor(t) : (l.tc && Object.values(l.tc)[0]) || '#888888'; };
@@ -80,24 +83,24 @@ function qWeekHtml(oneDay) {
   const top = days.map(k => `<div class="qwt" data-qdrop="${k}">${[...qGOnDay(k), ...qLogsOn(k)].filter(l => l.dateOnly).sort((a, b) => qTask(b) - qTask(a)).map(l => `<div class="qtopi">${qChipHtml(l)}</div>`).join('')}</div>`).join('');
   const cols = days.map(k => {
     const placed = qLanes(qHoursOn(k));
-    return `<div class="qwc${k === t ? ' now' : ''}" data-qdrop="${k}" data-qhours="1">${k === t ? `<i class="qnow" style="top:${nowM / 60 * Q_HOUR}px"></i>` : ''}
-      ${placed.map(({x, s, e, i, n, w}) => { const st = qStateOf(x), h = Math.max(20, (e - s) / 60 * Q_HOUR - 2), here = x.day === k, all1 = here && s + qLogLen(x) <= 1440;
-        return `<div class="qblk ${x.g ? 'gev' : st}${qTask(x) ? ' task' : ''}${qPast(x) && !x.g ? ' late' : ''}" style="top:${s / 60 * Q_HOUR}px;height:${h}px;left:${i / n * 100}%;width:${w / n * 100}%;--c:${qColorOfLog(x)}"${x.g || !here ? '' : ` draggable="true" data-qlog="${x.id}"`}>
+    return `<div class="qwc${k === t ? ' now' : ''}" data-qdrop="${k}" data-qhours="1">${k === t ? `<i class="qnow" style="top:${qHr(nowM)}"></i>` : ''}
+      ${placed.map(({x, s, e, i, n, w}) => { const st = qStateOf(x), here = x.day === k, all1 = here && s + qLogLen(x) <= 1440;
+        return `<div class="qblk ${x.g ? 'gev' : st}${qTask(x) ? ' task' : ''}${qPast(x) && !x.g ? ' late' : ''}" style="top:${qHr(s)};height:max(14px, ${qHr(e - s)} - 2px);left:${i / n * 100}%;width:${w / n * 100}%;--c:${qColorOfLog(x)}"${x.g || !here ? '' : ` draggable="true" data-qlog="${x.id}"`}>
           <button class="qbb" data-act="qcopen" data-v="${esc(x.id)}"><b>${esc(x.title)}</b><small>${here ? qClock(s) : 'since ' + qUpDay(x.day).toLowerCase()}${st === 'running' ? ', running' : ''}</small></button>${st !== 'running' && !x.g && all1 ? `<i class="qrz" data-qrz="${x.id}"></i>` : ''}</div>`; }).join('')}</div>`;
   }).join('');
-  const hours = [...Array(24)].map((_, h) => `<span style="top:${h * Q_HOUR}px">${h ? qClock(h * 60) : ''}</span>`).join('');
-  return `<div class="qweek${oneDay ? ' one' : ''}" style="--n:${days.length}"><div class="qwrow"><span></span>${head}</div><div class="qwrow qwtop"><span class="qlbl">${oneDay ? 'any time' : ''}</span>${top}</div>
-    <div class="qwscroll" id="qWScroll"><div class="qwrow qwgrid" style="height:${24 * Q_HOUR}px"><div class="qhrs">${hours}</div>${cols}</div></div></div>`;
+  const hours = [...Array(24)].map((_, h) => `<span style="top:${qHr(h * 60)}">${h ? qClock(h * 60) : ''}</span>`).join('');
+  return `<div class="qweek${oneDay ? ' one' : ''}" style="--n:${days.length};--hr:${qHour}px"><div class="qwrow"><span></span>${head}</div><div class="qwrow qwtop"><span class="qlbl">${oneDay ? 'any time' : ''}</span>${top}</div>
+    <div class="qwbody"><div class="qwrow qwgrid" id="qHours"><div class="qhrs">${hours}</div>${cols}</div><div class="qzh" id="qZh" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Zoom of the hours" aria-valuemin="${Q_HMIN}" aria-valuemax="${Q_HMAX}" aria-valuenow="${Math.round(qHour)}" title="Drag to stretch or squeeze the day. Double-click: fit the screen"><i></i></div></div></div>`;
 }
 
 /* --- what the buttons do --- */
 const qSet = (l, patch, msg) => qPut([{...l, ...patch}], msg);
 function qCalClick(a, v, b) {
   const l = qGet(v);
-  if (a === 'qczoom') { qView = v; qScrolled = false; }
+  if (a === 'qczoom') qView = v;
   else if (a === 'qcstep') { const n = v; qCur = n.endsWith('y') ? `${+qCur.slice(0, 4) + (n.startsWith('-') ? -1 : 1)}${qCur.slice(4)}` : n.endsWith('m') ? qMonthShift(qCur, n.startsWith('-') ? -1 : 1) : qShift(qCur, +n); }
-  else if (a === 'qctoday') { qCur = qToday(); qScrolled = false; }
-  else if (a === 'qcgo') { qCur = v; qView = b.dataset.z || 'day'; qScrolled = false; }
+  else if (a === 'qctoday') qCur = qToday();
+  else if (a === 'qcgo') { qCur = v; qView = b.dataset.z || 'day'; }
   else if (a === 'qcopen') { if (l) qJumpTo = v; else return qGLogIt(qGEvents.find(x => x.id === v)); }   // (a Google event with no type: give it one)
   else if (a === 'qcedit') return openModal('e', l);
   else if (a === 'qcquick') return qQuickDone(l);
@@ -125,7 +128,7 @@ document.addEventListener('dragstart', ev => {
 const qDragLen = l => l.dateOnly ? l.len || (qGet(l.type) ? qUsual(qGet(l.type)) : 30) : qLogLen(l);
 function qDragMin(t, ev) {   // the time under the pointer; a task goes to the nearest gap that fits (unless that's in the past: then it's done)
   if (!t.dataset.qhours) return null; const l = qGet(qDragSrc), day = t.dataset.qdrop;
-  const m = Math.max(0, Math.min(1425, Math.round((ev.clientY - t.getBoundingClientRect().top) / Q_HOUR * 4) * 15));
+  const m = Math.max(0, Math.min(1425, Math.round((ev.clientY - t.getBoundingClientRect().top) / qHour * 4) * 15));
   return l && qTask(l) && +new Date(qAt(day, m)) + 9e5 > Date.now() ? qSlot(day, m, Math.min(1440, qDragLen(l)), l.id) : m;
 }
 const qDragOff = () => { document.querySelectorAll('.qdrop').forEach(x => x.classList.remove('qdrop')); const g = $('qGhost'); if (g) g.remove(); };
@@ -133,7 +136,7 @@ document.addEventListener('dragover', ev => {
   const t = qDragSrc && ev.target.closest && ev.target.closest('[data-qdrop]'); if (!t) return; ev.preventDefault();
   document.querySelectorAll('.qdrop').forEach(x => x !== t && x.classList.remove('qdrop')); if (!t.dataset.qhours) { qDragOff(); t.classList.add('qdrop'); return; }
   const l = qGet(qDragSrc), m = qDragMin(t, ev); let g = $('qGhost'); if (!g) { g = document.createElement('div'); g.id = 'qGhost'; } if (g.parentElement !== t) t.appendChild(g);
-  g.style.cssText = `top:${m / 60 * Q_HOUR}px;height:${Math.max(16, qDragLen(l) / 60 * Q_HOUR - 2)}px;--c:${qColorOfLog(l)}`; g.textContent = qClock(m);
+  g.style.cssText = `top:${m / 60 * qHour}px;height:${Math.max(16, qDragLen(l) / 60 * qHour - 2)}px;--c:${qColorOfLog(l)}`; g.textContent = qClock(m);
 });
 document.addEventListener('dragend', () => { qDragSrc = null; qDragOff(); });
 document.addEventListener('drop', ev => {
@@ -155,16 +158,34 @@ document.addEventListener('pointerdown', ev => {
   ev.preventDefault(); ev.stopPropagation(); const blk = h.parentElement;
   qRz = {id: h.dataset.qrz, blk, y: ev.clientY, h0: blk.offsetHeight}; h.setPointerCapture(ev.pointerId);
 });
-document.addEventListener('pointermove', ev => { if (!qRz) return; qRz.blk.style.height = Math.max(Q_HOUR / 4, qRz.h0 + ev.clientY - qRz.y) + 'px'; });
+document.addEventListener('pointermove', ev => { if (!qRz) return; qRz.blk.style.height = Math.max(qHour / 4, qRz.h0 + ev.clientY - qRz.y) + 'px'; });
 document.addEventListener('pointerup', () => {
   if (!qRz) return; const {id, blk} = qRz; qRz = null;
-  const l = qGet(id), len = Math.max(15, Math.round(blk.offsetHeight / Q_HOUR * 4) * 15), end = new Date(+new Date(l.start) + len * 6e4).toISOString();
+  const l = qGet(id), len = Math.max(15, Math.round(blk.offsetHeight / qHour * 4) * 15), end = new Date(+new Date(l.start) + len * 6e4).toISOString();
   qSet(l, {end, len, ...(qStateOf(l) === 'done' ? {minutes: len} : {})}, `${l.title}: ${dur(len)}`);
 });
-function qCalAfter() {   // after drawing: the week opens around 7am (or now)
-  const s = $('qWScroll'); if (!s || qScrolled) return;
-  qScrolled = true; s.scrollTop = Math.max(0, (qCur === qToday() ? Math.min(qMin(new Date().toISOString()) / 60 - 2, 17) : 7) * Q_HOUR);
+function qCalAfter() {   // after drawing: until you've picked a zoom, the day ends where the screen does
+  const g = $('qHours'); if (!g) return;
+  qHourTo(qHourSet || Math.max(innerWidth < 700 ? 24 : 18, Math.min(44, (document.documentElement.clientHeight - g.getBoundingClientRect().top - scrollY - 24) / 24)));
 }
+function qHourTo(px) {
+  qHour = Math.max(Q_HMIN, Math.min(Q_HMAX, px)); const w = $('qHours'), z = $('qZh'); if (!w) return;
+  w.closest('.qweek').style.setProperty('--hr', qHour.toFixed(2) + 'px'); z.setAttribute('aria-valuenow', Math.round(qHour));
+}
+const qHourKeep = px => { qHourSet = px ? qHour : 0; try { px ? localStorage.setItem('qHour', qHour.toFixed(2)) : localStorage.removeItem('qHour'); } catch (e) {} };
+let qZoomD = null;   // dragging the handle: the hour under it stays under it
+document.addEventListener('pointerdown', ev => {
+  const z = ev.button === 0 && ev.target.closest && ev.target.closest('#qZh'); if (!z) return;
+  ev.preventDefault(); z.focus({preventScroll: true}); z.setPointerCapture(ev.pointerId);
+  qZoomD = {y: ev.clientY, h: qHour, at: Math.max(160, ev.clientY - $('qHours').getBoundingClientRect().top)}; z.classList.add('on');
+});
+document.addEventListener('pointermove', ev => { if (qZoomD) qHourTo(qZoomD.h * (1 + (ev.clientY - qZoomD.y) / qZoomD.at)); });
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => { if (!qZoomD) return; if (qHour !== qZoomD.h) qHourKeep(1); qZoomD = null; const z = $('qZh'); if (z) z.classList.remove('on'); }));
+document.addEventListener('dblclick', ev => { if (ev.target.closest && ev.target.closest('#qZh')) { qHourKeep(0); qCalAfter(); } });
+document.addEventListener('keydown', ev => {
+  if (ev.target.id !== 'qZh' || !['ArrowUp', 'ArrowDown'].includes(ev.key)) return;
+  ev.preventDefault(); qHourTo(qHour * (ev.key === 'ArrowDown' ? 1.1 : 1 / 1.1)); qHourKeep(1);
+});
 
 /* --- double-click an empty spot on the calendar: a new log starting there. In the hours: at that time (15-minute steps,
        an hour long to start with). In the top row or on a month's day: that date, no time. --- */
@@ -174,7 +195,7 @@ document.addEventListener('dblclick', ev => {
   const t = ev.target.closest('[data-qdrop]'); if (!t) return;
   const day = t.dataset.qdrop;
   if (t.dataset.qhours) {
-    const m = Math.max(0, Math.min(1425, Math.floor((ev.clientY - t.getBoundingClientRect().top) / Q_HOUR * 4) * 15)), e = Math.min(1439, m + 60);
+    const m = Math.max(0, Math.min(1425, Math.floor((ev.clientY - t.getBoundingClientRect().top) / qHour * 4) * 15)), e = Math.min(1439, m + 60);
     openModal('e', null, {day, s: qHM(qAt(day, m)), e: qHM(qAt(day, e)), guess: true, fixed: true});
   } else openModal('e', null, {day});
 });
