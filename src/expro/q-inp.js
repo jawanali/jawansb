@@ -31,13 +31,41 @@ function nLoadHub() {
   const D = nDelta(); nDoc = new D(h.cur || [{insert: '\n'}]);
   // each character's time: the history played back. If the history doesn't end in exactly the saved Dochub (something
   // changed it without being recorded), the difference is recorded now as a repair and everything else keeps its time.
-  nTimes = []; let past = new D([{insert: '\n'}]);
-  ch.forEach(c => { nApplyTimes(nTimes, c.d, c.t); try { past = past.compose(new D(c.d)); } catch (e) {} });
-  const fix = nDocText({cur: past.ops}) === nDocText({cur: nDoc.ops}) && nTimes.length === nDoc.length() - 1 ? null : (() => { try { return past.diff(nDoc); } catch (e) { return null; } })();
-  if (fix && fix.ops.length) { nApplyTimes(nTimes, fix.ops, 0); nPend.push({t: 0, d: fix.ops}); nDirty = true; }
+  nTimes = []; ch.forEach(c => nApplyTimes(nTimes, c.d, c.t));
+  const was = nPlayText(ch), now = nDocText({cur: nDoc.ops});
+  if (was.text !== now || nTimes.length !== nDoc.length() - 1) {
+    let fix = null; if (was.whole) try { fix = nPlayed(new D([{insert: '\n'}]), ch).diff(nDoc); } catch (e) {}
+    if (fix && fix.ops.length) { nApplyTimes(nTimes, fix.ops, 0); nPend.push({t: 0, d: fix.ops}); nDirty = true; }
+    else {   // changes are missing from the history, so it can't be played through: the times are lined up with the words, here only (nothing is saved)
+      nApplyTimes(was.times, new D().insert(was.text).diff(new D().insert(now)).ops, 0); nTimes = was.times.slice(0, nDoc.length() - 1);
+    }
+  }
   if (nTimes.length !== nDoc.length() - 1) nTimes = Array(Math.max(0, nDoc.length() - 1)).fill(+new Date(h.created));   // (last resort)
   nChunk = nChunks(N_HUB).pop() || null;
   nFoldBack(); nFixTables(); if (typeof nTblCss === "function") nTblCss();
+}
+// the history's words and their times, letter by letter. whole: every change landed inside the document (none are missing)
+function nPlayText(ch) {
+  const c = ['\n'], times = [0]; let whole = true;
+  ch.forEach(({d, t}) => { let i = 0;
+    for (const o of d) {
+      if (o.retain != null) i += typeof o.retain === 'number' ? o.retain : 1;
+      else if (o.delete != null) { if (i + o.delete > c.length) whole = false; c.splice(i, o.delete); times.splice(i, o.delete); }
+      else if (o.insert != null) { if (i > c.length) { whole = false; i = c.length; } const w = typeof o.insert === 'string' ? o.insert.split('') : [' ']; c.splice(i, 0, ...w); times.splice(i, 0, ...Array(w.length).fill(t || times[i - 1] || times[i] || 0)); i += w.length; }
+    }
+    if (i > c.length) whole = false; });
+  return {text: c.join(''), times, whole};
+}
+// a document with a run of changes played onto it. The changes are put together in small groups first, and each group goes on at
+// once: the same result as one at a time, and many times quicker (the whole document isn't rebuilt for every letter)
+function nPlayed(doc, ch, size = 200) {
+  const D = nDelta();
+  for (let i = 0; i < ch.length; i += size) {
+    const g = ch.slice(i, i + size);
+    try { doc = doc.compose(g.slice(1).reduce((d, c) => d.compose(new D(c.d)), new D(g[0].d))); }
+    catch (e) { g.forEach(c => { try { doc = doc.compose(new D(c.d)); } catch (e2) {} }); }   // (one that can't be played is left out, the others aren't)
+  }
+  return doc;
 }
 // a change to the Dochub made from somewhere other than the Dochub's own editor (a tag's page)
 function nHubApply(hd, t = Date.now()) {
@@ -75,7 +103,7 @@ async function nSave(soft) {   // true: saved, false: failed, undefined: nothing
     const text = nDocText({cur: nDoc.ops}).trim();
     rows.push(hub = {...h, cur: nDoc.ops, html: undefined, text, words: text ? text.split(/\s+/).length : 0, updated: new Date().toISOString(), mins: h.mins || 0});
     if (sent) {
-      const last = nChunks(N_HUB).pop(), seq = (last ? last.seq : -1) + 1;
+      const last = nChunks(N_HUB).pop(), seq = Math.max(last ? last.seq : -1, nChunk ? nChunk.seq : -1) + 1;   // (never the number of a chunk that's already there)
       ch = nChunk && (nChunk.ops.length + sent) <= N_CHUNK ? nChunk : {id: `nc-${N_HUB}-${seq}`, kind: 'notechg', is_public: false, note: N_HUB, seq, ops: []};
       rows.push(ch = {...ch, ops: [...ch.ops, ...nPend]});
     }
@@ -202,7 +230,7 @@ async function nHistAt(i) {
   if ((nPend.length || nDirty) && !nHist) await nFlush();
   const ch = nChanges(N_HUB), D = nDelta();
   if (i >= ch.length) return nHistOff();
-  let d = new D(); for (let k = 0; k < i; k++) d = d.compose(new D(ch[k].d));
+  const d = nPlayed(new D(), ch.slice(0, i));
   if (!nHist) nHist = {now: nQ.getContents()};
   nHist.i = i; nHist.d = d;
   nQ.setContents(d, 'silent'); nQ.disable(); nDecor();

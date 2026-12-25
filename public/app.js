@@ -98,28 +98,49 @@ const toDoc = r => ({...r.data, id: r.id, is_public: r.is_public, kind: r.kind =
        INP can never save over your writing. --- */
 const INP_KINDS = ['note', 'notechg', 'snip', 'memo'], isInpRow = r => INP_KINDS.includes(r.kind);
 let inpLoaded = false, inpBusy = null;
-async function fetchRows(inp, prog) {
-  const q = (a, cnt) => { let x = sb.from('items').select('*', cnt ? {count: 'exact'} : undefined); x = inp ? x.in('kind', INP_KINDS) : x.or(`kind.is.null,kind.not.in.(${INP_KINDS.join(',')})`); return x.order('id').range(a, a + 999); };
+async function fetchPages(only, prog, cols = '*') {   // every row that `only` lets through
+  const q = (a, cnt) => only(sb.from('items').select(cols, cnt ? {count: 'exact'} : undefined)).order('id').range(a, a + 999);
   const first = await q(0, true); if (first.error) throw first.error;
   const n = first.count || first.data.length, rest = [];
   for (let a = 1000; a < n; a += 1000) rest.push(q(a).then(res => { if (res.error) throw res.error; prog && prog(1000); return res.data; }));
   prog && prog(first.data.length, n);
-  return [first.data, ...await Promise.all(rest)].flat().map(toDoc);
+  return [first.data, ...await Promise.all(rest)].flat();
+}
+const fetchSite = async prog => (await fetchPages(x => x.or(`kind.is.null,kind.not.in.(${INP_KINDS.join(',')})`), prog)).map(toDoc);
+/* INP's writing. Most of it is the Dochub's typing history, in chunks of about 500 changes, and once a chunk is full it stays as
+   it is. So chunks this device already has (in the copy kept for offline INP) aren't fetched again: the site only says when each
+   one was last added to, and any chunk that's new here, or was added to since, is fetched. The newest few come along right away.
+   INP always starts with everything, the same as fetching it all. */
+async function fetchInp(prog) {
+  const isCh = x => x.kind === 'notechg', all0 = r => { if (r.error) throw r.error; return r.data.map(toDoc); };
+  const [rest, ids, late, old] = await Promise.all([
+    fetchPages(x => x.in('kind', INP_KINDS.filter(k => k !== 'notechg')), prog),
+    fetchPages(x => x.eq('kind', 'notechg'), null, 'id,last:data->ops->-1->t'),
+    sb.from('items').select('*').eq('kind', 'notechg').order('data->seq', {ascending: false}).limit(4).then(all0),
+    inpLoaded ? all : offGet('snap').then(s => (s && s.rows) || [])]);
+  const have = new Map(), end = c => { const o = c.ops && c.ops[c.ops.length - 1]; return o && o.t; }, was = new Map(old.filter(isCh).map(c => [c.id, c]));
+  ids.forEach(({id, last}) => { const c = was.get(id); if (c && last && end(c) === last) have.set(id, c); });
+  late.forEach(c => have.set(c.id, c));
+  const miss = ids.map(x => x.id).filter(id => !have.has(id)), get = [];
+  if (miss.length > ids.length / 2) (await fetchPages(x => x.eq('kind', 'notechg'), prog)).map(toDoc).forEach(c => have.set(c.id, c));   // (a new device: nothing kept yet)
+  else for (let i = 0; i < miss.length; i += 40) get.push(sb.from('items').select('*').in('id', miss.slice(i, i + 40)).then(all0).then(l => l.forEach(c => have.set(c.id, c))));
+  await Promise.all(get);
+  return [...rest.map(toDoc), ...have.values()];
 }
 async function load() {
   if (!sb) { $('status').textContent = 'Could not load Supabase'; return; }
   const show = typeof LD !== 'undefined' && LD && !LD.done, wantInp = owner && (inpLoaded || page === 'inp');
   let got = 0, total = 0; const prog = (k, n) => { got += k; if (n) total += n; if (show && total) ldSet(.1 + .75 * Math.min(1, got / total)); };
   let site, inp;
-  try { [site, inp] = await Promise.all([fetchRows(false, prog), wantInp ? fetchRows(true, prog) : null]); }
+  try { [site, inp] = await Promise.all([fetchSite(prog), wantInp ? fetchInp(prog) : null]); }
   catch (e) { if (!loaded && offNet(e) && await offStart()) return; flash('Could not load: ' + (e.message || e)); return; }   // (no internet: the copy kept on this device, read-only)
   all = [...site, ...(inp || all.filter(isInpRow))]; loaded = true; if (inp) inpLoaded = true;
-  afterLoad(); if (inp) offSnapSave();
+  afterLoad(); if (inp) setTimeout(offSnapSave, 2500);   // (not in the way of opening)
 }
 // INP's writing, when you open INP after something else
 function loadInp() {
   if (inpLoaded || !owner || !loaded) return inpBusy;
-  return inpBusy ||= fetchRows(true).then(rows => { all = [...all.filter(r => !isInpRow(r)), ...rows]; inpLoaded = true; render(); if (typeof ldCheck === 'function') ldCheck(); offSnapSave(); })
+  return inpBusy ||= fetchInp().then(rows => { all = [...all.filter(r => !isInpRow(r)), ...rows]; inpLoaded = true; render(); if (typeof ldCheck === 'function') ldCheck(); setTimeout(offSnapSave, 2500); })
     .catch(e => flash('INP could not load: ' + (e.message || e))).finally(() => { inpBusy = null; });
 }
 function afterLoad() {
