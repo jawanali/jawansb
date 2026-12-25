@@ -82,12 +82,6 @@ addEventListener('pagehide', () => { if (nWS && nWS.id) nWriteSave({...nWS}); })
 /* --- THE LIFELEDGER --- */
 let nLed = {q: '', by: 'start', dir: -1, n: 300};
 const N_LEDCOLS = [['start', 'When'], ['len', 'Length'], ['path', 'Type'], ['note', 'Notes'], ['exp', 'EXP'], ['rating', 'Rating'], ['pub', '']];
-function nLedgerOpen() {
-  nHovHide(); nPickClose(false); nArch = 'ledger';
-  $('nEdWrap').hidden = true; $('nTitle').hidden = true; $('nWinBar').innerHTML = ''; $('nTagHead').innerHTML = '';
-  const a = $('nArch'); a.hidden = false; a.innerHTML = nLedgerHtml();
-  scrollTo(0, 0); nSide(); nToolsNow(); nOrderBar();
-}
 const nLedVal = (l, k) => k === 'start' ? (l.dateOnly ? l.day + 'T' : l.start || l.day) : k === 'len' ? (l.dateOnly && !l.minutes ? 0 : minsOf(l)) : k === 'path' ? (l.path || []).join(' / ') : k === 'note' ? qNote(l) : k === 'exp' ? expOf(l) : k === 'rating' ? l.rating || 0 : k === 'pub' ? !!l.is_public : '';
 function nLedRows() {
   const k = key(nLed.q.trim()), L = qLogs().filter(l => qStateOf(l) === 'done' && (!k || qTextOf(l).includes(k)));
@@ -110,15 +104,15 @@ function nLedDraw(keepFocus) {
   a.innerHTML = nLedgerHtml();
   if (p != null) { const i = $('nLedQ'); i.focus(); i.setSelectionRange(p, p); }
 }
+function nLedGo(id) { qJumpTo = id; nav('/expro'); }
 let nLedT = 0;
 document.addEventListener('input', ev => { if (ev.target.id !== 'nLedQ') return; nLed.q = ev.target.value; nLed.n = 300; clearTimeout(nLedT); nLedT = setTimeout(() => nLedDraw(true), 150); });
 document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('[data-act]'); if (!b || page !== 'inp') return;
   const a = b.dataset.act, v = b.dataset.v;
-  if (a === 'nledger') nArch === 'ledger' ? nArchOff() : nLedgerOpen();
-  else if (a === 'nledby') { if (nLed.by === v) nLed.dir = -nLed.dir; else { nLed.by = v; nLed.dir = ['path', 'note'].includes(v) ? 1 : -1; } nLedDraw(); }
+  if (a === 'nledby') { if (nLed.by === v) nLed.dir = -nLed.dir; else { nLed.by = v; nLed.dir = ['path', 'note'].includes(v) ? 1 : -1; } nLedDraw(); }
   else if (a === 'nledmore') { nLed.n += 500; nLedDraw(); }
-  else if (a === 'nledgo') { const l = qGet(v); if (!l) return; qJumpTo = v; nav('/expro'); }
+  else if (a === 'nledgo') { const l = qGet(v); if (!l) return; if (PANE) return window.parent.nLedGo(v); nLedGo(v); }
 });
 
 /* --- COMMAND+S (or Ctrl+S): save right now, and back up. It leaves a request (the "bkask" item: when you pressed it); your

@@ -179,7 +179,7 @@ function renderInp() {
   if (!nHub()) { nHubEnsure().then(() => { if (page === 'inp' && nHub()) renderInp(); }); return; }
   if (!nDoc) { nLoadHub(); nIdeaBack(); setTimeout(nYetUntagged, 4000); }
   nMetaClean();
-  const want = focus && all.some(x => x.id === focus && x.kind === 'note' && x.tag) ? focus : focus === 'timeline' ? N_HUB : N_DOC;
+  const want = focus && (N_VIEW[focus] || all.some(x => x.id === focus && x.kind === 'note' && x.tag)) ? focus : focus === 'timeline' ? N_HUB : N_DOC;
   if (focus && want === N_DOC) history.replaceState(null, '', '/inp' + (PANE ? '?pane' : ''));
   if (want !== nPg) { nOpen(want); setTimeout(nLand); }
   else if (nJump) setTimeout(nLand);
@@ -191,9 +191,10 @@ let nSpTried = false;
 const nWere = new Map();   // where you were on each page: {y, sel}
 function nOpen(id) {
   if (nHist) nHistOff();
-  if (nPg && nPg !== id) { nWere.set(nPg, {y: scrollY, sel: !nInId && !nDocOn() && nQ.getSelection()}); nGraveNow(); nFlush(); }   // leaving a page: save it (and words deleted there are buried)
+  if (nPg && nPg !== id) { nWere.set(nPg, {y: scrollY, sel: !nInId && !nNavOn() && nQ.getSelection()}); nGraveNow(); nFlush(); }   // leaving a page: save it (and words deleted there are buried)
   nHintOff(); nInId = null; nInPark(); nTabSee(id, nPg); nPg = id; if (PANE) window.parent.nPaneIs(id);
-  document.querySelector('.npage').dataset.pg = id === N_DOC ? 'doc' : id === N_HUB ? 'time' : 'tag'; $('nOut').hidden = id !== N_DOC; $('nEdWrap').hidden = id === N_DOC;
+  document.querySelector('.npage').dataset.pg = N_VIEW[id] ? id : id === N_DOC ? 'doc' : id === N_HUB ? 'time' : 'tag'; $('nOut').hidden = id !== N_DOC; $('nEdWrap').hidden = nNavOn();
+  if (N_VIEW[id]) { nId = id; nView = null; nHovHide(); nPickClose(false); nArch = id; $('nArch').hidden = false; $('nTop').hidden = true; $('nTitle').hidden = true; nTagHead(); nWinBar(); N_VIEW[id].draw(); nToolsNow(); nOrderBar(); nTabsDraw(); return; }   // (Map, Calendar, LifeLedger, Words)
   if (id === N_DOC) { nId = N_DOC; nView = null; nHovHide(); nArchOff(); nPickClose(false); $('nTitle').hidden = true; nTagHead(); nWinBar(); nDocDraw(); nToolsNow(); nOrderBar(); nTabsDraw(); return; }
   nId = id; nDelArm = ''; nHovHide(); nArchOff(); nPickClose(false);
   const n = all.find(x => x.id === id);
@@ -214,7 +215,7 @@ let nShowInfo = false;
 function nInfo() {
   const box = $('nInfo'); if (!box) return;
   const n = all.find(x => x.id === nId), st = $('nStat');
-  if (st) st.textContent = nDocOn() && !nInId ? `${nTags().length} pages · ${((nHub() || {}).words || 0).toLocaleString()} words · ${nSaveWord()}${nBkText()}` : !n ? '' : n.hub ? `${n.words || 0} words${n.mins ? ' · ' + dur(n.mins) + ' writing' : ''} · ${nSaveWord()}${nBkText()}`
+  if (st) st.textContent = nNavOn() && !nInId ? `${nTags().length} pages · ${((nHub() || {}).words || 0).toLocaleString()} words · ${nSaveWord()}${nBkText()}` : !n ? '' : n.hub ? `${n.words || 0} words${n.mins ? ' · ' + dur(n.mins) + ' writing' : ''} · ${nSaveWord()}${nBkText()}`
     : `${nCount(n.id)} passage${nCount(n.id) === 1 ? '' : 's'} · ${nSaveWord()}${nBkText()}`;
   nOrderBar();
   box.hidden = !nShowInfo || !n; document.querySelector('.npage').classList.toggle('withinfo', nShowInfo && !!n);

@@ -291,13 +291,12 @@ document.addEventListener('input', ev => { if (ev.target.id === 'nGathName' && n
 document.addEventListener('keydown', ev => { if (ev.target.id === 'nGathName' && ev.key === 'Enter') { ev.preventDefault(); nGathGo(); } else if (ev.target.id === 'nGathName' && ev.key === 'Escape') { nGath = null; nSide(); } });
 
 /* --- WORDS: a page of what your writing says, worked out when you open it --- */
-function nWordsOpen() {
-  nHovHide(); nPickClose(false); nArch = 'words';
-  $('nEdWrap').hidden = true; $('nTitle').hidden = true; $('nWinBar').innerHTML = ''; $('nTagHead').innerHTML = '';
-  const a = $('nArch'); a.hidden = false; a.innerHTML = '<p class="mute">Counting...</p>';
-  scrollTo(0, 0); nSide(); nToolsNow(); nOrderBar();
+function nWordsDraw() {
+  const a = $('nArch'); a.innerHTML = '<p class="mute">Counting...</p>';
   setTimeout(() => { if (nArch === 'words') a.innerHTML = nWordsHtml(); }, 30);
 }
+function nFindGo(v) { nSideShow(); nQ0 = v; $('nFind').value = v; nSide(); $('nFind').focus(); }
+function nGathWith(v) { nSideShow(); nGath = {ids: new Set(v.split(' ')), name: ''}; nSide(); const i = $('nGathName'); if (i) i.focus(); }
 function nWordsHtml() {
   const low = nLow(), txt = nDocText({cur: nDoc.ops}), re = /[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu;
   const one = new Map(), grams = new Map(), me = new Map(), weeks = new Map(), heavy = [];
@@ -363,10 +362,9 @@ document.addEventListener('click', async ev => {
   else if (a === 'npick') { if (!nQ || nHist) return; const r = nQ.getSelection(true); if (r && r.length) { const bb = nQ.getBounds(r.index, r.length), box = nQ.root.getBoundingClientRect(); nTBOpen({target: 'text', index: r.index, length: r.length}, {left: box.left + bb.left, bottom: box.top + bb.bottom, top: box.top + bb.top}); } else nPickOpen(); }
   else if (a === 'nmkgo') nMkGo();
   else if (a === 'nmkx') { nMk = null; nMkDraw(); }
-  else if (a === 'nwords') nArch === 'words' ? nArchOff() : nWordsOpen();
-  else if (a === 'nwfind') { nQ0 = v; $('nFind').value = v; nSide(); $('nFind').focus(); }
+  else if (a === 'nwfind') (PANE ? window.parent : window).nFindGo(v);
   else if (a === 'nwmk') nMkOpen(nWordsOf(v), v);
-  else if (a === 'nwgath') { nGath = {ids: new Set(v.split(' ')), name: ''}; nArchOff(); nSide(); const i = $('nGathName'); if (i) i.focus(); }
+  else if (a === 'nwgath') (PANE ? window.parent : window).nGathWith(v);
   else if (a === 'ngather') { nGath = nGath ? null : {ids: new Set(), name: ''}; nSide(); const i = $('nGathName'); if (i) i.focus(); }
   else if (a === 'ngpick' && nGath) { ev.preventDefault(); nGath.ids.has(v) ? nGath.ids.delete(v) : nGath.ids.add(v); const n = $('nGathName'); if (n) nGath.name = n.value; nSide(); }
   else if (a === 'ngathgo') nGathGo();

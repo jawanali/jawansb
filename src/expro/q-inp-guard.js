@@ -165,7 +165,7 @@ function nTake({rows, ids}, since, peer) {   // (peer: from the page beside this
   if (hub) nMergeHub(hub, !!was);
   if ((hub || n) && page === 'inp' && nPg) {
     if (nInId && !all.some(x => x.id === nInId)) nInClose(false);
-    if (nPg !== N_DOC && !all.some(x => x.id === nPg)) nav('/inp'); else if (nView) nReview(was, pos0);
+    if (!nNavOn() && !all.some(x => x.id === nPg)) nav('/inp'); else if (nView) nReview(was, pos0);
     nSide(); nInfo(); nTagHead(); nDecor();
   }
   if ((hub || n) && !peer) nPeerTell();

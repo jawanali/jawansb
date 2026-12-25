@@ -102,16 +102,18 @@ function nTBOpen(o, at) {
   if (nTBList()[0]?.call) nTB.hi = 0;   // (the words are a tag's name: Enter calls it)
   const el = $('nTagBox'); el.hidden = false;
   el.style.left = Math.max(8, Math.min(innerWidth - 330, at.left)) + 'px'; el.style.top = (at.bottom + 6) + 'px';
-  nTBDraw(); setTimeout(() => { const i = $('nTBIn'); if (i) i.focus(); });
+  nTBDraw(); const low = el.offsetHeight + at.bottom + 14 - innerHeight; if (low > 0) el.style.top = Math.max(8, at.bottom + 6 - low) + 'px';   // (never past the bottom of the window)
+  setTimeout(() => { const i = $('nTBIn'); if (i) i.focus(); });
 }
 function nTBClose(back = true) {
   const el = $('nTagBox'); el.hidden = true; el.innerHTML = '';
   const o = nTB; nTB = null;
-  if (back && o) { if (o.target === 'text') { nQ.focus(); nQ.setSelection(o.index + o.length, 0, 'silent'); } else $('nTitle').focus(); }
+  if (back && o) { if (o.target === 'text') { nQ.focus(); nQ.setSelection(o.index + o.length, 0, 'silent'); } else if (o.target === 'tag') { if (nDocOn() && !nInId && !nPhone()) $('nNew').focus({preventScroll: true}); } else $('nTitle').focus(); }
 }
 function nTBList() {
   const q = key(nTB.q.trim()), used = new Map(); nSnips().forEach(s => s.tags.forEach(t => used.set(t, (used.get(t) || 0) + 1)));
   let l = nTags().filter(t => !nTB.added.includes(t.id) && t.id !== (nTB.target === 'title' ? nId : ''));
+  if (nTB.target === 'tag') { const own = nUnderTag(nTB.id), up = all.find(x => x.id === nTB.id)?.parents || []; l = l.filter(t => !own.has(t.id) && !up.includes(t.id)); }   // (not itself, not what's in it, not where it already is)
   l = q ? l.filter(t => key(nTagName(t)).includes(q)).sort((a, b) => (key(nTagName(b)).startsWith(q) - key(nTagName(a)).startsWith(q)) || ((used.get(b.id) || 0) - (used.get(a.id) || 0))) : l.sort((a, b) => (used.get(b.id) || 0) - (used.get(a.id) || 0) || (b.updated || '').localeCompare(a.updated || ''));
   l = l.slice(0, 8);
   const fresh = q && !nTags().some(t => key(nTagName(t)) === q);
@@ -121,10 +123,11 @@ function nTBList() {
 function nTBDraw() {
   const el = $('nTagBox'); if (!nTB) return;
   const items = nTBList(), hi = nTB.hi < 0 || !items.length ? -1 : nTB.hi % items.length;
-  const what = nTB.target === 'title' ? 'Put this tag inside' : nTB.lines && nTB.each ? `Tag these ${nTB.lines.length} lines` : 'Tag these words';
+  const me = nTB.target === 'tag' && all.find(x => x.id === nTB.id), ups = me ? (me.parents || []).map(id => all.find(x => x.id === id)).filter(Boolean) : [];
+  const what = me ? `Tag <b>${esc(nTagName(me))}</b> with` : nTB.target === 'title' ? 'Put this tag inside' : nTB.lines && nTB.each ? `Tag these ${nTB.lines.length} lines` : 'Tag these words';
   const mode = nTB.lines && !nTB.snip && !nTB.snips.length ? `<div class="ntbm"><button class="${nTB.each ? 'on' : ''}" data-ntbm="each">Each line on its own</button><button class="${nTB.each ? '' : 'on'}" data-ntbm="one">As one passage</button></div>` : '';
-  el.innerHTML = `<small class="ntbh">${what}${nTB.added.length ? ': ' + nTB.added.map(id => esc(nTagName(all.find(x => x.id === id)))).join(', ') : ''}</small>
-    ${mode}<input id="nTBIn" value="${esc(nTB.q)}" placeholder="Tag name, then Enter" autocomplete="off" spellcheck="false">
+  el.innerHTML = `<small class="ntbh">${what}${nTB.added.length && !me ? ': ' + nTB.added.map(id => esc(nTagName(all.find(x => x.id === id)))).join(', ') : ''}</small>
+    ${ups.length ? `<div class="ntbu">${ups.map(p => `<span style="--tc:${nTagColor(p)}"><i></i>${esc(nTagName(p))}<button data-ntbx="${p.id}" title="Take it out" aria-label="Take it out of ${esc(nTagName(p))}">x</button></span>`).join('')}</div>` : ''}${mode}<input id="nTBIn" value="${esc(nTB.q)}" placeholder="Tag name, then Enter" autocomplete="off" spellcheck="false">
     <div class="ntbl">${items.map((it, i) => `<button class="${i === hi ? 'hi' : ''}" data-ntb="${it.id || ''}" data-new="${esc(it.fresh || '')}"${it.call ? ` data-call="${it.call}"` : ''}>${it.html}</button>`).join('') || '<small class="mute">Type a name for a new tag.</small>'}</div>
     <small class="ntbk">Enter adds · Shift+Enter adds and stays · Esc closes</small>`;
   const i = $('nTBIn'); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
@@ -174,7 +177,7 @@ async function nTBPick(id, fresh) {
   let t = id ? all.find(x => x.id === id) : null;
   if (!t && fresh) { t = all.find(x => x.kind === 'note' && x.tag && key(nTagName(x)) === key(fresh)) || await nMakeTag(fresh); }
   if (!t || !nTB) return;
-  if (nTB.target === 'title') await nPutInside(all.find(x => x.id === nId), t);
+  if (nTB.target === 'title' || nTB.target === 'tag') await nPutInside(all.find(x => x.id === (nTB.target === 'tag' ? nTB.id : nId)), t);
   else if (nTB.lines && nTB.each) {   // many lines: each its own passage (all saved at once)
     if (!nTB.snips.length) { const put = []; for (const [i, l] of nTB.lines) { const id = await nTagSel(i, l, [t.id], null, put); if (id) nTB.snips.push(id); } if (put.length) await nUpsert(put); }
     else await nUpsert(nTB.snips.map(id => all.find(x => x.id === id)).filter(Boolean).map(s => ({...s, tags: nWithTag(s.tags, t.id)})));
@@ -205,6 +208,7 @@ document.addEventListener('mousedown', ev => {
   const b = ev.target.closest('[data-ntb]');
   if (b && b.dataset.call) { ev.preventDefault(); const o = nTB; nTBClose(false); nCall(all.find(x => x.id === b.dataset.call), o.index, o.length); return; }
   if (b) { ev.preventDefault(); nTBPick(b.dataset.ntb || null, b.dataset.new || null); return; }
+  const x = ev.target.closest('[data-ntbx]'); if (x) { ev.preventDefault(); const p = all.find(z => z.id === nTB.id); nTB.added = nTB.added.filter(z => z !== x.dataset.ntbx); nUpsert([{...p, parents: (p.parents || []).filter(z => z !== x.dataset.ntbx)}]).then(() => { nSide(); nTagHead(); nTBDraw(); }); return; }
   const m = ev.target.closest('[data-ntbm]'); if (m) { ev.preventDefault(); nTB.each = m.dataset.ntbm === 'each'; nTBDraw(); return; }
   if (!ev.target.closest('#nTagBox')) nTBClose(false);
 });

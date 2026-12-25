@@ -9,17 +9,22 @@
    - THE TREE (the sidebar): lines run from a tag down to the tags that feed it; tags on their own are listed apart.
    - PAGES: every page you open gets a tab at the top. On this device only (localStorage "nTabs").
    - SIDE BY SIDE: a second INP beside the first (an iframe of the same site, "?pane"). The two hand each other what they
-     save, through the guard (q-inp-guard.js), so either can be written in.
+     save, through the guard (q-inp-guard.js), so either can be written in. While the Dochub or a view is on one side,
+     clicking a tag there (or a day in the Calendar) opens it on the other side.
+   - VIEWS: the LifeLedger, Calendar, Map and Words are pages too, with addresses (/inp/map) and tabs (N_VIEW).
+   - The sidebar folds away (Command+\; kept on this device).
    - YET UNTAGGED: whole lines with no tag go into one Level 2 of that name (only marks are added: not a letter changes, and
      a copy of the Dochub from before is put aside first, in the "inpsafe" row).
    Words made on this page: a tag {title (the idea), created, idea: true}; Yet Untagged {untagged: true}. --- */
 const N_DOC = 'ndoc';
 let nPg = null, nInId = null;   // the page that's open (N_DOC, N_HUB for the Timeline, or a tag); the tag whose inside is open in the Dochub
-const nDocOn = () => nPg === N_DOC;
+const N_VIEW = {ledger: {name: 'LifeLedger', draw: () => { $('nArch').innerHTML = nLedgerHtml(); }}, calendar: {name: 'Calendar', draw: () => nCalDraw()}, map: {name: 'Map', draw: () => nMapDraw()}, words: {name: 'Words', draw: () => nWordsDraw()}};
+const nDocOn = () => nPg === N_DOC, nNavOn = () => nPg === N_DOC || !!N_VIEW[nPg];   // (nNavOn: a page to get around from, not one you write a tag in)
+function nPgNow() { return nPg; }
 const nPath = id => id === N_DOC ? '/inp' : id === N_HUB ? '/inp/timeline' : '/inp/' + id;
-const nPgName = id => id === N_DOC ? 'Dochub' : id === N_HUB ? 'Timeline' : nTagName(all.find(x => x.id === id));
-const nPhone = () => innerWidth <= 700;
-const nWPage = () => nDocOn() || nSp ? N_HUB : nId;   // (for the writing log: hopping between ideas, or between two pages side by side, is one session)
+const nPgName = id => N_VIEW[id] ? N_VIEW[id].name : id === N_DOC ? 'Dochub' : id === N_HUB ? 'Timeline' : nTagName(all.find(x => x.id === id));
+const nPhone = () => innerWidth <= 700 && !PANE;   // (the page beside is narrow, but it's not a phone)
+const nWPage = () => nNavOn() || nSp ? N_HUB : nId;   // (for the writing log: hopping between ideas, or between two pages side by side, is one session)
 
 /* --- the tree: every tag once under each tag it's in: [{t, key, d, guides, kids, open, lone}] --- */
 const nShut = new Set((() => { try { return JSON.parse(localStorage.getItem('nShut') || '[]'); } catch (e) { return []; } })());   // branches folded away (this device)
@@ -52,7 +57,7 @@ const nDotHtml = (r, fold) => `<span class="ndt${r.kids ? ' has' : ''}${r.open ?
 function nTreeSide(X) {   // the sidebar's tree: what's joined together first (the biggest first), then the ones on their own
   const tops = X.ts.filter(t => !X.up(t.id).length), big = (a, b) => X.level(b.id) - X.level(a.id) || X.last(b.id).localeCompare(X.last(a.id));
   const joined = tops.filter(t => X.kids.get(t.id).length).sort(big), lone = tops.filter(t => !X.kids.get(t.id).length).sort((a, b) => X.last(b.id).localeCompare(X.last(a.id)));
-  const row = r => { const g = nGath, on = g ? g.ids.has(r.t.id) : r.t.id === nId, n = X.count(r.t.id);
+  const row = r => { const g = nGath, on = g ? g.ids.has(r.t.id) : nOnNow(r.t.id), n = X.count(r.t.id);
     return `<button class="nrow ntrow ntr${r.lone ? ' lone' : ''}${g ? ' ngp' : ''}${on ? ' on' : ''}" draggable="${!g}" data-act="${g ? 'ngpick' : 'nopen'}" data-v="${r.t.id}"${g ? '' : ' data-drop="tag"'}>${nGuides(r)}${g ? '<b class="ngbox"></b>' : nDotHtml(r, true)}<span class="ntn">${esc(nTagName(r.t))}</span><small>${r.lone ? '' : 'L' + X.level(r.t.id)}${n ? ` ${n}` : ''}</small></button>`; };
   const met = new Set(joined.flatMap(t => [...X.under(t.id)])), lost = X.ts.filter(t => X.up(t.id).length && !met.has(t.id));   // (put in a circle by hand: shown all the same)
   return (joined.length ? nTreeRows(X, joined, big, nShut).map(row).join('') : '') + (lone.length || lost.length ? `<div class="nlvl nlone">On their own</div>${[...lost, ...lone].map(t => row({t, d: 0, guides: [], kids: 0, open: true, lone: true})).join('')}` : '');
@@ -207,10 +212,28 @@ function nDocKey(ev) {   // (from the writing's own keys, first) true: handled
   return false;
 }
 
+/* --- the sidebar folds away --- */
+const N_SIDEI = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11"/><path d="M6 2.5v11"/></svg>';
+const nSideOff = () => document.documentElement.classList.contains('nsideoff');
+try { document.documentElement.classList.toggle('nsideoff', localStorage.getItem('nSideOff') === '1'); } catch (e) {}
+function nSideFold(off = !nSideOff()) {
+  document.documentElement.classList.toggle('nsideoff', off); try { off ? localStorage.setItem('nSideOff', '1') : localStorage.removeItem('nSideOff'); } catch (e) {}
+  nTabsDraw(); nTitleFit(); nDecor();
+}
+function nSideShow() { if (nPhone()) document.documentElement.classList.add('ntreeson'); else if (nSideOff()) nSideFold(false); }   // (something needs it)
+document.addEventListener('keydown', ev => { if (page !== 'inp' || ev.key !== '\\' || !(ev.metaKey || ev.ctrlKey) || ev.shiftKey || ev.altKey) return; ev.preventDefault(); (PANE ? window.parent : window).nSideFold(); }, true);
+
+/* --- right-click a tag (in the Dochub, the sidebar or the map): put it inside others, or take it out --- */
+document.addEventListener('contextmenu', ev => {
+  if (page !== 'inp' || offline || nGath || !ev.target.closest) return;
+  const r = ev.target.closest('.norh, #nList .ntrow, .nmapp .nmn'), t = r && all.find(x => x.id === r.dataset.v); if (!t || !t.tag) return;
+  ev.preventDefault(); nTBOpen({target: 'tag', id: t.id}, {left: ev.clientX, bottom: ev.clientY, top: ev.clientY});
+});
+
 /* --- pages in tabs --- */
 let nTabs = (() => { try { return JSON.parse(localStorage.getItem('nTabs') || '[]').filter(x => typeof x === 'string'); } catch (e) { return []; } })(), nTabUse = new Map(), nTabHtml = '';
 const nTabsKeep = () => { if (!PANE) try { localStorage.setItem('nTabs', JSON.stringify(nTabs)); } catch (e) {} };
-const nPgThere = id => id === N_HUB || all.some(x => x.id === id && x.kind === 'note' && x.tag);
+const nPgThere = id => id === N_HUB || !!N_VIEW[id] || all.some(x => x.id === id && x.kind === 'note' && x.tag);
 function nTabSee(id, from) {   // a page was opened: it has a tab (beside the one it was opened from)
   nTabUse.set(id, Date.now()); if (id === N_DOC || nTabs.includes(id)) return;
   const i = nTabs.indexOf(from); nTabs.splice(i < 0 ? nTabs.length : i + 1, 0, id);
@@ -221,9 +244,9 @@ const N_SPLIT = '<svg width="13" height="13" viewBox="0 0 14 14" fill="none" str
 function nTabsDraw() {
   const box = $('nTabs'); if (!box || PANE) return;
   if (nTabs.some(id => !nPgThere(id))) { nTabs = nTabs.filter(nPgThere); nTabsKeep(); }
-  const tab = id => { const t = all.find(x => x.id === id), cur = id === nPg && !nArch;
+  const tab = id => { const t = all.find(x => x.id === id), cur = id === nPg;
     return `<div class="ntab${cur ? ' cur' : ''}${nSp && nSp.id === id ? ' side' : ''}" draggable="${id !== N_DOC}" data-tab="${id}"><button class="ntabn" data-act="nopen" data-v="${id}" title="${esc(nPgName(id))}">${t && t.tag ? `<i style="background:${nTagColor(t)}"></i>` : ''}<span>${esc(nPgName(id))}</span></button>${id === nPg ? '' : `<button class="ntabi ntabs2" data-act="nsplit" data-v="${id}" title="Open beside this page" aria-label="Open ${esc(nPgName(id))} beside this page">${N_SPLIT}</button>`}${id === N_DOC ? '' : `<button class="ntabi" data-act="ntabx" data-v="${id}" title="Close the tab" aria-label="Close ${esc(nPgName(id))}">x</button>`}</div>`; };
-  const html = `<button class="ntrees" data-act="ntrees">Trees</button><div class="ntabl">${[N_DOC, ...nTabs].map(tab).join('')}</div><button class="ntabi ntabnew" data-act="nnewtag" title="A new page (a new Level 2)" aria-label="A new page">+</button>`;
+  const html = `<button class="ntabi nsidet" data-act="nsidet" title="${nSideOff() ? 'Show' : 'Hide'} the sidebar (Command+\\)" aria-label="Sidebar" aria-expanded="${!nSideOff()}">${N_SIDEI}</button><button class="ntrees" data-act="ntrees">Trees</button><div class="ntabl">${[N_DOC, ...nTabs].map(tab).join('')}</div><button class="ntabi ntabnew" data-act="nnewtag" title="A new page (a new Level 2)" aria-label="A new page">+</button>`;
   if (html === nTabHtml && box.firstChild) return; nTabHtml = html;
   const l = box.querySelector('.ntabl'), x = l ? l.scrollLeft : 0; box.innerHTML = html; const l2 = box.querySelector('.ntabl'); l2.scrollLeft = x;
   const c = l2.querySelector('.cur'); if (c && c.dataset.tab !== N_DOC && (c.offsetLeft < l2.scrollLeft + 90 || c.offsetLeft + c.offsetWidth > l2.scrollLeft + l2.clientWidth)) l2.scrollLeft = c.offsetLeft - 100;
@@ -252,6 +275,10 @@ document.addEventListener('dragend', () => { nTabD = null; document.documentElem
 
 /* --- two pages side by side --- */
 let nSp = null;   // {id, w: the share of the width the page beside takes}
+// the page on the other side, when this side is one to get around from: tags open there, and this one stays where it is
+const nBeside = () => nNavOn() && !nPhone() ? nPeerWin() : null;
+const nBesideId = () => { try { return PANE ? window.parent.nPgNow() : nSp && nSp.id; } catch (e) { return null; } };
+const nOnNow = id => id === nId || (nNavOn() && !!nSp && nSp.id === id);
 const nSpWin = () => { const f = $('nSpF'); try { return f && f.contentWindow && f.contentWindow.nPaneGo ? f.contentWindow : null; } catch (e) { return null; } };
 const nPeerWin = () => PANE ? window.parent : nSpWin();
 const nSpKeep = () => { try { nSp ? localStorage.setItem('nSplit', JSON.stringify(nSp)) : localStorage.removeItem('nSplit'); } catch (e) {} };
@@ -264,14 +291,14 @@ async function nSplitOpen(id) {
   if (!box) { box = document.createElement('section'); box.id = 'nSp'; box.innerHTML = '<div id="nSpZ" title="Drag to resize"></div><div class="nsph"><span></span><button data-act="nsplitgo">Open on its own</button><button data-act="nsplitx" aria-label="Close the page beside">x</button></div>'; P.appendChild(box); }
   P.classList.add('split'); P.style.setProperty('--spw', w);
   const win = nSpWin(); if (win) win.nPaneGo(id); else { const o = $('nSpF'); if (o) o.remove(); box.appendChild(Object.assign(document.createElement('iframe'), {id: 'nSpF', src: nPath(id) + '?pane', title: 'The page beside'})); }
-  nTabSee(id, nPg); nSpHead(); nTabsDraw(); nDecor();
+  nTabSee(id, nPg); nSpHead(); nSide(); nMapHere(); nDecor();
 }
 function nSpHead() { const s = document.querySelector('.nsph span'); if (s && nSp) s.textContent = nPgName(nSp.id); }
 async function nSplitClose() {   // (only once what's written there is saved)
   if (!nSp) return true; const w = nSpWin(); if (w && await w.nPaneDone() === false) { flash('The page beside is still saving; try again in a moment'); return false; }
-  nSp = null; nSpKeep(); const b = $('nSp'); if (b) b.remove(); const P = document.querySelector('.npage'); if (P) P.classList.remove('split'); nTabsDraw(); nDecor(); return true;
+  nSp = null; nSpKeep(); const b = $('nSp'); if (b) b.remove(); const P = document.querySelector('.npage'); if (P) P.classList.remove('split'); nSide(); nMapHere(); nDecor(); return true;
 }
-function nPaneIs(id) { if (!nSp || nSp.id === id) return; nSp.id = id; nSpKeep(); nSpHead(); nTabSee(id, nPg); nTabHtml = ''; nTabsDraw(); }   // (called by the page beside, when it goes to another page)
+function nPaneIs(id) { if (!nSp || nSp.id === id) return; nSp.id = id; nSpKeep(); nSpHead(); nTabSee(id, nPg); nTabHtml = ''; nSide(); nMapHere(); }   // (called by the page beside, when it goes to another page)
 // in the page beside, called from the main one
 function nPaneGo(id) { nFlush(); nav(nPath(id)); }
 async function nPaneDone() { nGraveNow(); for (let k = 0; k < 6 && nUnsaved(); k++) await nFlush(); return !nUnsaved(); }
@@ -298,8 +325,12 @@ document.addEventListener('pointerdown', ev => {
 
 /* --- clicks --- */
 document.addEventListener('click', ev => {   // Command-click a page's name: a tab of its own, without going there; Option-click: beside this page
-  const b = page === 'inp' && ev.target.closest && ev.target.closest('[data-act]'); if (!b || b.dataset.act !== 'nopen' || !(ev.metaKey || ev.ctrlKey || ev.altKey)) return;
-  ev.preventDefault(); ev.stopImmediatePropagation(); const id = b.dataset.v; if (ev.altKey) return PANE ? undefined : nSplitOpen(id);
+  const b = page === 'inp' && ev.target.closest && ev.target.closest('[data-act]'); if (!b || b.dataset.act !== 'nopen') return; const id = b.dataset.v;
+  if (!(ev.metaKey || ev.ctrlKey || ev.altKey)) {   // a plain click on a tag, from the Dochub or a view with a page beside it: it opens there
+    const w = !b.closest('#nTabs') && id !== N_DOC && id !== N_HUB && !N_VIEW[id] && nBeside(); if (!w) return;
+    ev.preventDefault(); ev.stopImmediatePropagation(); if (nInId) nInClose(false); nFlush().then(() => { w.nPaneGo(id); setTimeout(nMapHere, 60); }); return;
+  }
+  ev.preventDefault(); ev.stopImmediatePropagation(); if (ev.altKey) return PANE ? undefined : nSplitOpen(id);
   if (PANE) return window.parent.nTabAdd(id); nTabAdd(id);
 }, true);
 function nTabAdd(id) { nTabSee(id, nPg); nTabHtml = ''; nTabsDraw(); }
@@ -312,11 +343,12 @@ document.addEventListener('click', async ev => {
   else if (a === 'nsplit') nSplitOpen(v);
   else if (a === 'nsplitx') nSplitClose();
   else if (a === 'nsplitgo') { const id = nSp && nSp.id; if (id && await nSplitClose()) { await nFlush(); nArchOff(); nav(nPath(id)); } }
+  else if (a === 'nsidet') nSideFold();
   else if (a === 'ntrees') document.documentElement.classList.toggle('ntreeson');
   else if (a === 'npaste' && nPaste) { const p = nPaste; nPaste = null; $('nNewS').hidden = true;
     if (v === 'each') { p.l.forEach(x => nIdea(x)); flash(`${p.l.length} ideas`); nNewFocus(); }
     else { const t = nIdea(p.l[0]), rest = p.text.replace(/^\s*/, '').slice(p.l[0].length).replace(/^\s*\n/, ''); await nInOpen(t.id); if (rest && nInId === t.id) nQ.insertText(nQ.getLength() - 1, rest, 'user'); } }
-  if (a !== 'ntrees' && b.closest('.nside') && ['nopen', 'narch', 'nmap', 'nwords', 'nledger', 'njump'].includes(a)) document.documentElement.classList.remove('ntreeson');
+  if (a !== 'ntrees' && b.closest('.nside') && ['nopen', 'njump'].includes(a)) document.documentElement.classList.remove('ntreeson');
 });
 
 /* --- a name grows onto more lines when it's long; Enter goes to the writing under it. The name it had is kept (names) --- */
