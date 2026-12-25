@@ -47,7 +47,7 @@ const qGEnd = l => l.end || new Date(+new Date(l.start) + Math.max(30, l.len || 
 const qGSig = (l, cal) => qGSigOf(cal, l.dateOnly, l.day, l.start, qGEnd(l));
 const qGTimes = (l, span) => l.dateOnly ? {start: {date: l.day, dateTime: null, timeZone: null}, end: {date: qShift(l.day, span || 1), dateTime: null, timeZone: null}}
   : {start: {dateTime: l.start, timeZone: qTZ(), date: null}, end: {dateTime: qGEnd(l), timeZone: qTZ(), date: null}};
-const qGLive = (l, from, to) => !!l && !l.draft && !l.noDue && !!l.start && ['due', 'running', 'done'].includes(qStateOf(l)) && l.day >= from && l.day <= to;
+const qGLive = (l, from, to) => !!l && !l.draft && !!l.start && ['due', 'running', 'done'].includes(qStateOf(l)) && l.day >= from && l.day <= to;
 const qGCanWrite = cal => { const c = ((qCfg().gcal || {}).cals || []).find(x => x.id === cal); return !c || !!c.write; };
 function qGOps(gm, from, to) {   // what changed here since the last sync
   const ops = [];
@@ -63,13 +63,13 @@ function qGOps(gm, from, to) {   // what changed here since the last sync
 const qGRange = () => [qShift(qToday(), -30), qShift(qToday(), 120)];
 const qGDirty = () => qGOn() && qGOps(qCfg().gmap || {}, ...qGRange()).length > 0;   // anything waiting to go to Google?
 const qGSoon = () => { clearTimeout(qGTimer); qGTimer = setTimeout(() => qGSync(), 4000); };
-function qAfterLoad() { if (qNeedsConvert()) return qConvert(); if (qNeedsFresh()) return qFresh(); if (qNeedsClear()) return qClear(); if (qGOn() && !qGBusy && qGDirty()) qGSoon(); }
+function qAfterLoad() { if (qNeedsConvert()) return qConvert(); if (qNeedsFresh()) return qFresh(); if (qNeedsClear()) return qClear(); if (qRolls().length && !qRolling && !offline) return qRoll(); if (qGOn() && !qGBusy && qGDirty()) qGSoon(); }
 
 // an event's id without the part that says which repeat it is (changing a whole series' time gives every repeat a new id)
 const qGBase = id => String(id).replace(/(_R?\d{8}(T\d{6}Z?)?)+$/, '');
 const qGDayOf = g => g.allDay ? g.start.date : qDay(new Date(g.start.dateTime));
 // the quests whose events the server should look for: the ones it doesn't find were deleted in Google
-const qGChecks = (gm, from, to) => Object.entries(gm).filter(([id, m]) => { const l = qGet(id); return l && m.gid && !m.gone && !l.draft && !qNoDue(l) && l.day >= from && l.day <= to && ($('modal').hidden || !draft || draft.editId !== id); }).map(([id, m]) => ({ref: id, gid: m.gid, cal: m.cal}));
+const qGChecks = (gm, from, to) => Object.entries(gm).filter(([id, m]) => { const l = qGet(id); return l && m.gid && !m.gone && !l.draft && l.day >= from && l.day <= to && ($('modal').hidden || !draft || draft.editId !== id); }).map(([id, m]) => ({ref: id, gid: m.gid, cal: m.cal}));
 
 async function qGSync(loud) {
   if (!qGOn() || !owner || qOldThings()) return;
@@ -145,8 +145,8 @@ function qGToSort() {
 let qSortAll = false;
 function qSortHtml() {
   const l = qGToSort(); if (!l.length) return '';
-  return `<div class="qopen">${qFoldH('sort', 'TO SORT', qUpShut('sort') ? l.length : 0)}${qUpShut('sort') ? '' : `<div class="qopl">${(qSortAll ? l : l.slice(0, 6)).map(([e, ...more]) => `<div class="qop gev" style="--c:${qGColor(e.cal)}"><button class="qopn" data-act="qcopen" data-v="${esc(e.id)}"><b>${esc(e.title)}</b><small>${qFmt(e.day, {weekday: 'short', month: 'short', day: 'numeric'})}${e.dateOnly ? '' : ', ' + qClock(qLogMin(e))}</small></button>${more.length ? `<button class="go2 qsortall" data-act="qlsortall" data-v="${esc(e.id)}">TYPE ALL ${more.length + 1}</button>` : ''}</div>`).join('')}</div>
-    ${l.length > 6 ? `<button class="link" data-act="qlsort">${qSortAll ? 'Show fewer' : `Show all ${l.length}`}</button>` : ''}`}</div>`;
+  return `<section>${qFoldH('sort', 'TO SORT', l.length)}${qUpShut('sort') ? '' : `<div class="qits">${(qSortAll ? l : l.slice(0, 6)).map(([e, ...more]) => `<div class="qit gev" style="--c:${qGColor(e.cal)}"><div class="qith"><button class="qitn" data-act="qcopen" data-v="${esc(e.id)}"><span class="qitt"><b>${esc(e.title)}</b></span><small>${qFmt(e.day, {weekday: 'short', month: 'short', day: 'numeric'})}${e.dateOnly ? '' : ', ' + qClock(qLogMin(e))}</small></button><span class="qitb">${more.length ? `<button class="go2" data-act="qlsortall" data-v="${esc(e.id)}">TYPE ALL ${more.length + 1}</button>` : ''}</span></div></div>`).join('')}</div>
+    ${l.length > 6 ? `<button class="link" data-act="qlsort">${qSortAll ? 'Show fewer' : `Show all ${l.length}`}</button>` : ''}`}</section>`;
 }
 
 /* --- connecting, and picking calendars --- */

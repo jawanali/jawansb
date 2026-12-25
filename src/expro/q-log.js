@@ -1,15 +1,18 @@
 /* ===== EXPRO, part 3: THE QUEST FORM. The form itself (notes, photos, preview card, Public) lives in public/app.js;
-   this fills in the rest, on EXP and EXPRO alike. A quest's title is its deepest type (or the ones you pick, or your own).
-   - TYPES, level by level: pick Type 1, then Type 2 and so on. Each level shows its own fields right under it. Or type any
-     type's name in the search box to land on it with everything above it filled in. "+ New" makes a type on the spot.
-   - SEVERAL: tap a type to pick it, tap it again to unpick it. At the deepest level you can pick several (Bench & Squat): the quest
-     then sits at the level above them, with the ones you picked in its parts. Its title: one or more of its types, or your own.
-   - WHEN: the times say what it is (future = due, past = done), or say it yourself: Start now, Due, No due date, Worked on, Done.
-     Start, end and length: any two give the third. Clear what you don't know; a length with no times is a quest on that date.
-   - BONUS EXP: added on the day you finish it.
+   this fills in the rest, on EXP and EXPRO alike.
+   - THE TREE: pick a Type 1 and it branches into its Type 2s, and so on down. Point at a type to peek at what's inside it. Tap a
+     type to pick it, its x to take it out. Next to the deepest one are the others at its level: tap one and the quest is both.
+     The box at the end of the branch finds a type or makes a new one.
+   - THE TITLE is the deepest type (or several, A & B), big and outlined like on EXP. Right-click a picked type (hold it, on a
+     phone) to make that one the title, or to write your own.
+   - DUE or DONE. Due is a task for today unless you pick another day; "Anticipate" opens a guess of when and how long. A guess
+     moves on with the task; "Fixed" (Google's events, and what you put in the calendar's hours) stays where it is.
+     Done asks when it was and how long. Start, end and length: any two give the third.
+   - A PIECE: open something on your list, add a type under it, mark it done: that piece is logged, its time counts toward everything
+     above it, and what it's a piece of stays on your list (you can say it's finished too).
    app.js calls qFormOpen, qFormDraw, qFormItem and qFormSave. --- */
 
-let qF = null;   // what's in the form: {type, parts, mode, day, s, e, lh, lm, f, bonus, of, saved (it exists already), g (its Google link), want (a calendar picked by hand)}
+let qF = null;   // what's in the form: {type, parts, mode (due, done, now), fixed, ant (the guess is open), keep, day, s, e, lh, lm, f, bonus, was0 (the type it had), saved (it exists already), g (its Google link), want (a calendar picked by hand)}
 const qClone = x => JSON.parse(JSON.stringify(x || {}));
 const qPlain = h => { const d = document.createElement('div'); d.innerHTML = h.replace(/<\/p>/g, '</p>\n'); return d.textContent.trim(); };
 const qLenOf = l => l.len || (l.dateOnly ? l.minutes : 0) || 0;
@@ -22,20 +25,21 @@ const qPartOwn = p => { const up = new Set(qChain(qFT()).map(t => t.id)); return
 const qFInside = () => !!qFT() && qF.parts.length > 0;   // several picked at the deepest level
 
 // a quest's status as the form's buttons
-const qModeOf = l => ({running: 'now', due: l.noDue ? 'nodue' : 'due'})[qStateOf(l)] || (l.worked ? 'worked' : 'done');
+const qModeOf = l => ({running: 'now', due: 'due'})[qStateOf(l)] || 'done';
 function qFormOpen(old, pre) {
   const o = old || {}, lk = (old && (qCfg().gmap || {})[old.id]) || {};
-  qF = {type: qGet(o.type) ? o.type : pre.type || null, parts: (o.parts || []).map(p => qPart(qClone(p))), mode: old ? qModeOf(o) : pre.mode || (pre.done ? 'done' : 'auto'), was: old && qStateOf(old),
-    day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end && !o.dateOnly ? qHM(o.end) : pre.e || '', lh: 0, lm: 0, rec: [], guess: !!pre.guess, f: qClone(o.f), bonus: o.bonus || 0, nm: o.nm || '', nmT: o.nmT || '', of: o.of || pre.of || null,
-    start: o.start, running: qStateOf(o) === 'running' && !!old, saved: !!old && !old.draft && !!o.type, pubSet: !!old, g: pre.g || null, like: pre.like || [], all: !!pre.all, skip: new Set(), gt: lk.t, want: lk.want || '', find: pre.find || ''};
+  qF = {type: qGet(o.type) ? o.type : pre.type || null, parts: (o.parts || []).map(p => qPart(qClone(p))), mode: old ? qModeOf(o) : pre.done || (pre.s && +new Date(qAt(pre.day || qToday(), qHMmin(pre.e || pre.s))) < Date.now()) ? 'done' : 'due', was0: old && ['due', 'running'].includes(qStateOf(qGet(old.id) || old)) ? old.type : null, keep: undefined, worked: o.worked,
+    fixed: old ? !qTask({...(qGet(old.id) || old), state: 'due'}) && qStateOf(qGet(old.id) || old) !== 'running' : !!pre.fixed || !!pre.g,
+    day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end && !o.dateOnly ? qHM(o.end) : pre.e || '', lh: 0, lm: 0, rec: [], guess: !!pre.guess, f: qClone(o.f), bonus: o.bonus || 0, nm: o.nm || '', nmT: o.nmT || '',
+    start: o.start, running: qStateOf(o) === 'running' && !!old, saved: !!old && !old.draft && !!o.type, pubSet: !!old, g: pre.g || null, like: pre.like || [], all: !!pre.all, skip: new Set(), gt: lk.t, want: lk.want || '', pkQ: pre.find || ''};
   qSetLen(qLenOf(o) || pre.len || 0);
   if (qGet(qF.type)) qFold();   // (one type inside it, the old way: that's its type)
   if (qF.mode !== 'now' && qF.s) {   // (both times known: that's its length; one and a length: the other)
     if (qF.e) qSetLen(old && o.end && !o.dateOnly ? Math.floor(+new Date(o.end) / 6e4) - Math.floor(+new Date(o.start) / 6e4) : qWrap(qHMmin(qF.e) - qHMmin(qF.s)));
     else if (qLen()) qF.e = qHMof(qHMmin(qF.s) + qLen());
   }
+  qF.ant = !!(qF.s || qF.e || qLen() || qF.bonus);
   if (!old && qFT()) { $('pub').checked = qTypePub(qFT()); qFillLast(); }
-  (pre.add || []).forEach(id => qPartAdd(id));
 }
 // answers start from last time (sets, choices, tags), so it's quick to log again
 function qFillLast(p) {
@@ -49,7 +53,7 @@ function qPartAdd(type) {   // a deeper type, into a quest that's going on (or d
   qF.parts.push(p); qFillLast(p); return p;
 }
 function qTypeSet(id) {   // the quest's own type, deeper or somewhere else
-  qF.type = id; qF.find = '';
+  qF.type = id; qF.pkQ = '';
   const t = qFT(); if (!t) return;
   const ok = qUnder(id), off = qF.parts.filter(p => p.type === id || !ok.has(p.type));   // what's inside has to fit under its new type
   if (off.length) { qF.parts = qF.parts.filter(p => !off.includes(p)); flash(`Took out ${off.map(p => (qGet(p.type) || {name: 'an item'}).name).join(', ')}: not inside ${t.name}`); }
@@ -82,56 +86,51 @@ function qTouch(k) {
 // just after midnight, something that ended today and started before midnight started yesterday
 function qPastMidnight() {
   const f = qF; if (f.back) { f.day = qShift(f.day, 1); f.back = false; }
-  if (!f.s || !f.e || f.e >= f.s || ['due', 'now', 'nodue'].includes(f.mode) || f.day !== qToday()) return;
+  if (!f.s || !f.e || f.e >= f.s || ['due', 'now'].includes(f.mode) || f.day !== qToday()) return;
   const ago = Date.now() - +new Date(qAt(f.day, qHMmin(f.e)));
   if (ago >= 0 && ago < 6 * 36e5) { f.day = qShift(f.day, -1); f.back = true; }
 }
 
-/* --- what the times say this is --- */
+/* --- what it is, from the button and the times --- */
 function qWhen(f = qF) {
-  const now = Date.now(), soon = now + 2 * 6e4, len = f.lh * 60 + f.lm;
-  if (f.mode === 'nodue') return {start: new Date(f.start || now), end: null, dateOnly: true, noDue: true, state: 'due', minutes: 0, len};
+  const now = Date.now(), len = f.lh * 60 + f.lm, usual = () => len || qUsual(qFT());
   let start = null, end = null, dateOnly = false;
-  if (f.mode === 'now') start = f.running && f.s ? new Date(qAt(f.day, qHMmin(f.s))) : new Date();   // (already running: keeps its start)
+  if (f.mode === 'now') start = f.running && f.s ? new Date(qAt(f.day, qHMmin(f.s))) : new Date(now);   // (already running: keeps its start)
   else if (f.s) { start = new Date(qAt(f.day, qHMmin(f.s))); if (f.e && f.e !== f.s) { end = new Date(qAt(f.day, qHMmin(f.e))); if (end < start) end = new Date(+end + 864e5); if (len >= 1440 && qHMof(qHMmin(f.s) + len) === f.e) end = new Date(+start + len * 6e4); } else if (len) end = new Date(+start + len * 6e4); }   // (the same start and end: no length, not a whole day)
-  else if (f.e) { end = new Date(qAt(f.day, qHMmin(f.e))); start = new Date(+end - Math.max(1, len) * 6e4); }
+  else if (f.e) { end = new Date(qAt(f.day, qHMmin(f.e))); start = new Date(+end - (f.mode === 'due' ? usual() : Math.max(1, len)) * 6e4); }
   else { dateOnly = true; start = new Date(qAt(f.day, 720)); }
-  let state = {now: 'running', due: 'due', done: 'done', worked: 'done'}[f.mode];
-  if (!state) state = dateOnly ? (f.day > qToday() ? 'due' : 'done') : +start > soon ? 'due' : (!end || +end > soon) && +start <= now && f.day === qToday() && !f.e ? 'running' : end && +end > soon ? 'due' : 'done';
+  const state = {now: 'running', due: 'due', done: 'done'}[f.mode];
   if (state === 'running') end = null;
-  return {start, end, dateOnly, state, minutes: dateOnly ? len : end ? Math.max(1, Math.round((end - start) / 6e4)) : len, len};
+  return {start, end, dateOnly, state, task: state === 'due' && !(f.fixed && (!dateOnly || f.g || f.gt)), minutes: dateOnly ? len : end ? Math.max(1, Math.round((end - start) / 6e4)) : len, len: len || (state === 'due' && end ? Math.round((end - start) / 6e4) : 0)};
 }
-// what it comes to: the times (worked out if you left one blank), how long, the EXP
+// what it comes to, in a line
 function qStateHtml() {
-  const e = qF, w = qWhen(), st = w.state, nd = e.mode === 'nodue';
-  const fin = st === 'done' && e.mode !== 'worked', x = st === 'done' ? (qDrain(qFT()) ? -1 : 1) * Math.max(1, w.minutes || 0) + (fin ? +e.bonus || 0 : 0) : 0;
-  const word = nd ? 'No due date' : st === 'done' ? (e.mode === 'worked' ? 'Worked on' : 'Done') : st === 'due' ? 'Due' : e.running ? 'Running' : 'Running from now';
+  const e = qF, w = qWhen(), st = w.state, x = st === 'done' ? (qDrain(qFT()) ? -1 : 1) * Math.max(1, w.minutes || 0) + (e.worked ? 0 : +e.bonus || 0) : 0;
   const long = st !== 'running' && w.minutes > 1 ? dur(w.minutes) : '', at = w.dateOnly ? '' : qClock(qMin(w.start.toISOString())) + (w.end ? ' - ' + qClock(qMin(w.end.toISOString())) : '');
-  const bits = nd ? [] : st === 'done' ? [w.dateOnly ? 'no set time' : w.end && w.minutes < 2 ? qClock(qMin(w.end.toISOString())) : at, long, `${x < 0 ? '' : '+'}${x} EXP`] : st === 'due' ? [qFmt(qDay(w.start), {weekday: 'short', month: 'short', day: 'numeric'}) + (at ? ', ' + at : ''), long] : [];
-  return `<p class="qstate ${st}"><b>${word}</b>${bits.filter(Boolean).map(b => ' · ' + b).join('')}</p>
+  const bits = st === 'done' ? [w.dateOnly ? 'no set time' : at, long, `${x < 0 ? '' : '+'}${x} EXP`] : st === 'due' ? [qUpDay(qDay(w.start)) + (at ? (w.task ? ', around ' : ', ') + at : ''), long && (w.task ? 'about ' : '') + long] : ['since ' + at];
+  return `<p class="qstate ${st}"><b>${{done: 'Done', due: 'Due', running: 'Running'}[st]}</b>${bits.filter(Boolean).map(b => ' · ' + b).join('')}</p>
     ${w.dateOnly || e.g || e.gt ? '' : qGPickLogHtml()}`;
 }
-function qModesHtml() {
-  const e = qF, on = m => e.mode === m ? ' on' : '', btn = (m, l) => `<button type="button" class="tag${on(m)}" data-act="qgmode" data-v="${m}">${l}</button>`;
-  return `${btn('now', e.running ? 'Running' : 'Start now')}${btn('due', 'Due')}${btn('nodue', 'No due date')}${btn('worked', 'Worked on')}${btn('done', 'Done')}`;
-}
+const qModesHtml = () => (qF.running ? [['now', 'Running'], ['done', 'Done']] : [['due', 'Due'], ['done', 'Done']]).map(([m, l]) => `<button type="button" class="tag${qF.mode === m ? ' on' : ''}" data-act="qgmode" data-v="${m}" aria-pressed="${qF.mode === m}">${l}</button>`).join('');
 function qWhenHtml() {
-  const e = qF, now = e.mode === 'now' && !e.running, nd = e.mode === 'nodue', ed = k => `data-ew="${k}"`, clr = (k, l) => `<button type="button" class="link qclr" data-act="qgclr" data-v="${k}" aria-label="Clear the ${l}"${e[k] && !now ? '' : ' hidden'}>Clear</button>`;
-  return `<div class="qmodes">${qModesHtml()}</div>
-    ${nd ? '' : `<div class="qwhen">
-      <label>Date<input type="date" ${ed('day')} value="${e.day || ''}"></label>
-      <label>Start<span class="nowrow"><input type="time" ${ed('s')} value="${now ? qHM(new Date().toISOString()) : e.s || ''}"${now ? ' disabled' : ''}><button type="button" class="nowb" data-act="qgnow" data-v="s" title="Right now" aria-label="Right now">${Q_CLOCK}</button></span>${clr('s', 'start')}</label>
-      <label>End<span class="nowrow"><input type="time" ${ed('e')} value="${e.e || ''}"${now ? ' disabled' : ''}><button type="button" class="nowb" data-act="qgnow" data-v="e" title="Right now" aria-label="Right now">${Q_CLOCK}</button></span>${clr('e', 'end')}</label>
-      <label>Length<span class="qlen"><input type="number" min="0" max="48" ${ed('lh')} value="${e.lh || ''}" placeholder="0">h<input type="number" min="0" max="59" ${ed('lm')} value="${e.lm || ''}" placeholder="0">m</span></label></div>`}
-    <label class="qbonus">Bonus EXP when finished<input type="number" min="0" step="5" data-ew="bonus" value="${e.bonus || ''}" placeholder="0"></label>
+  const e = qF, due = e.mode === 'due', ed = k => `data-ew="${k}"`, clr = (k, l) => `<button type="button" class="link qclr" data-act="qgclr" data-v="${k}" aria-label="Clear the ${l}"${e[k] ? '' : ' hidden'}>Clear</button>`;
+  const day = `<label>${due ? 'Day' : 'Date'}<input type="date" ${ed('day')} value="${e.day || ''}"></label>`, now = k => due ? '' : `<button type="button" class="nowb" data-act="qgnow" data-v="${k}" title="Right now" aria-label="Right now">${Q_CLOCK}</button>`;
+  const times = `<label>Start<span class="nowrow"><input type="time" ${ed('s')} value="${e.s || ''}">${now('s')}</span>${clr('s', 'start')}</label>
+      <label>End<span class="nowrow"><input type="time" ${ed('e')} value="${e.e || ''}">${now('e')}</span>${clr('e', 'end')}</label>
+      <label>Length<span class="qlen"><input type="number" min="0" max="48" ${ed('lh')} value="${e.lh || ''}" placeholder="0" aria-label="Hours">h<input type="number" min="0" max="59" ${ed('lm')} value="${e.lm || ''}" placeholder="0" aria-label="Minutes">m</span></label>`;
+  const bonus = `<label class="qbonus">Bonus EXP when finished<input type="number" min="0" step="5" data-ew="bonus" value="${e.bonus || ''}" placeholder="0"></label>`;
+  return `<div class="qdue"><div class="qmodes">${qModesHtml()}</div>${due ? day : ''}${due ? `<button type="button" class="link qantb" data-act="qgant" aria-expanded="${e.ant}">${e.ant ? '&#9652;' : '&#9662;'} Anticipate</button>` : ''}</div>
+    ${due && !e.ant ? '' : `<div class="qwhen${due ? ' ant' : ''}">${due ? '' : day}${times}</div>${due ? `<div class="qdue2"><span class="qfixb">${qFixHtml()}</span>${bonus}</div>` : e.bonus ? bonus : ''}`}
     <div class="qstbox">${qStateHtml()}</div>`;
 }
+const qFixHtml = () => qF.s || qF.e ? `<span class="qmodes">${[['', 'A guess'], ['1', 'Fixed']].map(([v, l]) => `<button type="button" class="tag${!!v === !!qF.fixed ? ' on' : ''}" data-act="qgfix" data-v="${v}" title="${v ? 'It stays at that time' : 'If it isn\'t done that day, it moves to the next'}">${l}</button>`).join('')}</span>` : '';
 // the same, with the boxes left where they are, so you can keep typing in the one you're in
 function qWhenSync(src) {
   const box = $('qWhen');
   box.querySelectorAll('[data-ew]').forEach(x => { if (x !== src && !x.disabled) { const v = String(qF[x.dataset.ew] || ''); if (x.value !== v) x.value = v; } });
   box.querySelectorAll('.qclr').forEach(x => { x.hidden = !qF[x.dataset.v]; });
   box.querySelector('.qmodes').innerHTML = qModesHtml(); box.querySelector('.qstbox').innerHTML = qStateHtml();
+  const fx = box.querySelector('.qfixb'); if (fx) fx.innerHTML = qFixHtml();
 }
 
 /* --- drawing --- */
@@ -143,14 +142,13 @@ function qFormDraw(src) {
   $('qUp').innerHTML = qLevelsHtml(); $('qQuest').innerHTML = qF.g || qF.gt ? `<p class="mute qsmall">On Google Calendar: ${esc(qF.g ? qF.g.t : qF.gt)}${qF.g ? ' <button type="button" class="link" data-act="qghide">Delete it here</button>' : ''}</p>${qLikeHtml()}` : '';
   if (src) qWhenSync(src); else $('qWhen').innerHTML = qWhenHtml();
   $('qFields').parentElement.hidden = $('qTags').parentElement.hidden = true;   // (fields sit under the level that asks for them)
-  $('go').textContent = draft.editId && !wasDraft() ? 'SAVE CHANGES' : w.noDue ? 'ADD IT' : w.state === 'due' ? 'PLAN IT' : w.state === 'running' ? 'START' : 'LOG';
+  $('go').textContent = draft.editId && !wasDraft() ? 'SAVE CHANGES' : w.state === 'due' ? 'ADD IT' : 'LOG IT';
   const more = qLikePicked().length; if (more) $('go').textContent = `SAVE ALL ${more + 1}`;
 }
 /* --- THE LEVELS: Type 1, Type 2... each with its fields, then the next level to pick --- */
 // what this type has inside it in its other places, one tap to have it here too
 const qAway = t => t && qShared(t) ? [...new Map(qSame(t).filter(x => x.id !== t.id).flatMap(x => qKids(x.id)).filter(x => !x.archived && !qKids(t.id).some(k => key(k.name) === key(x.name))).map(x => [key(x.name), x])).values()] : [];
-const qAwayHtml = (t, where) => qAway(t).map(x => `<button type="button" class="chip qaway" data-act="qgaway" data-v="${where}" data-k="${esc(x.name)}" title="From ${esc(qPath(x))}">+ ${esc(x.name)}</button>`).join('');
-const qTypeChip = (t, act, inner = '') => `<button type="button" class="chip" style="${qChipStyle(t)}" data-act="${act}" data-v="${t.id}" title="${esc(qPath(t))}">${esc(t.name)}${inner}</button>`;
+const qAwayHtml = (t, where) => qAway(t).map(x => `<li class="off"><button type="button" class="chip qaway" data-act="qgaway" data-v="${where}" data-k="${esc(x.name)}" title="From ${esc(qPath(x))}">+ ${esc(x.name)}</button></li>`).join('');
 // tap a type and it's this quest's type; tap it again and it isn't. At the deepest level you can pick several (Bench & Squat):
 // then the quest sits at the level above, with the ones you picked in qF.parts
 const qPartTop = p => qPartOwn(p)[0];
@@ -158,51 +156,62 @@ const qPicked = () => qF.parts.map(qPartTop).filter(Boolean);
 const qTitleCands = () => [...qChain(qFT()), ...qF.parts.map(p => qPartOwn(p).slice(-1)[0]).filter(Boolean)];
 const qTitleDef = () => qF.parts.length ? qF.parts.map(p => qPartOwn(p).slice(-1)[0]).filter(Boolean) : [qFT()].filter(Boolean);
 const qTitlePick = () => { const c = qTitleCands(), want = [].concat(qF.nmT || []), p = c.filter(x => want.includes(x.id)); return p.length ? p : qTitleDef(); };
-const qOffChip = (t, act) => `<button type="button" class="chip qoff" style="${qChipStyle(t)}" data-act="${act}" data-v="${t.id}" title="${esc(qPath(t))}">${esc(t.name)}</button>`;
-/* --- THE PICKER: a box on top, then the types you could pick, most used first (the first few; the arrow shows them all).
-   Typing filters them (an odd one surfaces as it matches); Enter picks the one with exactly that name, or makes a new one. --- */
+/* --- the types you could pick: most used first (the first few; the arrow shows them all). Typing in the box filters them (an odd
+   one surfaces as it matches); Enter picks the one with exactly that name, or makes a new one. --- */
 const Q_PKN = 8;
+// one you could pick, faded; pointing at it shows what's inside
+const qOffLi = (t, act, at) => `<li class="off" style="--c:${qColor(t)}"><span class="qhov">${qNode(t, {off: true, act})}${qPeek(t, false, act)}</span>${at ? `<small>${esc(at)}</small>` : ''}</li>`;
+const qMoreLi = (act, all, n) => `<li class="off"><button type="button" class="link qpkall" data-act="${act}">${all ? '&#9652; fewer' : `&#9662; all ${n}`}</button></li>`;
 const qUses = () => { const n = new Map(); qLogs().forEach(l => new Set([...qChain(qGet(l.type)), ...(l.parts || []).flatMap(p => qChain(qGet(p.type)))].map(x => x.id)).forEach(id => n.set(id, (n.get(id) || 0) + 1))); return n; };
 const qByUse = (l, use) => l.sort((a, b) => (use.get(b.id) || 0) - (use.get(a.id) || 0) || a.name.localeCompare(b.name));
 function qPkListHtml() {
   const multi = qF.parts.length > 0, picked = qPicked(), use = qUses(), q = key((qF.pkQ || '').trim());
   const opts = qByUse(qKids(qF.type).filter(x => !x.archived && !picked.includes(x)), use), act = multi ? 'qgtog' : 'qgset';
+  if (q && !qF.type) {   // nothing picked yet: the box finds a type at any level, and says where it is
+    const l = qTypes().filter(t => !t.archived && key(t.name).includes(q)).sort((a, b) => (key(b.name).startsWith(q) - key(a.name).startsWith(q)) || (use.get(b.id) || 0) - (use.get(a.id) || 0) || qPath(a).localeCompare(qPath(b))).slice(0, 10);
+    return `${l.some(t => key(t.name) === q) ? '' : `<li class="off"><button type="button" class="link qpkmk" data-act="qgmk">+ New Type 1: ${esc(qF.pkQ.trim())}</button></li>`}${l.map(t => qOffLi(t, 'qgset', t.parent ? qWhere(t) : '')).join('')}`;
+  }
   const hits = q ? opts.filter(x => key(x.name).includes(q)).sort((a, b) => key(b.name).startsWith(q) - key(a.name).startsWith(q)) : qF.pkAll ? opts : opts.slice(0, Q_PKN);
   const same = q && (opts.some(x => key(x.name) === q) || picked.some(x => key(x.name) === q));
-  return `${q && !same ? `<button type="button" class="link qpkmk" data-act="qgmk">+ New: ${esc(qF.pkQ.trim())}</button>` : ''}${hits.map(x => qOffChip(x, act)).join('')}${q ? '' : qAwayHtml(qFT(), 'main')}
-    ${!q && opts.length > Q_PKN ? `<button type="button" class="link qpkall" data-act="qgpkall">${qF.pkAll ? '&#9652; fewer' : `&#9662; all ${opts.length}`}</button>` : ''}${q && !hits.length && same ? '<small class="mute">Already picked</small>' : ''}`;
+  return `${q && !same ? `<li class="off"><button type="button" class="link qpkmk" data-act="qgmk">+ New: ${esc(qF.pkQ.trim())}</button></li>` : ''}${hits.map(x => qOffLi(x, act)).join('')}${q ? '' : qAwayHtml(qFT(), 'main')}${!q && opts.length > Q_PKN ? qMoreLi('qgpkall', qF.pkAll, opts.length) : ''}${q && !hits.length && same ? '<li class="off"><small>Already picked</small></li>' : ''}`;
 }
-const qPkHtml = () => `<div class="qpk"><span class="qenrow"><input enterkeyhint="done" class="qnew qpkin" data-qnew="main" value="${esc(qF.pkQ || '')}" placeholder="Find or make a type" maxlength="40" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false">${Q_ENTER}</span><div class="qlevb" id="qPkL">${qPkListHtml()}</div></div>`;
+// the end of a branch: the box, then what you could pick there
+const qPkHtml = () => { const n = qChain(qFT()).length + 1; return `<li class="off qpk"><span class="qenrow"><input enterkeyhint="done" class="qnew qpkin" data-qnew="main" value="${esc(qF.pkQ || '')}" placeholder="${qFT() ? `Type ${n}: find or make` : 'Find any type, or make a new Type 1'}" maxlength="40" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false">${Q_ENTER}</span></li><div id="qPkL">${qPkListHtml()}</div>`; };
+function qTitleMenu(t) {
+  const usual = !(qF.nm || '').trim() && !(qF.nmT || []).length, tt = qTitlePick();
+  return [...(!(qF.nm || '').trim() && tt.length === 1 && tt[0] === t ? [] : [['Make this the title', () => { qFormRead(); qF.nm = ''; qF.nmOn = false; qF.nmT = [t.id]; qFormDraw(); }]]),
+    ['Write a title', () => { qFormRead(); qF.nmOn = true; qFormDraw(); const i = document.querySelector('#modal .qnmin'); if (i) i.focus(); }],
+    ...(usual ? [] : [[`Usual title: ${qTitleDef().map(x => x.name).join(' & ')}`, () => { qFormRead(); qF.nm = ''; qF.nmOn = false; qF.nmT = ''; qFormDraw(); }]])];
+}
 function qLevelsHtml() {
-  const t = qFT(), chain = qChain(t), n = chain.length + 1, multi = qF.parts.length > 0, kids = qKids(qF.type).filter(x => !x.archived), picked = qPicked();
+  const t = qFT(), chain = qChain(t), multi = qF.parts.length > 0, use = qUses(), own = (qF.nm || '').trim() || qF.nmOn, tt = own ? [] : qTitlePick();
   const recent = []; if (!t) qLogs().sort((a, b) => (b.logged || '').localeCompare(a.logged || '')).some(l => { const x = qGet(l.type); if (x && x.parent && !recent.includes(x)) recent.push(x); return recent.length >= 6; });
-  const use = qUses();
-  const gear = x => `<button type="button" class="ib qgear" data-act="qggear" data-v="${x.id}" title="${esc(x.name)}: settings" aria-label="Settings">${Q_GEAR}</button>`;
-  const sel = x => qTypeChip(x, multi && picked.includes(x) ? 'qgtog' : 'qgcut', ' <span class="x">x</span>');
-  const tt = qTitlePick(), nmOn = !(qF.nm || '').trim();
-  return `${t ? '' : `<div class="qfind"><input id="qTFind" placeholder="Find a type" value="${esc(qF.find)}" autocomplete="off" spellcheck="false"><div class="qsug" id="qTFound">${qFindHtml()}</div></div>
-      ${recent.length ? `<div class="qlev"><small>RECENT</small><div class="qlevb">${recent.map(x => qTypeChip(x, 'qgset')).join('')}</div></div>` : ''}`}
-    ${chain.map((x, i) => `<div class="qlev" style="--c:${qColor(x)}"><small>TYPE ${i + 1}</small><div class="qlevb">${sel(x)}${gear(x)}
-        ${i === chain.length - 1 && i > 0 && !multi ? (s => s.slice(0, qF.sibAll ? s.length : 6).map(y => qOffChip(y, 'qgsib')).join('') + (s.length > 6 ? `<button type="button" class="link qpkall" data-act="qgsiball">${qF.sibAll ? '&#9652; fewer' : `&#9662; all ${s.length}`}</button>` : ''))(qByUse(qKids(x.parent).filter(y => !y.archived && y !== x), use)) : ''}</div>
-      ${(x.fields || []).length ? `<div class="qlevf">${x.fields.map(f => qFieldHtml(f)).join('')}</div>` : ''}</div>`).join('')}
-    ${multi ? `<div class="qlev"><small>TYPE ${n}</small><div class="qlevb">${picked.map(x => sel(x) + gear(x)).join('')}</div>${qPkHtml()}
-      ${qF.parts.map(p => { const fds = qPartOwn(p).flatMap(x => x.fields || []); return fds.length ? `<div class="qpt" data-pt="${p.k}"><small>${esc(qPartOwn(p).map(x => x.name).join(' / '))}</small>${fds.map(f => qFieldHtml(f, p.f, p.k)).join('')}</div>` : ''; }).join('')}</div>`
-    : `<div class="qlev next"><small>TYPE ${n}</small>${qPkHtml()}</div>`}
-    ${t ? `<div class="qlev qnm"><small>TITLE</small><div class="qlevb">${qTitleCands().map(x => `<button type="button" class="tag${nmOn && tt.includes(x) ? ' on' : ''}" data-act="qgnmt" data-v="${x.id}">${esc(x.name)}</button>`).join('')}
-      <input data-ew="nm" value="${esc(qF.nm || '')}" placeholder="Or your own" maxlength="80" autocomplete="off"></div></div>` : ''}`;
+  const fields = (fds, box) => fds.length ? `<div class="qlevf">${fds.map(box).join('')}</div>` : '';
+  const node = (x, act) => `<span class="qfn"><button type="button" class="chip${tt.includes(x) ? ' big' : ''}" style="${qChipStyle(x)}" data-ty="${x.id}" data-on="1" data-act="qgmenu" title="${tt.includes(x) ? 'The title. ' : ''}Right-click: title, settings">${esc(x.name)}</button><button type="button" class="qfx" data-act="${act}" data-v="${x.id}" aria-label="Take out ${esc(x.name)}">x</button></span>`;
+  const title = own ? `<li class="qown"><input class="qnmin" data-ew="nm" value="${esc(qF.nm || '')}" placeholder="Your title" maxlength="80" autocomplete="off"><button type="button" class="qfx" data-act="qgnmx" aria-label="Use the usual title">x</button></li>` : '';
+  const level = i => {   // a picked type, then what's under it; beside the deepest one, the others at its level
+    const x = chain[i], last = i === chain.length - 1, sibs = last && i > 0 && !multi ? qByUse(qKids(x.parent).filter(y => !y.archived && y !== x), use) : [];
+    const under = !last ? level(i + 1) : multi ? qF.parts.map(q => { const l = qPartOwn(q), fds = l.flatMap(y => y.fields || []), into = fds.length ? `<div class="qpt" data-pt="${q.k}">${fds.map(f => qFieldHtml(f, q.f, q.k)).join('')}</div>` : ''; return l.reduceRight((h, y) => `<li class="pk" style="--c:${qColor(y)}">${node(y, 'qgtog')}${h.startsWith('<li') ? `<ul>${h}</ul>` : h}</li>`, into); }).join('') + title + qPkHtml() : title + qPkHtml();
+    return `<li class="pk" style="--c:${qColor(x)}">${node(x, 'qgcut')}${fields(x.fields || [], f => qFieldHtml(f))}<ul>${under}</ul></li>${sibs.slice(0, qF.sibAll ? sibs.length : 5).map(y => qOffLi(y, 'qgsib')).join('')}${sibs.length > 5 ? qMoreLi('qgsiball', qF.sibAll, sibs.length) : ''}`;
+  };
+  const w = qPieceOf();
+  return `${t ? '' : recent.length ? `<div class="qrecent">${recent.map(x => `<span class="qhov">${qNode(x, {act: 'qgset'})}${qPeek(x, true, 'qgset')}</span>`).join('')}</div>` : ''}
+    <ul class="qtr qft">${t ? level(0) : qPkHtml()}</ul>
+    ${w ? `<label class="chk qkeep"><input type="checkbox" id="qKeep"${qKeeps() ? ' checked' : ''}> ${esc(w.name)} stays on your list</label>` : ''}`;
 }
+// finishing a piece of something on your list: what it's a piece of (or nothing)
+function qPieceOf() {
+  const o = qGet(qF.was0); if (!o || qF.mode !== 'done' || !qFT()) return null;
+  const old = qGet(draft.editId) || {};
+  return (qF.type !== o.id && qUnder(o.id).has(qF.type)) || (qF.type === o.id && qF.parts.length && !(old.parts || []).length) ? o : null;
+}
+const qKeeps = () => { const o = qPieceOf(); return !!o && (qF.keep != null ? qF.keep : qChain(o).length > 1); };   // (a Type 1 is a whole area of life, not something you finish)
 // one picked: it's simply the quest's type again
 function qFold() {
   if (qF.parts.length !== 1) return; const p = qF.parts[0];
   qF.type = p.type; qF.f = {...qF.f, ...(p.f || {})}; qF.parts = [];
 }
 // the search box: any type at any level, by name
-function qFindHtml() {
-  const k = key(qF.find.trim()); if (!k) return '';
-  return qTypes().filter(t => !t.archived && key(qPath(t)).includes(k)).sort((a, b) => (key(b.name).startsWith(k) - key(a.name).startsWith(k)) || (key(b.name).includes(k) - key(a.name).includes(k)) || qPath(a).localeCompare(qPath(b))).slice(0, 8)
-    .map(t => `<button type="button" data-act="qgset" data-v="${t.id}"><b>${esc(t.name)}</b><small>${esc(qPath(t))}</small></button>`).join('');
-}
-
 // one field, by kind. Values live in qF.f[field id] (a part's in its own f)
 function qFieldHtml(fd, vals = qF.f, at = '') {
   const v = vals[fd.id], id = esc(fd.id), lab = `<label>${esc(fd.name)}${fd.unit ? ` <small>(${esc(fd.unit)})</small>` : ''}</label>`;
@@ -231,7 +240,7 @@ function qFormRead() {
   const S = $('secs'), F = x => (qFPart(x) || qF).f;
   S.querySelectorAll('[data-ew]').forEach(x => { if (x.disabled) return; const k = x.dataset.ew; qF[k] = ['lh', 'lm', 'bonus'].includes(k) ? Math.max(0, +x.value || 0) : k === 'day' ? x.value || qToday() : x.value; });
   S.querySelectorAll('[data-eg]').forEach(x => { qF.want = x.value; });
-  if ($('qTFind')) qF.find = $('qTFind').value;
+  if ($('qKeep')) qF.keep = $('qKeep').checked;
   S.querySelectorAll('[data-qv]').forEach(x => { const v = x.value.trim(); F(x)[x.dataset.qv] = x.type === 'number' ? (v === '' ? undefined : +v) : v || undefined; });
   S.querySelectorAll('[data-qs]').forEach(x => { const f = F(x), [id, i, k] = x.dataset.qs.split(':'); const l = f[id] = f[id] && f[id].length ? f[id] : [{w: '', r: ''}]; (l[+i] = l[+i] || {w: '', r: ''})[k] = x.value; });
   S.querySelectorAll('[data-pt]').forEach(el => { const p = qFPart(el); if (!p || !el.querySelector('[data-po]')) return;
@@ -244,8 +253,8 @@ const qPartsOut = () => qF.parts.map(p => ({k: p.k, type: p.type, done: p.done, 
 // the quest as it stands in the form
 function qFormItem() {
   qFormRead(); const w = qWhen(), fds = qFields(qFT()), l = {type: qF.type || undefined, name: undefined, nm: (qF.nm || '').trim() || undefined, nmT: (ids => ids.join() === qTitleDef().map(x => x.id).join() ? undefined : ids)(qTitlePick().map(x => x.id)), parts: qPartsOut()};
-  return {...l, ...qStamp(l), day: w.noDue ? qDay(w.start) : qDay(w.start), start: w.start.toISOString(), end: w.end ? w.end.toISOString() : null, dateOnly: w.dateOnly || undefined, noDue: w.noDue || undefined,
-    len: w.len || undefined, minutes: w.minutes || undefined, bonus: +qF.bonus || undefined, state: w.state, worked: qF.mode === 'worked' || undefined, f: qFieldsOut(fds, qF.f), tags: qTagsOut(fds, qF.f), of: qF.of || undefined};
+  return {...l, ...qStamp(l), day: qDay(w.start), start: w.start.toISOString(), end: w.end ? w.end.toISOString() : null, dateOnly: w.dateOnly || undefined, noDue: undefined, task: w.task || undefined, since: w.state === 'due' ? (qGet(draft.editId) || {}).since : undefined,
+    len: w.len || undefined, minutes: w.minutes || undefined, bonus: qKeeps() ? undefined : +qF.bonus || undefined, state: w.state, worked: w.state === 'done' && qF.worked || undefined, f: qFieldsOut(fds, qF.f), tags: qTagsOut(fds, qF.f)};
 }
 
 /* --- saving: hands app.js the quest's fields; afterwards, new dropdown choices join their field, and its Google link is kept --- */
@@ -254,7 +263,7 @@ async function qFormSave(asDraft) {
   if (!qFT() && !asDraft) { $('err').textContent = 'Pick its type.'; return false; }
   const fields = qFormItem();
   if (fields.state !== 'done') fields.num = undefined;
-  const g = qF.g, want = qF.want, alike = asDraft ? [] : qLikePicked();
+  const g = qF.g, want = qF.want, whole = !asDraft && qKeeps() ? qPieceOf() : null, bonus = +qF.bonus || undefined, alike = asDraft ? [] : qLikePicked();
   return {title: fields.title, fields, after: async o => {
     const saves = [], grow = new Map();
     [[qFields(qGet(o.type)), o.f], ...(o.parts || []).map(p => [qFields(qGet(p.type)), p.f])].forEach(([fds, vals]) => fds.forEach(fd => {
@@ -262,6 +271,10 @@ async function qFormSave(asDraft) {
       const t = grow.get(fd.from.id) || qGet(fd.from.id), cur = t.fields.find(x => x.id === fd.id).options || [], add = [].concat(vals[fd.id]).filter(v => v && !cur.includes(v));
       if (add.length) grow.set(t.id, {...t, fields: t.fields.map(x => x.id === fd.id ? {...x, options: [...cur, ...add]} : x)}); }));
     saves.push(...[...grow.values()].flatMap(qSpread));
+    // a piece of something on your list was done: what it's a piece of is back on the list (unless it's already there)
+    if (whole && !qLogs().some(l => l.id !== o.id && l.type === whole.id && ['due', 'running'].includes(qStateOf(l)))) {
+      const t0 = qToday(); saves.push({id: qId('lg'), is_public: qTypePub(whole), logged: new Date().toISOString(), ...qStamp({type: whole.id}), day: t0, start: qAt(t0, 720), end: null, dateOnly: true, task: true, since: o.since || o.day, bonus, state: 'due'});
+    }
     if (!asDraft) {
       const gm = {...(qCfg().gmap || {})}, m = gm[o.id];
       if (g) gm[o.id] = {cal: g.cal, gid: g.gid, upd: g.upd, t: g.t, sig: g.sig, span: g.span};   // a Google event you gave a home
@@ -283,10 +296,14 @@ async function qTypeMake(name, parent) {
   return await qPut([n], `Made the type ${name}`) ? n : null;
 }
 /* --- clicks and typing in the form --- */
-async function qTypeQuickNew(where, name) {   // "+ New type": made right away under the level above; its gear sets fields and color later
+async function qTypeQuickNew(where, name) {   // "+ New type": made right away under the level above; right-click it for its fields and color
   name = name.trim(); if (!name) return;
   const p = where === 'main' ? null : qF.parts.find(x => x.k === where), parent = (p ? p.type : qF.type) || null;
   if (!p && qPicked().some(x => key(x.name) === key(name))) return;
+  if (!p && !qF.type) {   // nothing picked yet: a type with exactly that name, wherever it is (in several places: you pick which)
+    const l = qTypes().filter(x => !x.archived && key(x.name) === key(name));
+    if (l.length > 1) return; if (l.length) { qTypeSet(l[0].id); qF.pkAll = false; qFormDraw(); return qPkFocus(); }
+  }
   const t = await qTypeMake(name, parent); if (!t) return;
   qF.pkQ = ''; qF.pkAll = false;
   if (p) { p.type = t.id; qFillLast(p); } else if (qFInside()) qPartAdd(t.id); else qTypeSet(t.id);   // (several picked: the new one joins them)
@@ -298,23 +315,28 @@ document.addEventListener('click', ev => {
   const a = b.dataset.act, v = b.dataset.v, k = b.dataset.k; qFormRead();
   if (['qgset', 'qgtog', 'qgsib', 'qgcut'].includes(a)) { qF.pkQ = ''; qF.pkAll = false; }
   const p = qFPart(b), F = (p || qF).f;
+  if (a === 'qgmenu') { const r = b.getBoundingClientRect(); return qMenuFor(b, r.left, r.bottom + 4); }   // (a plain click opens the same menu)
   if (a === 'qgmode') {
-    if (qF.mode === 'nodue' && v !== 'nodue') { qF.day = qToday(); qF.s = qF.e = ''; }   // it happens today, unless you say otherwise
-    qF.mode = qF.mode === v ? 'auto' : v; if (qF.mode === 'now' && !qF.running) { qF.day = qToday(); qF.e = ''; }
-    if (qF.running && qF.mode === 'done' && !qF.e) { qF.e = qHM(new Date().toISOString()); qTouch('e'); } else qPastMidnight();
+    if (v === 'done' && qF.mode !== 'done') {   // done: not in the future
+      if (qF.running && !qF.e) { qF.e = qHM(new Date().toISOString()); qTouch('e'); }
+      if (qF.day > qToday()) qF.day = qToday();
+      if (qF.s && +new Date(qAt(qF.day, qHMmin(qF.s))) > Date.now()) { const n = qLen(); qF.s = qF.e = ''; qSetLen(n); }
+    }
+    qF.mode = v; qPastMidnight();
   }
-  else if (a === 'qgnow') { const hm = qHM(new Date().toISOString()); if (v === 's' || !qF.running) qF.day = qToday(); qF.back = false; if (v === 's') { if (!qF.rec.includes('len')) qSetLen(0); qF.s = hm; qF.e = ''; qF.mode = 'auto'; qF.rec = ['s', ...qF.rec.filter(x => x === 'len')]; } else { qF.e = hm; if (qF.mode === 'now') qF.mode = 'auto'; qTouch('e'); } }
+  else if (a === 'qgant') { qF.ant = !qF.ant; if (!qF.ant) { qF.s = qF.e = ''; qSetLen(0); qF.rec = []; qF.fixed = false; } }
+  else if (a === 'qgfix') qF.fixed = !!v;
+  else if (a === 'qgnmx') { qF.nm = ''; qF.nmOn = false; }
+  else if (a === 'qgnow') { const hm = qHM(new Date().toISOString()); if (v === 's' || !qF.running) qF.day = qToday(); qF.back = false; if (v === 's') { if (!qF.rec.includes('len')) qSetLen(0); qF.s = hm; qF.e = ''; qF.rec = ['s', ...qF.rec.filter(x => x === 'len')]; } else { qF.e = hm; if (qF.mode === 'now') qF.mode = 'done'; qTouch('e'); } }
   else if (a === 'qgclr') { qF[v] = ''; qTouch(v); }
   // types
   else if (a === 'qgset') qTypeSet(v);
-  else if (a === 'qgnmt') { const c = qTitleCands(), on = new Set(qF.nm && qF.nm.trim() ? [] : qTitlePick().map(x => x.id)); on.has(v) ? on.delete(v) : on.add(v); qF.nmT = c.filter(x => on.has(x.id)).map(x => x.id); qF.nm = ''; }   // its title: one or more of its types (or your own)   // which of its types is its title (or your own, typed)
   else if (a === 'qgcut') { qF.parts = []; const up = (qGet(v) || {}).parent || null; if (up) qTypeSet(up); else { qF.type = null; qF.saved = false; } }
-  else if (a === 'qggear') return qTypeOpen(v, () => qFormDraw());
   else if (a === 'qgall') qF.all = !!v;
   else if (a === 'qgallx') qF.skip = new Set(v ? [] : qF.like.map(e => e.id));
   else if (a === 'qghide') { qGHide(qF.g); $('modal').hidden = true; return; }
   else if (a === 'qgsib') { const t = qFT(), own = {}; (t.fields || []).forEach(f => { if (qF.f[f.id] != null) { own[f.id] = qF.f[f.id]; delete qF.f[f.id]; } }); qF.type = t.parent; const x = qPartAdd(t.id); x.f = {...x.f, ...own}; qPartAdd(v); }   // a second one at its level
-  else if (a === 'qgtog') { const x = qGet(v), had = qF.parts.filter(p => qPartTop(p) === x); if (had.length) qF.parts = qF.parts.filter(p => !had.includes(p)); else qPartAdd(v); qFold(); }
+  else if (a === 'qgtog') { const x = qGet(v), had = qF.parts.filter(p => qPartOwn(p).includes(x)); if (had.length) qF.parts = qF.parts.filter(p => !had.includes(p)); else qPartAdd(v); qFold(); }
   else if (a === 'qgaway') { qTypeQuickNew(v, k); return; }
   else if (a === 'qgmk') { qTypeQuickNew('main', qF.pkQ || ''); return; }
   else if (a === 'qgpkall') { qF.pkAll = !qF.pkAll; $('qPkL').innerHTML = qPkListHtml(); return; }
@@ -332,22 +354,18 @@ $('pub').addEventListener('change', () => { if (qF) qF.pubSet = true; });
 $('secs').addEventListener('input', ev => {   // typing in the picker: only its list changes, so you keep typing
   if (qF && ev.target.classList.contains('qpkin')) { qF.pkQ = ev.target.value; $('qPkL').innerHTML = qPkListHtml(); return; }
 });
-$('secs').addEventListener('input', ev => {
-  if (!qF || draft.kind !== 'e' || ev.target.id !== 'qTFind') return;
-  qF.find = ev.target.value; $('qTFound').innerHTML = qFindHtml();
-});
 $('secs').addEventListener('change', ev => {
   if (!qF || draft.kind !== 'e') return;
   const k = ev.target.dataset.ew; if (!k) return;
-  qFormRead(); if (k === 'e' && qF.e && qF.mode === 'now') qF.mode = 'auto';   // (an end on something running: it's over)
+  qFormRead(); if (k === 'e' && qF.e && qF.mode === 'now') qF.mode = 'done';   // (an end on something running: it's over)
   if (['s', 'e', 'lh', 'lm'].includes(k)) qTouch(k[0] === 'l' ? 'len' : k); else if (k === 'day') qF.back = false;
   qFormDraw(ev.target);
 });
+$('secs').addEventListener('change', ev => { if (qF && ev.target.id === 'qKeep') qF.keep = ev.target.checked; });
 $('secs').addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' || !qF || draft.kind !== 'e') return;
   const x = ev.target;
-  if (x.id === 'qTFind') { ev.preventDefault(); const b = document.querySelector('#qTFound button'); if (b) b.click(); }
-  else if (x.dataset.qnew) { ev.preventDefault(); qFormRead(); qTypeQuickNew(x.dataset.qnew, x.value); }
+  if (x.dataset.qnew) { ev.preventDefault(); qFormRead(); qTypeQuickNew(x.dataset.qnew, x.value); }
   else if (x.dataset.qm) { ev.preventDefault(); const id = x.dataset.qm, v = x.value.trim(), p = qFPart(x), F = (p || qF).f;
     if (v) { qFormRead(); const l = F[id] = F[id] || []; if (!l.includes(v)) l.push(v); qFormDraw(); const i = document.querySelector(`${p ? `[data-pt="${p.k}"] ` : ''}[data-qm="${id}"]`); if (i) i.focus(); } }
 });

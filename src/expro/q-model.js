@@ -10,7 +10,7 @@
    QUEST an EXP item (no kind): one thing you did, are doing or will do. It's a type, placed in time. It has no title: its types say what it is.
          (Titles are for the Blog.) Nothing else has an ID.
          {type (id of its deepest type), path (the type names, top first), title (the last type's name, filled in by itself),
-          day, start, end, dateOnly, noDue (open until you say it's done), len, minutes, bonus (EXP added when it's finished),
+          day, start, end, dateOnly, task (see TASKS below), len, minutes, bonus (EXP added when it's finished),
           state, worked, rating, f (field answers by field id), parts, ...}. See the top of public/app.js.
    PARTS what's inside a quest, added whenever you like (Bench inside Lift): [{k, type, done, at, min (its own minutes), f, note, + path, label, vals}].
    Field kinds: text, number (unit), choice (a dropdown whose list grows), multi (pick several), tags (chips), sets (weight x reps), date. */
@@ -127,7 +127,14 @@ const qGName1 = l => ((qCfg().gmap || {})[l.id] || {}).gid && key(qCfg().gmap[l.
 // a quest as it shows on the calendar
 const qLogMin = l => l.dateOnly || !l.start ? null : qMin(l.start);
 const qLogLen = l => { const s = qStateOf(l); if (s === 'running') return Math.max(15, Math.round((Date.now() - new Date(l.start)) / 6e4)); return l.end ? Math.max(1, Math.round((new Date(l.end) - new Date(l.start)) / 6e4)) : l.len || l.minutes || 30; };
-// open = due, running, or with no due date: on your list every day until you say it's done
-const qNoDue = l => !!l.noDue && qStateOf(l) === 'due';
-const qOpen = () => qLogs().filter(l => ['due', 'running'].includes(qStateOf(l))).sort((a, b) => qNoDue(a) - qNoDue(b) || (qStateOf(b) === 'running') - (qStateOf(a) === 'running') || (a.day || '').localeCompare(b.day || ''));
+/* --- TASKS and FIXED things. FIXED: it has a time (from Google Calendar, or put in the calendar's hours): it stays where it is.
+   TASK: something to get done, today unless you pick another day. If its day ends and it isn't done, it moves to the next one. It
+   can have a guess of when and how long (dashed on the calendar); a guess it didn't make is dropped, its length stays. --- */
+const qGLinked = l => { const m = (qCfg().gmap || {})[l.id]; return !!(m && m.gid && !m.gone); };
+const qTask = l => !l.g && qStateOf(l) === 'due' && !!(l.task || l.noDue || (l.dateOnly && !qGLinked(l)));   // (noDue: the old way)
+const qOpen = () => qLogs().filter(l => ['due', 'running'].includes(qStateOf(l)));
+const qRolls = () => { const t = qToday(); return qLogs().filter(l => qTask(l) && (l.noDue || l.day < t) && !(draft && !$('modal').hidden && draft.editId === l.id))
+  .map(l => ({...l, task: true, noDue: undefined, since: l.since || l.day, day: t, start: qAt(t, 720), end: null, dateOnly: true})); };
+let qRolling = false;
+async function qRoll() { const l = qRolls(); if (!l.length || qRolling || offline) return false; qRolling = true; try { return await qPut(l); } finally { qRolling = false; } }
 const qPartsDone = l => (l.parts || []).filter(p => p.done).length;

@@ -13,9 +13,9 @@
 
 const OWNER = 'jawanali@gmail.com';
 // EXPRO's code: kept out of public/ and bundled into this server as text, so only your login can get it (/api/expro)
-import q1 from './expro/q-model.js'; import q2 from './expro/q-set.js'; import q3 from './expro/q-log.js'; import q4 from './expro/q-cal.js';
+import q1 from './expro/q-model.js'; import q2 from './expro/q-set.js'; import q3 from './expro/q-log.js'; import q4 from './expro/q-cal.js'; import q19 from './expro/q-list.js'; import q20 from './expro/q-stat.js';
 import q5 from './expro/q-google.js'; import q6 from './expro/q-mood.js'; import q7 from './expro/q-streak.js'; import q8 from './expro/q-page.js'; import q9 from './expro/q-convert.js'; import q10 from './expro/q-inp.js'; import q11 from './expro/q-inp-tags.js'; import q12 from './expro/q-inp-hub.js'; import q13 from './expro/q-inp-memo.js'; import q14 from './expro/q-game.js'; import q15 from './expro/q-inp-words.js'; import q16 from './expro/q-inp-log.js'; import q17 from './expro/q-inp-calc.js'; import q18 from './expro/q-inp-off.js';
-const EXPRO_CODE = [q1, q2, q3, q4, q5, q6, q7, q14, q8, q9, q10, q11, q12, q13, q15, q16, q17, q18].join('\n;\n');
+const EXPRO_CODE = [q1, q2, q3, q4, q19, q20, q5, q6, q7, q14, q8, q9, q10, q11, q12, q13, q15, q16, q17, q18].join('\n;\n');
 // its version (a fingerprint of the code): your browser keeps a copy of EXPRO's code and fetches it again only when this changes
 const EXPRO_V = (() => { let h = 2166136261; for (let i = 0; i < EXPRO_CODE.length; i++) { h ^= EXPRO_CODE.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + '-' + EXPRO_CODE.length.toString(36); })();
 const FROM_ADDR = 'newsletter@jawansb.com';

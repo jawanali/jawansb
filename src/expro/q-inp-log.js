@@ -117,7 +117,7 @@ document.addEventListener('click', ev => {
   if (a === 'nledger') nArch === 'ledger' ? nArchOff() : nLedgerOpen();
   else if (a === 'nledby') { if (nLed.by === v) nLed.dir = -nLed.dir; else { nLed.by = v; nLed.dir = ['path', 'note'].includes(v) ? 1 : -1; } nLedDraw(); }
   else if (a === 'nledmore') { nLed.n += 500; nLedDraw(); }
-  else if (a === 'nledgo') { const l = qGet(v); if (!l) return; qCur = l.day; qView = 'list'; qOpened.add(v); qZoomTo = v; qScrolled = false; nav('/expro'); }
+  else if (a === 'nledgo') { const l = qGet(v); if (!l) return; qJumpTo = v; nav('/expro'); }
 });
 
 /* --- COMMAND+S (or Ctrl+S): save right now, and back up. It leaves a request (the "bkask" item: when you pressed it); your

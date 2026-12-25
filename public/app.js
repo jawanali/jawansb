@@ -457,9 +457,10 @@ function render() {
   $('pgList').hidden = !list; $('pgSet').hidden = page !== 'set'; $('pgPort').hidden = page !== 'port';
   $('pgNews').hidden = !['news', 'write', 'design'].includes(page); $('pgExpro').hidden = page !== 'expro'; $('pgInp').hidden = page !== 'inp';
   drawIntro(); drawNlBar();
-  $('fab').hidden = !list || !owner; $('gear').hidden = !owner; $('status').hidden = !owner; $('status').textContent = 'Owner mode'; actDraw(); $('lock').textContent = owner ? 'Log out' : 'Owner login'; $('fab').textContent = page === 'blog' ? '+ Blog' : '+ Quest';
+  $('fab').hidden = !list || !owner; $('gear').hidden = !owner; $('status').hidden = !owner; $('status').textContent = 'Owner mode'; actDraw(); $('lock').textContent = owner ? 'Log out' : 'Owner login'; $('lock').classList.toggle('mine', owner); $('fab').textContent = page === 'blog' ? '+ Blog' : '+ Quest';
   $('nvP').classList.toggle('cur', page === 'port'); $('nvE').classList.toggle('cur', page === 'exp' || page === 'set' || page === 'stats'); $('nvB').classList.toggle('cur', page === 'blog');
   $('nvX').hidden = !owner; $('nvX').classList.toggle('cur', page === 'expro'); $('nvI').hidden = !owner; $('nvI').classList.toggle('cur', page === 'inp');
+  const tb = document.querySelector('.tabs'), on = tb.querySelector('.nv.cur'); if (on) tb.scrollLeft = on.offsetLeft - (tb.clientWidth - on.offsetWidth) / 2;   // a narrow screen: the tab you're on is in view
   // top cards show the filtered numbers while a filter is on
   $('totExp').textContent = sh.exp.toLocaleString(); $('totQ').textContent = sh.n ? sh.qol.toFixed(2) : '—';
   $('totN').textContent = sh.n;
@@ -538,7 +539,7 @@ const qolOf = l => { const a = agg(l); return a.n ? a.qol.toFixed(2) : '—'; };
 function renderSet() {
   const E = ents();
   const st = settings();
-  $('pgSet').innerHTML = `<button class="link" data-act="go" data-v="exp">← Back</button>
+  $('pgSet').innerHTML = `<div class="setph"><button class="go2" data-act="actlog">Activity</button><button class="go2" data-act="lock">Log out</button></div><button class="link" data-act="go" data-v="exp">← Back</button>
     <h2>Intro</h2><p class="mute">The text in the far-left column (it shows when the window is wide). A blank line starts a new paragraph; email addresses and links become clickable.</p>
     <label>Title</label><input id="sIntroT" value="${esc(st.introTitle || INTRO_TITLE)}">
     <label>Text</label><textarea id="sIntro" rows="9">${esc(st.intro || INTRO_TEXT)}</textarea>
@@ -668,7 +669,7 @@ function openModal(kind, old, preset) {
   $('sd').hidden = !!old && !wasDraft();   // no "Save draft" when editing a post that's already published
   btnReset(); $('err').textContent = '';
   if (kind === 'e') qFormOpen(old, preset || {});
-  drawDraft(); drawDrafts(); $('modal').hidden = false; const first = kind === 'b' ? $('t') : $('qTFind'); if (first && !first.value && !old && innerWidth > 700) first.focus();
+  drawDraft(); drawDrafts(); $('modal').hidden = false; const first = kind === 'b' ? $('t') : document.querySelector('#modal .qpkin'); if (first && !first.value && !old && innerWidth > 700) first.focus();
 }
 // Photos are shrunk in your browser before saving, so uploads stay small and fast.
 const asData = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
