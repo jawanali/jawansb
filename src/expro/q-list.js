@@ -3,12 +3,14 @@
      pieces (the types under it, and the time each has had).
    - A FIXED thing whose time is up: DONE (it went as planned: just the stars are left) or EDIT.
    - A TASK: DONE opens the form, to say when and how long. START runs it from now.
+   - The bell on something coming up: it's also on today's list, every day until its day comes (daily: true on the quest).
+   - COMING UP can show one type only: tap a type, then a narrower one inside it; tap it again to go back up.
    - Clicking something on the calendar brings you to its row here. If it isn't in the list, its day is added on top. --- */
 
 const qOpened = new Set();   // rows opened
 let qJumpTo = null, qDayShow = null, qRateId = null;
 const Q_UPN = 7;   // how many coming up at first; 10 more each time
-let qUp = {open: [], shut: []}, qUpMore = 0;
+let qUp = {open: [], shut: []}, qUpMore = 0, qUpType = null;   // (qUpType: the type COMING UP shows; until you reload)
 try { qUp = {...qUp, ...JSON.parse(localStorage.getItem('qUp') || '{}')}; } catch (e) {}
 const qUpSave = patch => { qUp = {...qUp, ...patch}; try { localStorage.setItem('qUp', JSON.stringify({open: qUp.open, shut: qUp.shut})); } catch (e) {} };
 const qUpShut = (id, def) => qUp.shut.includes(id) || (!!def && !qUp.open.includes(id));   // def: folded until you open it
@@ -40,18 +42,21 @@ function qItemTree(l) {
 }
 
 /* --- a row --- */
+const Q_BELL = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0-6 6v4.5L4 17h16l-2-3.5V9a6 6 0 0 0-6-6z"/><path d="M10 20.5h4" stroke-linecap="round"/></svg>';
+const qAhead = x => qStateOf(x) === 'due' && x.day > qToday();
+const qBellHtml = x => qAhead(x) ? `<button class="ib qbell${x.daily ? ' on' : ''}" data-act="qudaily" data-v="${x.id}" aria-pressed="${!!x.daily}" aria-label="Remind me every day" title="${x.daily ? 'On today\'s list every day until then. Click to stop' : 'Remind me every day'}">${Q_BELL}</button>` : '';
 const qItWhen = (x, day) => { const st = qStateOf(x), g = qTask(x) && !x.dateOnly;
-  return [st === 'running' ? 'Running since ' + qClock(qLogMin(x)) : [day ? qUpDay(x.day) : '', x.dateOnly ? '' : (g ? 'around ' : '') + qClock(qLogMin(x)) + (x.end ? ' - ' + qClock(qMin(x.end)) : '')].filter(Boolean).join(', '),
+  return [st === 'running' ? 'Running since ' + qClock(qLogMin(x)) : [day ? (day === 'r' ? 'Due ' + (n => n === 1 ? 'tomorrow' : `in ${n} days, ${qUpDay(x.day)}`)(qGap(qToday(), x.day)) : qUpDay(x.day)) : '', x.dateOnly ? '' : (g ? 'around ' : '') + qClock(qLogMin(x)) + (x.end ? ' - ' + qClock(qMin(x.end)) : '')].filter(Boolean).join(', '),
     x.dateOnly && x.len ? (st === 'done' ? '' : 'about ') + dur(x.len) : '', qTask(x) && x.since && x.since < x.day ? 'since ' + qFmt(x.since, {month: 'short', day: 'numeric'}) : '', st === 'failed' ? 'failed' : st === 'archived' ? 'archived' : ''].filter(Boolean); };
-function qItem(x, day) {
+function qItem(x, day) {   // day: say its day too ('r': a daily reminder of it, on today's list; it opens apart from its own row)
   if (x.mood) return qMoodRow(x);
-  const st = qStateOf(x), open = qOpened.has(x.id), task = qTask(x), up = qChain(qGet(x.type)).slice(0, -1), started = st === 'running' || task || (x.dateOnly ? x.day <= qToday() : +new Date(x.start) <= Date.now());
+  const st = qStateOf(x), rid = (day === 'r' ? 'r:' : '') + x.id, open = qOpened.has(rid), task = qTask(x), up = qChain(qGet(x.type)).slice(0, -1), started = st === 'running' || task || (x.dateOnly ? x.day <= qToday() : +new Date(x.start) <= Date.now());
   const e = expOf(x), note = qNote(x) || qGName1(x), b = (act, label, go) => `<button class="${go ? 'go' : 'go2'}" data-act="${act}" data-v="${x.id}">${label}</button>`;
   const side = qRateId === x.id ? `<span class="qitstar"><span class="qmstars" data-qrate="${x.id}">${stars(x.rating || 0)}</span><button class="link" data-act="quratex">Close</button></span>`
-    : ['due', 'running'].includes(st) ? `${started ? b(qPast(x) ? 'qcquick' : 'qcdone', 'DONE', 1) : ''}${b('qcedit', 'EDIT')}`
+    : ['due', 'running'].includes(st) ? `${qBellHtml(x)}${started ? b(qPast(x) ? 'qcquick' : 'qcdone', 'DONE', 1) : ''}${b('qcedit', 'EDIT')}`
     : `<span class="qitdone">${x.rating ? stars(x.rating) : ''}${e ? `<em>${e > 0 ? '+' : ''}${e}</em>` : ''}</span>`;
-  return `<div class="qit ${st}${task ? ' task' : ''}${qPast(x) ? ' over' : ''}${open ? ' open' : ''}" style="--c:${qColorOfLog(x)}" data-qrow="${x.id}" ${['due', 'done'].includes(st) ? `draggable="true" data-qlog="${x.id}"` : ''}>
-    <div class="qith"><button class="qitn" data-act="qutree" data-v="${x.id}" aria-expanded="${open}" title="${esc((x.path || []).join(' / '))}">
+  return `<div class="qit ${st}${task ? ' task' : ''}${qPast(x) ? ' over' : ''}${open ? ' open' : ''}" style="--c:${qColorOfLog(x)}" data-qrow="${rid}" ${['due', 'done'].includes(st) ? `draggable="true" data-qlog="${x.id}"` : ''}>
+    <div class="qith"><button class="qitn" data-act="qutree" data-v="${rid}" aria-expanded="${open}" title="${esc((x.path || []).join(' / '))}">
         <span class="qitt"><b>${esc(x.title)}</b>${up.length ? `<i class="qitc">${up.map(t => `<u style="background:${qColor(t)}"></u>`).join('')}</i>` : ''}</span><small>${[...qItWhen(x, day), esc(note), x.bonus && st !== 'done' ? `+${x.bonus} EXP bonus` : ''].filter(Boolean).join(' · ')}</small></button>
       <span class="qitb">${side}</span></div>${open ? qItemBody(x) : ''}</div>`;
 }
@@ -70,12 +75,22 @@ const qReps = () => { const t = qToday(); return qTypes().filter(q => q.repeat &
 const qRepRow = ({q, n}) => `<div class="qit rep" style="--c:${qColor(q)}"><div class="qith"><button class="qitn" data-act="qstat" data-v="${q.id}" data-ty="${q.id}"><span class="qitt"><b>${esc(q.name)}</b></span><small>${n} of ${q.repeat.n} ${q.repeat.per === 'd' ? 'today' : 'this week'}</small></button>
   <span class="qitb"><button class="go" data-act="qllog" data-v="${q.id}" data-k="rep">DONE</button></span></div></div>`;
 
+/* --- the types COMING UP can show: the one you picked (and what it's inside), then the ones inside it that have something coming up --- */
+const qUpIn = (l, t) => { const u = qUnderAll(t); return l.filter(x => qHas(x, u)); };
+function qUpFiltHtml(next, on) {
+  const chain = on ? qChain(on) : [], kids = qKids(on ? on.id : null).map(t => ({t, n: qUpIn(next, t).length})).filter(k => k.n).sort((a, b) => b.n - a.n);
+  if (!on && (next.length < 2 || !kids.length)) return '';
+  const chip = (t, n, c) => `<button type="button" class="chip${c}" style="${qChipStyle(t)}" data-act="quftype" data-v="${t.id}" data-ty="${t.id}" aria-pressed="${t === on}">${esc(t.name)}${n ? ` <small>${n}</small>` : ''}</button>`;
+  return `<div class="qupf" role="group" aria-label="Show one type">${`<button type="button" class="chip qall${on ? '' : ' on'}" data-act="quftype" data-v="" aria-pressed="${!on}">All</button>`}${chain.map(t => chip(t, 0, ' on')).join('<i>/</i>')}${on && kids.length ? '<i>/</i>' : ''}${kids.map(k => chip(k.t, k.n, '')).join('')}</div>`;
+}
+
 /* --- the whole list --- */
 const qByTime = (a, b) => (a.day || '').localeCompare(b.day || '') || qOrder(a, b);
 function qListHtml() {
   const t = qToday(), l = qOpen(), rows = (x, day) => `<div class="qits">${x.map(y => qItem(y, day)).join('')}</div>`;
   const today = [...l.filter(x => qStateOf(x) === 'running'), ...l.filter(x => qStateOf(x) === 'due' && x.day === t).sort((a, b) => qTask(b) - qTask(a) || qByTime(a, b))];
-  const late = l.filter(x => qPast(x) && x.day < t).sort(qByTime).reverse(), next = l.filter(x => qStateOf(x) === 'due' && x.day > t).sort((a, b) => a.day.localeCompare(b.day) || qTask(b) - qTask(a) || qByTime(a, b));
+  const late = l.filter(x => qPast(x) && x.day < t).sort(qByTime).reverse(), soon = l.filter(x => qStateOf(x) === 'due' && x.day > t).sort((a, b) => a.day.localeCompare(b.day) || qTask(b) - qTask(a) || qByTime(a, b));
+  const pick = qGet(qUpType), some = pick ? qUpIn(soon, pick) : [], on = some.length ? pick : null, next = on ? some : soon, daily = soon.filter(x => x.daily); if (!on) qUpType = null;   // (nothing of that type left: everything again)
   const done = [...qLogs().filter(x => x.day === t && !['due', 'running', 'archived'].includes(qStateOf(x))), ...qMoodsOn(t)].sort(qByTime), rated = qGet(qRateId), reps = qReps(), n = Q_UPN + qUpMore;
   if (rated && !today.includes(rated) && rated.day === t) { today.push(rated); today.sort((a, b) => (qStateOf(b) === 'running') - (qStateOf(a) === 'running') || qTask(b) - qTask(a) || qByTime(a, b)); }
   if (rated && rated.day < t) { late.push(rated); late.sort(qByTime).reverse(); }
@@ -84,16 +99,18 @@ function qListHtml() {
   const dayOn = qDayShow || (qView === 'day' && qCur && qCur !== t ? qCur : null);   // (another day on the calendar: it's listed too)
   const that = dayOn ? [...qLogs().filter(x => x.day === dayOn), ...qMoodsOn(dayOn)].sort(qOrder) : [];
   return `<div class="qlist">${that.length ? `<section class="qthat"><div class="quph"><h4 class="qh">${esc(qFmt(dayOn, {weekday: 'long', month: 'long', day: 'numeric'}))}</h4>${qDayShow ? '<button class="link" data-act="qudayx">Close</button>' : ''}</div>${rows(that)}</section>` : ''}
-    ${sec('today', 'TODAY', today.length, false, () => rows(today))}${!today.length && !next.length && !late.length ? '<p class="mute qsmall">Nothing on your list.</p>' : ''}
+    ${sec('today', 'TODAY', today.length + daily.length, false, () => rows(today) + (daily.length ? `<h5>Coming up, reminding you daily</h5>${rows(daily, 'r')}` : ''))}${!today.length && !next.length && !late.length ? '<p class="mute qsmall">Nothing on your list.</p>' : ''}
     ${sec('done', 'DONE TODAY', done.filter(x => x !== rated).length, true, () => rows(done.filter(x => x !== rated)))}
     ${sec('past', 'NOT MARKED DONE', late.length, true, () => rows(late, true))}
     ${sec('reps', 'REPEATING', reps.length, false, () => `<div class="qits">${reps.map(qRepRow).join('')}</div>`)}
-    ${sec('next', 'COMING UP', next.length, false, () => [...days].map(([k, x]) => `<h5>${qUpDay(k)}</h5>${rows(x)}`).join('') + (next.length > n || qUpMore ? `<p class="qupm">${next.length > n ? `<button class="link" data-act="qumore">Show ${Math.min(10, next.length - n)} more</button><small>${next.length - n} left</small>` : ''}${qUpMore ? '<button class="link" data-act="quless">Show fewer</button>' : ''}</p>` : ''))}
+    ${sec('next', 'COMING UP', next.length < soon.length ? `${next.length} of ${soon.length}` : soon.length, false, () => qUpFiltHtml(soon, on) + [...days].map(([k, x]) => `<h5>${qUpDay(k)}</h5>${rows(x)}`).join('') + (next.length > n || qUpMore ? `<p class="qupm">${next.length > n ? `<button class="link" data-act="qumore">Show ${Math.min(10, next.length - n)} more</button><small>${next.length - n} left</small>` : ''}${qUpMore ? '<button class="link" data-act="quless">Show fewer</button>' : ''}</p>` : ''))}
     ${qSortHtml()}</div>`;
 }
 function qUpClick(a, v, b) {
   if (a === 'qufold') { const open = !b.dataset.k; qUpSave({open: open ? [...new Set([...qUp.open, v])] : qUp.open.filter(x => x !== v), shut: open ? qUp.shut.filter(x => x !== v) : [...new Set([...qUp.shut, v])]}); }
   else if (a === 'qutree') qOpened.has(v) ? qOpened.delete(v) : qOpened.add(v);
+  else if (a === 'quftype') { const x = qGet(v); qUpType = !x ? null : v === qUpType ? x.parent || null : v; qUpMore = 0; }   // (the one that's on: back up a level)
+  else if (a === 'qudaily') { const l = qGet(v); if (l) qPut([{...l, daily: l.daily ? undefined : true}], l.daily ? `${l.title}: no more daily reminder` : `${l.title}: on your list every day until ${qUpDay(l.day).replace('Tomorrow', 'tomorrow')}`); return; }
   else if (a === 'quratex') qRateId = null;
   else if (a === 'qudayx') qDayShow = null;
   else if (a === 'qumore') qUpMore += 10;

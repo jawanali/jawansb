@@ -1598,6 +1598,11 @@ div.qenrow{display:flex}div.qenrow>input{flex:1}
 .qlist{display:grid;gap:18px}.qlist h5{margin:10px 0 4px;font-size:13px;font-weight:600}.qlist section>.qh{margin:0 0 6px}
 .qfold em{font-style:normal;font-weight:700;letter-spacing:0;font-size:12px;color:var(--ink);border:1.5px solid color-mix(in srgb,var(--ink) 40%,transparent);border-radius:10px;padding:0 7px}
 .qthat{border:1px solid var(--line);padding:10px 12px 12px}
+/* the bell (remind me every day), and the types COMING UP can show */
+.qbell{color:var(--mute);width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center}.qbell:hover{color:var(--ink)}.qbell.on{color:var(--ink)}.qbell.on svg{fill:currentColor}
+.qdaily[hidden]{display:none}
+.qupf{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px}.qupf .chip{margin:0;border:0;font:inherit;font-size:13px;font-weight:600;padding:5px 11px;cursor:pointer}.qupf .chip small{opacity:.75;font-weight:500}
+.qupf .chip.on{outline:2px solid var(--ink);outline-offset:1px}.qupf .qall{background:color-mix(in srgb,var(--ink) 12%,transparent);color:var(--ink)}.qupf i{font-style:normal;color:var(--mute)}
 .qits{display:grid;gap:6px}
 .qit{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--c);scroll-margin:calc(var(--navh) + 12px)}
 .qit.task{border-left-style:dashed}.qit.over{border-left-color:#d92d20}.qit.running{box-shadow:inset 0 0 0 1.5px var(--c)}.qit.failed b{text-decoration:line-through}.qit.archived{opacity:.6}

@@ -30,7 +30,7 @@ function qFormOpen(old, pre) {
   const o = old || {}, lk = (old && (qCfg().gmap || {})[old.id]) || {};
   qF = {type: qGet(o.type) ? o.type : pre.type || null, parts: (o.parts || []).map(p => qPart(qClone(p))), mode: old ? qModeOf(o) : pre.done || (pre.s && +new Date(qAt(pre.day || qToday(), qHMmin(pre.e || pre.s))) < Date.now()) ? 'done' : 'due', was0: old && ['due', 'running'].includes(qStateOf(qGet(old.id) || old)) ? old.type : null, keep: undefined, worked: o.worked,
     fixed: old ? !qTask({...(qGet(old.id) || old), state: 'due'}) && qStateOf(qGet(old.id) || old) !== 'running' : !!pre.fixed || !!pre.g,
-    day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end && !o.dateOnly ? qHM(o.end) : pre.e || '', lh: 0, lm: 0, rec: [], guess: !!pre.guess, f: qClone(o.f), bonus: o.bonus || 0, nm: o.nm || '', nmT: o.nmT || '',
+    day: o.day || pre.day || qToday(), s: o.start && !o.dateOnly ? qHM(o.start) : pre.s || '', e: o.end && !o.dateOnly ? qHM(o.end) : pre.e || '', lh: 0, lm: 0, rec: [], guess: !!pre.guess, f: qClone(o.f), bonus: o.bonus || 0, daily: !!o.daily, nm: o.nm || '', nmT: o.nmT || '',
     start: o.start, running: qStateOf(o) === 'running' && !!old, saved: !!old && !old.draft && !!o.type, pubSet: !!old, g: pre.g || null, like: pre.like || [], all: !!pre.all, skip: new Set(), gt: lk.t, want: lk.want || '', pkQ: pre.find || ''};
   qSetLen(qLenOf(o) || pre.len || 0);
   if (qGet(qF.type)) qFold();   // (one type inside it, the old way: that's its type)
@@ -121,8 +121,10 @@ function qWhenHtml() {
   const bonus = `<label class="qbonus">Bonus EXP when finished<input type="number" min="0" step="5" data-ew="bonus" value="${e.bonus || ''}" placeholder="0"></label>`;
   return `<div class="qdue"><div class="qmodes">${qModesHtml()}</div>${due ? day : ''}${due ? `<button type="button" class="link qantb" data-act="qgant" aria-expanded="${e.ant}">${e.ant ? '&#9652;' : '&#9662;'} Anticipate</button>` : ''}</div>
     ${due && !e.ant ? '' : `<div class="qwhen${due ? ' ant' : ''}">${due ? '' : day}${times}</div>${due ? `<div class="qdue2"><span class="qfixb">${qFixHtml()}</span>${bonus}</div>` : e.bonus ? bonus : ''}`}
+    <label class="chk qdaily"${qFAhead() ? '' : ' hidden'}><input type="checkbox" id="qDaily"${e.daily ? ' checked' : ''}> Remind me every day until then</label>
     <div class="qstbox">${qStateHtml()}</div>`;
 }
+const qFAhead = () => qF.mode === 'due' && qF.day > qToday();   // due on a later day
 const qFixHtml = () => qF.s || qF.e ? `<span class="qmodes">${[['', 'A guess'], ['1', 'Fixed']].map(([v, l]) => `<button type="button" class="tag${!!v === !!qF.fixed ? ' on' : ''}" data-act="qgfix" data-v="${v}" title="${v ? 'It stays at that time' : 'If it isn\'t done that day, it moves to the next'}">${l}</button>`).join('')}</span>` : '';
 // the same, with the boxes left where they are, so you can keep typing in the one you're in
 function qWhenSync(src) {
@@ -130,6 +132,7 @@ function qWhenSync(src) {
   box.querySelectorAll('[data-ew]').forEach(x => { if (x !== src && !x.disabled) { const v = String(qF[x.dataset.ew] || ''); if (x.value !== v) x.value = v; } });
   box.querySelectorAll('.qclr').forEach(x => { x.hidden = !qF[x.dataset.v]; });
   box.querySelector('.qmodes').innerHTML = qModesHtml(); box.querySelector('.qstbox').innerHTML = qStateHtml();
+  box.querySelector('.qdaily').hidden = !qFAhead();
   const fx = box.querySelector('.qfixb'); if (fx) fx.innerHTML = qFixHtml();
 }
 
@@ -241,6 +244,7 @@ function qFormRead() {
   S.querySelectorAll('[data-ew]').forEach(x => { if (x.disabled) return; const k = x.dataset.ew; qF[k] = ['lh', 'lm', 'bonus'].includes(k) ? Math.max(0, +x.value || 0) : k === 'day' ? x.value || qToday() : x.value; });
   S.querySelectorAll('[data-eg]').forEach(x => { qF.want = x.value; });
   if ($('qKeep')) qF.keep = $('qKeep').checked;
+  if ($('qDaily')) qF.daily = $('qDaily').checked;
   S.querySelectorAll('[data-qv]').forEach(x => { const v = x.value.trim(); F(x)[x.dataset.qv] = x.type === 'number' ? (v === '' ? undefined : +v) : v || undefined; });
   S.querySelectorAll('[data-qs]').forEach(x => { const f = F(x), [id, i, k] = x.dataset.qs.split(':'); const l = f[id] = f[id] && f[id].length ? f[id] : [{w: '', r: ''}]; (l[+i] = l[+i] || {w: '', r: ''})[k] = x.value; });
   S.querySelectorAll('[data-pt]').forEach(el => { const p = qFPart(el); if (!p || !el.querySelector('[data-po]')) return;
@@ -253,7 +257,7 @@ const qPartsOut = () => qF.parts.map(p => ({k: p.k, type: p.type, done: p.done, 
 // the quest as it stands in the form
 function qFormItem() {
   qFormRead(); const w = qWhen(), fds = qFields(qFT()), l = {type: qF.type || undefined, name: undefined, nm: (qF.nm || '').trim() || undefined, nmT: (ids => ids.join() === qTitleDef().map(x => x.id).join() ? undefined : ids)(qTitlePick().map(x => x.id)), parts: qPartsOut()};
-  return {...l, ...qStamp(l), day: qDay(w.start), start: w.start.toISOString(), end: w.end ? w.end.toISOString() : null, dateOnly: w.dateOnly || undefined, noDue: undefined, task: w.task || undefined, since: w.state === 'due' ? (qGet(draft.editId) || {}).since : undefined,
+  return {...l, ...qStamp(l), day: qDay(w.start), start: w.start.toISOString(), end: w.end ? w.end.toISOString() : null, dateOnly: w.dateOnly || undefined, noDue: undefined, task: w.task || undefined, daily: (qF.daily && qFAhead()) || undefined, since: w.state === 'due' ? (qGet(draft.editId) || {}).since : undefined,
     len: w.len || undefined, minutes: w.minutes || undefined, bonus: qKeeps() ? undefined : +qF.bonus || undefined, state: w.state, worked: w.state === 'done' && qF.worked || undefined, f: qFieldsOut(fds, qF.f), tags: qTagsOut(fds, qF.f)};
 }
 
