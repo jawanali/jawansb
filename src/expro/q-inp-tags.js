@@ -65,6 +65,7 @@ function nIndentLines(r, dir) {
 }
 function nTabKey(ev) {
   if (nHist) return;
+  if (ev.target.id !== 'nTitle' && nDocKey(ev)) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
   if (ev.target.id === 'nTitle') {
     if (!nShEnter(ev)) return;
     const i = ev.target; if (i.selectionStart === i.selectionEnd) return;
@@ -142,6 +143,7 @@ async function nTagSel(index, length, tags, memo, put) {   // (memo: the whole v
     nQ.updateContents(nSnipDelta(nQ.getContents(), index, b - a, s.id), 'silent'); nDecor();
   }
   else { nHubApply(nSnipDelta(nDoc, a, b - a, s.id)); nQ.updateContents(nSnipDelta(nQ.getContents(), index, b - a, s.id), 'silent'); nDecor(); }
+  const yu = nYu(); if (yu && !src && !tags.includes(yu.id)) { const o = nView ? 0 : nWin.a; if (nYuCut(a + o, b + o)) { if (nView) nRebuild(); else { const sel = nQ.getSelection(), y = scrollY; nWinShow(nWin); if (sel) nQ.setSelection(sel.index, sel.length, 'silent'); scrollTo(0, y); } } }   // (they leave Yet Untagged)
   return s.id;
 }
 async function nPutInside(t, into) {
@@ -161,7 +163,7 @@ async function nTBMeta() {
   } else {
     const n = name(nTB.index, nTB.length), t = n && await tagOf(n); if (!t) return;
     if (!nTB.snip) nTB.snip = await nTagSel(nTB.index, nTB.length, [t.id], nTB.memo);
-    else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: [...new Set([...s.tags, t.id])]}]); }
+    else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: nWithTag(s.tags, t.id)}]); }
     if (nTB.snip) await nGapNew(t.id, nTB.snip);
     nTB.added.push(t.id); flash(`"${n.length > 60 ? n.slice(0, 57) + '...' : n}" is a tag now`);
   }
@@ -175,11 +177,11 @@ async function nTBPick(id, fresh) {
   if (nTB.target === 'title') await nPutInside(all.find(x => x.id === nId), t);
   else if (nTB.lines && nTB.each) {   // many lines: each its own passage (all saved at once)
     if (!nTB.snips.length) { const put = []; for (const [i, l] of nTB.lines) { const id = await nTagSel(i, l, [t.id], null, put); if (id) nTB.snips.push(id); } if (put.length) await nUpsert(put); }
-    else await nUpsert(nTB.snips.map(id => all.find(x => x.id === id)).filter(Boolean).map(s => ({...s, tags: [...new Set([...s.tags, t.id])]})));
+    else await nUpsert(nTB.snips.map(id => all.find(x => x.id === id)).filter(Boolean).map(s => ({...s, tags: nWithTag(s.tags, t.id)})));
     await nGapNew(t.id, nTB.snips);
   }
   else if (!nTB.snip) nTB.snip = await nTagSel(nTB.index, nTB.length, [t.id], nTB.memo);   // the first tag makes the passage
-  else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: [...new Set([...s.tags, t.id])]}]); }
+  else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: nWithTag(s.tags, t.id)}]); }
   if (nTB.target === 'text' && nTB.snip) await nGapNew(t.id, nTB.snip);   // (a blank line before it on the tag's page)
   nTB.added.push(t.id); nTB.q = ''; nTB.hi = -1;
   nSide(); nInfo(); nTagHead(); nDecor(); nTBDraw();

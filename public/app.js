@@ -96,6 +96,8 @@ const toDoc = r => ({...r.data, id: r.id, is_public: r.is_public, kind: r.kind =
        same time), and kept from then on. Each part comes 1000 rows at a time (the most the database hands out), all the
        pages at once. Until INP's writing has arrived, nothing of INP's can be saved (nUpsert refuses), so a half-loaded
        INP can never save over your writing. --- */
+const PANE = (() => { try { return window.parent !== window && /[?&]pane\b/.test(location.search) && location.origin === window.parent.location.origin; } catch (e) { return false; } })();   // INP's page beside another one (src/expro/q-inp-doc.js)
+if (PANE) document.documentElement.classList.add('pane');
 const INP_KINDS = ['note', 'notechg', 'snip', 'memo'], isInpRow = r => INP_KINDS.includes(r.kind);
 let inpLoaded = false, inpBusy = null;
 async function fetchPages(only, prog, cols = '*') {   // every row that `only` lets through
@@ -106,7 +108,7 @@ async function fetchPages(only, prog, cols = '*') {   // every row that `only` l
   prog && prog(first.data.length, n);
   return [first.data, ...await Promise.all(rest)].flat();
 }
-const fetchSite = async prog => (await fetchPages(x => x.or(`kind.is.null,kind.not.in.(${INP_KINDS.join(',')})`), prog)).map(toDoc);
+const fetchSite = async prog => (await fetchPages(x => x.or(`kind.is.null,kind.not.in.(${INP_KINDS.join(',')},inpsafe)`), prog)).map(toDoc);
 /* INP's writing. Most of it is the Dochub's typing history, in chunks of about 500 changes, and once a chunk is full it stays as
    it is. So chunks this device already has (in the copy kept for offline INP) aren't fetched again: the site only says when each
    one was last added to, and any chunk that's new here, or was added to since, is fetched. The newest few come along right away.
@@ -132,7 +134,9 @@ async function load() {
   const show = typeof LD !== 'undefined' && LD && !LD.done, wantInp = owner && (inpLoaded || page === 'inp'), since = Date.now();
   let got = 0, total = 0; const prog = (k, n) => { got += k; if (n) total += n; if (show && total) ldSet(.1 + .75 * Math.min(1, got / total)); };
   let site, inp;
-  try { [site, inp] = await Promise.all([fetchSite(prog), wantInp ? fetchInp(prog) : null]); }
+  const near = PANE && !loaded && window.parent.nPaneAll ? await window.parent.nPaneAll().catch(() => null) : null;   // (the page beside starts from what the main one already has)
+  if (near) { const l = structuredClone(near); site = l.filter(r => !isInpRow(r)); inp = l.filter(isInpRow); }
+  else try { [site, inp] = await Promise.all([fetchSite(prog), wantInp ? fetchInp(prog) : null]); }
   catch (e) { if (!loaded && offNet(e) && await offStart()) return; flash('Could not load: ' + (e.message || e)); return; }   // (no internet: the copy kept on this device, read-only)
   const was = all; all = [...site, ...(inp || all.filter(isInpRow))]; loaded = true; if (inp) inpLoaded = true;
   if (inp && typeof nReloaded === 'function') nDoc ? nReloaded(inp, was, since) : nKnowAll();   // (INP is open: what it has and what's on the site are brought together, never swapped)
@@ -148,8 +152,8 @@ function afterLoad() {
   CANON = {}; TC = {}; all.filter(isLog).forEach(e => tagsOf(e, 'types').forEach(n => { CANON['types:' + key(n)] ??= n; if (e.tc && e.tc[n]) TC[key(n)] ??= e.tc[n]; }));
   if (typeof qColorsInto === 'function') qColorsInto(TC);   // EXPRO (you only): your types' own colors
   render(); if (!$('modal').hidden) drawDrafts();
-  if (owner) backfill();
-  if (owner && typeof qAfterLoad === 'function') qAfterLoad();   // EXPRO: e.g. send changes to Google Calendar
+  if (owner && !PANE) backfill();
+  if (owner && !PANE && typeof qAfterLoad === 'function') qAfterLoad();   // EXPRO: e.g. send changes to Google Calendar
   if (typeof ldCheck === 'function') { ldCheck(); setTimeout(ldRemember, 4000); }
 }
 /* --- EXPRO's code isn't part of the public site: once you're logged in, it's fetched from the server, which only hands it
@@ -169,7 +173,7 @@ function xpLoadCode() {
       try { if (nv) { localStorage.setItem('xpCode', code); localStorage.setItem('xpV', nv); } } catch (e) { localStorage.removeItem('xpCode'); localStorage.removeItem('xpV'); }   // (no room: just fetch it each time)
     }
     const el = document.createElement('script'); el.textContent = code; document.head.appendChild(el);
-    render(); if (loaded && typeof qAfterLoad === 'function') qAfterLoad();
+    render(); if (loaded && !PANE && typeof qAfterLoad === 'function') qAfterLoad();
     if (typeof ldCheck === 'function') ldCheck();
   })().catch(e => { xpCode = null; flash(e.message); });
   return xpCode;
@@ -922,7 +926,7 @@ function navLoad(go, from, to) {
   if (!slow) return timed();
   ldStart(true); requestAnimationFrame(() => setTimeout(() => { timed(); ldCheck(); }, 0));   // (let the loading screen show first)
 }
-const nav = path => { const from = navPart(location.pathname); history.pushState(null, '', path); navLoad(() => { route(); scrollTo(0, 0); }, from, navPart(path)); };
+const nav = path => { const from = navPart(location.pathname); PANE ? history.replaceState(null, '', path + '?pane') : history.pushState(null, '', path); navLoad(() => { route(); scrollTo(0, 0); }, from, navPart(path)); };
 let navWas = navPart(location.pathname);
 async function copyLink(v) {
   const u = BASE + v;
@@ -1001,7 +1005,7 @@ const offNet = e => !navigator.onLine || /fetch|network|load failed|internet/i.t
 // the copy: only yours (logged in), only once INP's writing is here, so it's always complete
 let offSnapT = 0;
 function offSnapSave() {
-  if (offline || !owner || !inpLoaded || !loaded) return;
+  if (offline || !owner || !inpLoaded || !loaded || PANE) return;
   offSnapT = Date.now(); offPut('snap', {at: new Date().toISOString(), rows: all}).catch(() => {});
 }
 setInterval(() => { if (page === 'inp' && Date.now() - offSnapT > 18e4) offSnapSave(); }, 6e4);   // (in INP: every 3 minutes)

@@ -1637,3 +1637,102 @@ div.qenrow{display:flex}div.qenrow>input{flex:1}
 .qstq{display:flex;align-items:center;justify-content:space-between;gap:14px}.qstq .qh{margin:0}.qstq input{width:min(220px,60%);margin:0;padding:6px 9px;font-size:13px}
 .qstr .qhl{max-height:none}.qhr em{font-style:normal;font-size:12px;color:var(--mute)}.qhr .st{font-size:12px}
 .qstr>.qh{margin:0 0 -10px}
+
+/* ===== INP: pages in tabs, the Dochub as ideas, the tree, two pages side by side (q-inp-doc.js) ===== */
+:root{--ntabh:36px}
+html.pane{--navh:0px!important;--ntabh:0px}
+.npage{grid-template-rows:auto minmax(0,1fr)}
+#nTabs{grid-column:1/-1;position:sticky;top:var(--navh);z-index:18;height:var(--ntabh);display:flex;align-items:stretch;background:#0e0e0e;border-bottom:1px solid var(--line);padding:0 8px;min-width:0}
+.ntabl{display:flex;min-width:0;overflow-x:auto;scrollbar-width:none;position:relative}.ntabl::-webkit-scrollbar{display:none}
+.ntab{display:flex;align-items:center;flex:none;max-width:230px;border-right:1px solid #222;color:#858585;border-top:2px solid transparent}
+.ntab:hover{background:#171717;color:#cfcfcf}
+.ntab.cur{background:#161616;color:#f0f0f0;border-top-color:#d8d8d8}
+.ntab[data-tab=ndoc]{position:sticky;left:0;z-index:1;background:#0e0e0e}.ntab[data-tab=ndoc].cur{background:#161616}
+.ntab.side{border-top-color:#777;color:#cfcfcf}
+.ntabn{display:flex;align-items:center;gap:7px;min-width:0;height:100%;background:none;border:0;margin:0;padding:0 10px 0 12px;color:inherit;font:13px system-ui,-apple-system,sans-serif;text-transform:none;letter-spacing:0;cursor:pointer}
+.ntabn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ntabn i{width:7px;height:7px;flex:none;border-radius:50%}
+.ntabi{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin:0 3px 0 0;padding:0;background:none;border:0;color:#6a6a6a;font:13px system-ui,-apple-system,sans-serif;cursor:pointer;text-transform:none}
+.ntabi:hover{color:#fff;background:#2b2b2b}
+.ntab:not(:hover):not(.cur) .ntabi:not(:focus-visible){opacity:0}
+.ntabnew{align-self:center;margin-left:4px;font-size:18px}
+.ntrees{display:none}
+.ntabd .ntab{cursor:grabbing}
+.ntabhalf::after{content:'Open beside';position:fixed;top:0;right:0;bottom:0;width:45%;z-index:70;background:rgba(255,255,255,.07);border:2px solid #8a8a8a;display:flex;align-items:center;justify-content:center;color:#fff;font:15px system-ui,-apple-system,sans-serif;pointer-events:none}
+.nside{top:calc(var(--navh) + var(--ntabh));height:calc(100vh - var(--navh) - var(--ntabh))}
+#nTools{top:calc(var(--navh) + var(--ntabh))}
+/* two pages side by side */
+.npage.split{grid-template-columns:260px minmax(0,1fr) calc((100vw - 260px) * var(--spw,.5))}
+#nSp{position:sticky;top:calc(var(--navh) + var(--ntabh));height:calc(100vh - var(--navh) - var(--ntabh));display:flex;flex-direction:column;border-left:1px solid #3a3a3a;background:#161616;min-width:0}
+#nSp iframe{flex:1;width:100%;border:0;background:#161616;min-height:0}
+#nSpZ{position:absolute;left:-5px;top:0;bottom:0;width:9px;cursor:col-resize;z-index:3}#nSpZ:hover{background:rgba(255,255,255,.12)}
+html.nspd,html.nspd *{cursor:col-resize!important;user-select:none}html.nspd iframe{pointer-events:none}
+.nsph{display:flex;align-items:center;gap:6px;padding:4px 8px 4px 16px;border-bottom:1px solid #222;color:#8a8a8a;font-size:12px}
+.nsph span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nsph button,.norl button{background:none;border:0;margin:0;padding:4px 8px;color:#8a8a8a;font:12px system-ui,-apple-system,sans-serif;text-transform:none;letter-spacing:0;cursor:pointer}.nsph button:hover,.norl button:hover{color:#fff;background:#2b2b2b}
+html.pane .topnav,html.pane #nTabs,html.pane .nside,html.pane .lead,html.pane #nMic{display:none!important}
+html.pane .npage,html.pane .npage.withinfo{grid-template-columns:minmax(0,1fr);margin:0}
+html.pane .wrap{padding:0}
+.npage.split .nday,html.pane .nday{display:none}
+.npage.split #nMic{right:auto}
+/* the tree: a line runs from a tag to each one that feeds it */
+.ngd{position:relative;flex:none;align-self:stretch;width:18px;--gc:#666}
+.ngd::before,.ngd::after{content:'';position:absolute;background:color-mix(in srgb,var(--gc) 72%,#ddd)}
+.ngd.e::before,.ngd.e::after{display:none}
+.ngd.v::before,.ngd.t::before{left:7px;top:0;bottom:0;width:2px}
+.ngd.l::before{left:7px;top:0;height:50%;width:2px}
+.ngd.t::after,.ngd.l::after{left:7px;right:0;top:calc(50% - 1px);height:2px}
+.ngd.v::after{display:none}
+.ndt{position:relative;flex:none;align-self:stretch;width:16px;display:flex;align-items:center;justify-content:center}
+.ndt i{width:8px;height:8px;border-radius:50%;background:var(--tc,#555)}
+.ndt.has i{width:11px;height:11px}
+.ndt.has:not(.shut)::after{content:'';position:absolute;left:7px;top:50%;bottom:0;width:2px;background:color-mix(in srgb,var(--tc,#666) 72%,#ddd);z-index:0}
+.ndt.shut i{background:none;border:2px solid var(--tc,#666)}
+.ndt[data-act]{cursor:pointer}
+.nrow.ntr .ndt,.nrow.ntr .ngd{flex:none;overflow:visible}
+.nrow.ntr{align-items:stretch;justify-content:flex-start;gap:0;padding-top:0;padding-bottom:0;min-height:28px}
+.ntr .ntn{align-self:center;padding:4px 0 4px 6px;flex:1;min-width:0}.ntr small{align-self:center;padding-left:6px}.ntr .ngbox{align-self:center;margin-right:4px}
+.ntr:not(.lone) .ndt.has + .ntn{color:#f0f0f0;font-weight:600}
+.ntr.lone .ndt i{background:none;border:2px solid var(--tc)}
+.nlone{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.ntrace .ntr:not(.lit),.ntrace .norh:not(.lit){opacity:.35}.ntr,.norh{transition:opacity .12s}
+/* the Dochub: a line for each idea */
+#nOut{font-family:system-ui,-apple-system,sans-serif;padding-bottom:45vh}
+.npage:has(#nOut:not([hidden]):not(.inon)) #nTools{visibility:hidden}   /* (the list of ideas has no formatting; the bar comes back inside one) */
+.nor{--d:0}
+.norh{display:flex;align-items:stretch;min-height:38px}
+.norh .ngd{width:26px}.norh .ngd::before{left:9px}.norh .ngd.t::after,.norh .ngd.l::after{left:9px}
+.norh .ndt{width:20px}.norh .ndt.has:not(.shut)::after{left:9px}
+.norn{align-self:center;flex:0 1 auto;min-width:0;text-align:left;background:none;border:0;margin:0;padding:6px 8px;color:#dcdcdc;font:17px/1.4 system-ui,-apple-system,sans-serif;text-transform:none;letter-spacing:0;cursor:pointer;overflow-wrap:anywhere}
+.norn:hover{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.nor.big .norn{font-size:20px;font-weight:600;color:#f0f0f0}.nor.huge .norn{font-size:24px;font-weight:700}
+.norm{align-self:center;display:flex;align-items:center;gap:10px;margin-left:auto;padding-left:10px;white-space:nowrap}
+.norm small{color:#5e5e5e;font-size:12px}
+.norw{background:none;border:1px solid #333;margin:0;padding:3px 9px;color:#9a9a9a;font:12px system-ui,-apple-system,sans-serif;text-transform:none;letter-spacing:0;cursor:pointer;opacity:0}
+.norh:hover .norw,.norw:focus-visible,.nor.in .norw{opacity:1}.norw:hover{color:#fff;border-color:#777}
+/* inside an idea: its own box, in its color, everything else steps back */
+.nori{margin:2px 0 18px calc(var(--d) * 26px + 9px);border-left:3px solid var(--tc);background:color-mix(in srgb,var(--tc) 9%,#1a1a1a);padding:10px 18px 14px}
+.norl{display:flex;align-items:center;gap:4px;margin-bottom:8px;color:#9a9a9a;font-size:12px}.norl span{flex:1;min-width:0}.norl b{color:color-mix(in srgb,var(--tc) 45%,#fff);font-weight:600}.norl small{margin-left:8px;color:#6a6a6a;font-size:12px}
+.nori #nEditor .ql-editor{min-height:64px;padding-bottom:0}
+#nOut.inon .nor:not(.in) .norh,#nOut.inon .nnew{opacity:.45}#nOut.inon .nor:not(.in) .norh:hover,#nOut.inon .nnew:focus-within{opacity:1}
+.nori .ngrip{left:-16px}
+.nnew{display:flex;align-items:stretch;min-height:42px}.nnew .ndt{width:20px}.nnew .ndt i{background:none;border:2px dashed #666;width:10px;height:10px}
+#nNew{min-height:0;align-self:center;flex:1;min-width:0;resize:none;overflow:hidden;background:none;border:0;margin:0;padding:8px;color:#f0f0f0;font:17px/1.4 system-ui,-apple-system,sans-serif}#nNew:focus{outline:none}#nNew::placeholder{color:#4e4e4e}
+.nor.in + .nor .ngd.l::before,.nor.in + .nor .ngd.t::before,.nor.in + .nor .ngd.v::before{top:-20px}.nor.in + .nor .ngd.l::before{height:calc(50% + 20px)}   /* (the line carries on past the open box) */
+.nbar{white-space:nowrap}#nStat{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#nNewS{margin:2px 0 6px 28px;display:grid;justify-items:start;border-left:1px solid #333}
+#nNewS button{display:flex;align-items:center;gap:8px;background:none;border:0;margin:0;padding:6px 12px;color:#c8c8c8;font:15px system-ui,-apple-system,sans-serif;text-transform:none;letter-spacing:0;cursor:pointer;text-align:left}
+#nNewS button:hover,#nNewS button.hi{background:#262626;color:#fff}#nNewS i,#nHint i{width:8px;height:8px;border-radius:50%;flex:none}#nNewS small{color:#6a6a6a;font-size:12px}
+.nnk{margin:4px 0 0 28px;color:#5a5a5a;font-size:12px}
+#nTitle{min-height:0;resize:none;overflow:hidden;font-family:inherit;line-height:1.25;display:block}
+#nHint{position:absolute;z-index:25;display:flex;align-items:center;gap:6px;background:#262626;border:1px solid #444;color:#d6d6d6;margin:0;padding:5px 10px;font:13px system-ui,-apple-system,sans-serif;text-transform:none;letter-spacing:0;cursor:pointer;white-space:nowrap}#nHint b{color:#fff;font-weight:600}
+@media (max-width:700px){
+  .npage.split{grid-template-columns:minmax(0,1fr)}
+  .npage,.npage.withinfo{margin:-18px -16px 0}.npage:has(#nOut:not([hidden]):not(.inon)) #nTools{display:none}#nMic{bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+  :root{--ntabh:42px}
+  .ntrees{display:block;background:none;border:1px solid #333;align-self:center;margin:0 8px 0 0;padding:6px 10px;color:#d6d6d6;font:13px system-ui,-apple-system,sans-serif;text-transform:none;letter-spacing:0}
+  .ntabs2{display:none}.ntab .ntabi{opacity:1!important}
+  .nside{display:none;position:fixed;left:0;right:0;top:calc(var(--navh) + var(--ntabh));bottom:0;height:auto;max-height:none;z-index:17;border:0}
+  .ntreeson .nside{display:flex}.ntreeson .ntrees{background:#e6e6e6;color:#111}
+  .norw{opacity:1}#nOut{padding-bottom:30vh}.norn,#nNew{font-size:18px}
+  .nori{padding:10px 12px}
+}

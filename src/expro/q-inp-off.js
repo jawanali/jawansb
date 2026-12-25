@@ -55,7 +55,7 @@ async function nOffAdd() {
   if (nOffOpen) await nOffSaveNow();
   const d = await nOffLoad(); if (!d || !nOffWords(d)) return flash('The Offline Dochub is empty');
   nOffShow(false);
-  if (nId !== N_HUB) nOpen(N_HUB);
+  if (nPg !== N_HUB) nav(nPath(N_HUB));
   if (nWin.after) nWinShow(nWinTail());
   if (nWin.after) return flash('Could not open the end of the Dochub; nothing was changed');
   await nFlush();

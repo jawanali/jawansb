@@ -268,4 +268,4 @@ function ldTypeEngine(S) {
     const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height); c.drawImage(lo, 0, 0, w * P * dpr, h * P * dpr);
   }
 }
-ldStart();
+if (!(window.parent !== window && /[?&]pane\b/.test(location.search))) ldStart();   // (not in INP's page beside another one)

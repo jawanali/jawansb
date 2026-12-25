@@ -70,8 +70,8 @@ function nHubApply(hd, t = Date.now()) {
    between them. Nothing counts as saved until the site says so: a save that fails keeps everything and tries again by itself. */
 let nSaving = null, nQueued = null, nSaveMs = 0, nFails = 0, nLastEdit = 0, nSnipAt = 0, nSnipDue = false;
 const nTitles = new Map();   // names typed for tags, not saved yet
-const nUnsaved = () => !!(nPend.length || nDirty || nSaving || nTitles.size || nChDue.size);
-const nSaveWord = () => nFails ? 'not saved yet, trying again' : nPend.length || nDirty ? 'saving' : 'saved';
+const nUnsaved = () => !!(nIdeaQ.size || nPend.length || nDirty || nSaving || nTitles.size || nChDue.size);
+const nSaveWord = () => nFails ? 'not saved yet, trying again' : nPend.length || nDirty || nIdeaQ.size ? 'saving' : 'saved';
 function nFlush(soft) {   // soft: a save while you're still typing
   clearTimeout(nTimer); nTimer = 0;
   const t = nDoc && !nHist && all.find(x => x.id === nId);   // (what's on the page now is noted now, even if the save has to wait)
@@ -83,7 +83,7 @@ function nFlush(soft) {   // soft: a save while you're still typing
     if (ok === false && !offline) { nDirty = true; if (!nFails++) flash('Not saved yet: saving failed. Your words are still here, and it keeps trying. Leave this page open.'); }
     else if (ok && nFails) { nFails = 0; flash('Saved'); }
     if (ok !== undefined) { nSide(); nInfo(); }
-    if ((nPend.length || nDirty || nSnipDue || nTitles.size || nChDue.size) && !offline) nSoon(true);
+    if ((nPend.length || nDirty || nSnipDue || nTitles.size || nChDue.size || nIdeaQ.size) && !offline) nSoon(true);
   });
   return nSaving;
 }
@@ -101,19 +101,22 @@ async function nSave(soft) {   // true: saved, false: failed, undefined: nothing
       if (nPend.length === 0) { nDirty = false; break; }
     }
     if (nChDue.size) await nChSave();
-    if (nForeign) flash('Took in writing from your other open INP');
+    if (nForeign && !nPeerWin()) flash('Took in writing from your other open INP');
   }
   else if (nChDue.size) { did = true; if (!await nChSave()) return false; }
-  const rows = [], own = [...nOwnDirty], names = [...nTitles];
+  let rows = []; const own = [...nOwnDirty], names = [...nTitles], ideas = [...nIdeaQ.keys()];
+  ideas.forEach(id => { const t = all.find(x => x.id === id); if (t) rows.push(t); else nIdeaQ.delete(id); });   // new ideas (q-inp-doc.js)
   names.forEach(([id, title]) => { const t = all.find(x => x.id === id); if (!t) nTitles.delete(id); else rows.push({...t, title, updated: new Date().toISOString()}); });
   // tagged passages: their current wording (and a new version when it changed). They carry every earlier version, so while
   // you're typing they wait for a pause (or half a minute); the words themselves are already in the Dochub's save
   const snips = nSnipDue && !(soft && !own.length && t0 - nLastEdit < 4000 && t0 - nSnipAt < 30000);
   if (snips) { rows.push(...nSnipSync(), ...nMemoLearn()); nSnipDue = false; nSnipAt = t0; }
   if (rows.length) {
+    rows = [...new Map(rows.map(r => [r.id, r])).values()];   // (each row once)
     did = true; let ok = false; try { ok = await nUpsert(rows, true); } catch (e) {}
     if (!ok) { own.forEach(id => nOwnDirty.add(id)); if (snips) nSnipDue = true; return false; }
     names.forEach(([id, title]) => { if (nTitles.get(id) === title) nTitles.delete(id); });
+    if (ideas.length) { ideas.forEach(id => nIdeaQ.delete(id)); nIdeaKeep(); }
   }
   if (!did) return;
   nSaveMs = Date.now() - t0;
@@ -143,11 +146,11 @@ function renderInp() {
   if (!owner) { el.innerHTML = loaded ? '<p class="mute">Log in to use INP.</p>' : ''; return; }
   if (!loaded || !window.Quill) return;
   if (!$('nEditor')) {
-    el.innerHTML = `<div class="npage"><aside class="nside">
+    el.innerHTML = `<div class="npage"><nav id="nTabs" aria-label="Open pages"></nav><aside class="nside">
         <input id="nFind" placeholder="Search" autocomplete="off"><div id="nList"></div>
         <button class="nsb nfoot" data-act="nexpall">Export everything</button></aside>
       <section class="nmain"><div class="nbar"><span id="nStat"></span><span id="nOrder"></span><button class="nsb" data-act="ninfo">Details</button></div><div id="nTools"></div>
-        <div class="ncol"><div id="nWinBar"></div><div id="nArch" hidden></div><input id="nTitle" placeholder="Name this tag" autocomplete="off" hidden><div id="nTagHead"></div><div id="nEdWrap"><div id="nDays"></div><div id="nGrips"></div><div id="nGripLine" hidden></div><div id="nEditor"></div></div></div></section>
+        <div class="ncol"><div id="nWinBar"></div><div id="nArch" hidden></div>${nDocFrame()}<textarea id="nTitle" rows="1" placeholder="Name it" autocomplete="off" hidden></textarea><div id="nTagHead"></div><div id="nEdHome" hidden></div><div id="nEdWrap"><div id="nDays"></div><div id="nGrips"></div><div id="nGripLine" hidden></div><div id="nEditor"></div></div></div></section>
       <aside class="ninfo" id="nInfo" hidden></aside></div><button id="nTop" data-act="ntop" hidden></button><div id="nTagBox" hidden></div><div id="nHov" hidden></div>`;
     if (!document.querySelector('link[href*="quill.bubble"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.bubble.css'; document.head.appendChild(l); }
     // the formatting bar only appears over words you select (Quill's "bubble" look), so the page stays clean
@@ -156,7 +159,7 @@ function renderInp() {
     pasteClean(nQ, 'inp');   // (public/app.js: pasted text takes INP's own look)
     nToolsInit(); nTblAddInit(); nTblSizeInit(); nFxInit();
     nQ.on('text-change', (d, old, src) => {
-      nDecor();
+      nDecor(); if (src === 'user') setTimeout(nHintSee);
       if (src !== 'user' || nHist || !nId || !nDoc) return;
       const t = Date.now();
       const od = nDoc, ot = nTimes.slice();   // (the graveyard looks at what each change took away)
@@ -166,33 +169,40 @@ function renderInp() {
       const m = Math.floor(t / 6e4); if (m !== nLastMin) { nLastMin = m; const h = nHub(); if (h) h.mins = (h.mins || 0) + 1; }   // a minute you were writing in
       nSoon(); nWriteTick();
     });
-    nQ.on('selection-change', r => { nGraveMoved(r); if (r) { nCursor(r.index); nHere(r.index); if (nView && nView.nextLvl != null) nDecor(); } });
+    nQ.on('selection-change', r => { nGraveMoved(r); if (nHint) nHintSee(); if (r) { nCursor(r.index); nHere(r.index); if (nView && nView.nextLvl != null) nDecor(); } });
     nQ.root.addEventListener('keydown', nTabKey, true);   // Shift+Enter: take the hint, or tag the selected words; Tab / Shift+Tab: indent
     $('nTitle').addEventListener('keydown', nTabKey, true);   // Shift+Enter with part of a tag's name selected: put it inside another tag
     $('nTitle').addEventListener('input', () => { nDirty = true; nSoon(); });
     $('nFind').addEventListener('input', () => { nQ0 = $('nFind').value; nSide(); });
   }
   // opening INP: the Dochub, at the end (made the first time)
-  if (!nHub()) { nHubEnsure().then(() => { if (page === 'inp') renderInp(); }); return; }
-  if (!nDoc) nLoadHub();
+  if (!nHub()) { nHubEnsure().then(() => { if (page === 'inp' && nHub()) renderInp(); }); return; }
+  if (!nDoc) { nLoadHub(); nIdeaBack(); setTimeout(nYetUntagged, 4000); }
   nMetaClean();
-  const want = focus && all.some(x => x.id === focus && x.kind === 'note' && x.tag) ? focus : N_HUB;
-  if (focus && want !== focus) history.replaceState(null, '', '/inp');
-  if (want !== nId) { nOpen(want); setTimeout(nLand); }
+  const want = focus && all.some(x => x.id === focus && x.kind === 'note' && x.tag) ? focus : focus === 'timeline' ? N_HUB : N_DOC;
+  if (focus && want === N_DOC) history.replaceState(null, '', '/inp' + (PANE ? '?pane' : ''));
+  if (want !== nPg) { nOpen(want); setTimeout(nLand); }
   else if (nJump) setTimeout(nLand);
   nSide(); nInfo(); nOffBar();
+  if (nDocOn()) nDocDraw();
+  if (!PANE && !nSp && !nSpTried) { nSpTried = true; let s = null; try { s = JSON.parse(localStorage.getItem('nSplit') || 'null'); } catch (e) {} if (s && s.id && innerWidth >= 900 && (s.id === N_DOC || nPgThere(s.id))) nSplitOpen(s.id); }   // (the page that was beside this one last time)
 }
+let nSpTried = false;
+const nWere = new Map();   // where you were on each page: {y, sel}
 function nOpen(id) {
   if (nHist) nHistOff();
-  if (nId && nId !== id) { nGraveNow(); nFlush(); }   // leaving a page: save it (and words deleted there are buried)
+  if (nPg && nPg !== id) { nWere.set(nPg, {y: scrollY, sel: !nInId && !nDocOn() && nQ.getSelection()}); nGraveNow(); nFlush(); }   // leaving a page: save it (and words deleted there are buried)
+  nHintOff(); nInId = null; nInPark(); nTabSee(id, nPg); nPg = id; if (PANE) window.parent.nPaneIs(id);
+  document.querySelector('.npage').dataset.pg = id === N_DOC ? 'doc' : id === N_HUB ? 'time' : 'tag'; $('nOut').hidden = id !== N_DOC; $('nEdWrap').hidden = id === N_DOC;
+  if (id === N_DOC) { nId = N_DOC; nView = null; nHovHide(); nArchOff(); nPickClose(false); $('nTitle').hidden = true; nTagHead(); nWinBar(); nDocDraw(); nToolsNow(); nOrderBar(); nTabsDraw(); return; }
   nId = id; nDelArm = ''; nHovHide(); nArchOff(); nPickClose(false);
   const n = all.find(x => x.id === id);
-  $('nTitle').hidden = !n.tag; $('nTitle').value = n.tag ? n.title || '' : '';
+  $('nTitle').hidden = !n.tag; $('nTitle').value = n.tag ? n.title || '' : ''; nTitleFit();
   nQ.enable(!offline);   // (offline: read-only)
   nFresh = new Set();
   if (n.hub) { nView = null; nWinShow(nWinTail()); }
   else nViewBuild();
-  nQ.history.clear(); nTagHead(); nWinBar(); nDecor();
+  nQ.history.clear(); nTagHead(); nWinBar(); nDecor(); nTabsDraw(); setTimeout(nTitleFit);
 }
 function nCursor(i) {
   const c = $('nAt'); if (!c) return;
@@ -204,7 +214,7 @@ let nShowInfo = false;
 function nInfo() {
   const box = $('nInfo'); if (!box) return;
   const n = all.find(x => x.id === nId), st = $('nStat');
-  if (st) st.textContent = !n ? '' : n.hub ? `${n.words || 0} words${n.mins ? ' · ' + dur(n.mins) + ' writing' : ''} · ${nSaveWord()}${nBkText()}`
+  if (st) st.textContent = nDocOn() && !nInId ? `${nTags().length} pages · ${((nHub() || {}).words || 0).toLocaleString()} words · ${nSaveWord()}${nBkText()}` : !n ? '' : n.hub ? `${n.words || 0} words${n.mins ? ' · ' + dur(n.mins) + ' writing' : ''} · ${nSaveWord()}${nBkText()}`
     : `${nCount(n.id)} passage${nCount(n.id) === 1 ? '' : 's'} · ${nSaveWord()}${nBkText()}`;
   nOrderBar();
   box.hidden = !nShowInfo || !n; document.querySelector('.npage').classList.toggle('withinfo', nShowInfo && !!n);
@@ -267,7 +277,7 @@ document.addEventListener('click', async ev => {
   if (!['nnewtag', 'nopen', 'nrestore', 'nnow', 'nexp', 'nexpall', 'ndel'].includes(a)) return;
   if (a === 'nnewtag') { await nFlush(); const t = await nMakeTag(''); if (t) { nav('/inp/' + t.id); setTimeout(() => $('nTitle').focus()); } }
   else if (a === 'nopen' && v === N_HUB && nId === N_HUB) { await nFlush(); nArchOff(); nWinShow(nWinTail()); nWinBar(); nLand(); }
-  else if (a === 'nopen') { await nFlush(); nArchOff(); nav(v === N_HUB ? '/inp' : '/inp/' + v); }
+  else if (a === 'nopen') { await nFlush(); nArchOff(); nav(nPath(v)); }
   else if (a === 'nnow') nHistOff();
   else if (a === 'nrestore') {   // the old version comes back as a new change, so the history keeps everything
     const back = nHist.d; nQ.enable(!offline); nHist = null;

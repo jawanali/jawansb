@@ -37,9 +37,10 @@ async function nInpSub(tag) {   // INP > the tag's name (made the first time)
   return await nUpsert([x]) ? x : inp;
 }
 function nWriteTick() {   // (every keystroke that changes the writing)
+  if (PANE) return window.parent.nWriteTick();   // (two pages side by side: one session, kept by the main one)
   const now = Date.now();
-  if (nWS && (nWS.page !== nId || now - nWS.last > N_IDLE)) nWriteEnd();
-  if (!nWS) nWS = {page: nId, start: now, last: now};
+  if (nWS && (nWS.page !== nWPage() || now - nWS.last > N_IDLE)) nWriteEnd();
+  if (!nWS) nWS = {page: nWPage(), start: now, last: now};
   nWS.last = now; localStorage.setItem('nWS', JSON.stringify(nWS));
   const due = now - nWS.start >= N_MINLOG && (!nWS.id || now - (nWS.saved || 0) > 6e4 || (!nWS.sub && nWS.page !== N_HUB && now - nWS.start >= N_SUBT));
   if (due) nWriteSave();

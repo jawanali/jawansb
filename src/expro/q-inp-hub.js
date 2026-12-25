@@ -71,6 +71,9 @@ function nLand() {
   const j = nJump; nJump = null;
   let at = null, len = 0;
   if (nArch && !j) return;
+  if (nDocOn()) { if (nInId) return; const w = nWere.get(N_DOC); if (w && !nPhone()) scrollTo(0, w.y); nNewFocus(!w || nPhone()); return; }
+  const were = !j && nWere.get(nPg);   // (back on a page you were on: where you were)
+  if (were && were.sel) { nQ.setSelection(Math.min(were.sel.index, nQ.getLength() - 1), 0, 'silent'); nQ.focus({preventScroll: true}); scrollTo(0, were.y); nCursor(were.sel.index); nHere(were.sel.index); return; }
   if (!nView) {   // the Dochub: places are counted in the whole Dochub; if one is tucked away, its day opens
     nArchOff();
     let h = null; if (j && j.snip) { const p = nSnipPos({cur: nDoc.ops}).get(j.snip); if (p) { h = p[0]; len = p[1] - p[0]; } } else if (j && j.i != null) { h = j.i; len = j.len || 0; }
@@ -133,23 +136,23 @@ function nItems(t, mode) {
 const N_BLK = ['list', 'header', 'blockquote', 'code-block', 'indent', 'align', 'table'];
 const nBlk = at => { const o = {}; N_BLK.forEach(k => { if (at && at[k] != null) o[k] = at[k]; }); return o; };
 const nBlkSame = (x, y) => N_BLK.every(k => (x[k] == null ? null : x[k]) === (y[k] == null ? null : y[k]));
+const nNlMemo = new WeakMap();   // (every line's end, found once for each version of the text)
 function nNlAt(doc, i) {   // the first newline at or after i, and its formatting
-  let p = 0;
-  for (const o of doc.ops) { const n = typeof o.insert === 'string' ? o.insert.length : 1;
-    if (typeof o.insert === 'string' && p + n > i) { const k = o.insert.indexOf('\n', Math.max(0, i - p)); if (k >= 0) return {at: p + k, a: nBlk(o.attributes)}; }
-    p += n; }
-  return null;
+  let l = nNlMemo.get(doc.ops);
+  if (!l) { l = []; let p = 0; doc.ops.forEach(o => { if (typeof o.insert !== 'string') { p++; return; } for (let k = o.insert.indexOf('\n'); k >= 0; k = o.insert.indexOf('\n', k + 1)) l.push([p + k, o.attributes]); p += o.insert.length; }); nNlMemo.set(doc.ops, l); }
+  let a = 0, b = l.length; while (a < b) { const m = (a + b) >> 1; if (l[m][0] < i) a = m + 1; else b = m; }
+  return a < l.length ? {at: l[a][0], a: nBlk(l[a][1])} : null;
 }
 // the formatting of the line a passage ends on: its edited version's own, or its source's
 function nSegNl(s) {
-  const sn = all.find(x => x.id === s.snip); if (!sn) return {};
-  if (s.len && (s.own ? nDocText({cur: sn.cur}) : nDocText({cur: (s.inSrc ? nSrcDoc({in: s.inSrc}) : nDoc).ops}).slice(s.a, s.a + s.len)).endsWith('\n')) return {};   // (ends with a table: the line after it is plain)
+  const plain = !s.own && !s.inSrc, sn = plain ? null : all.find(x => x.id === s.snip); if (!plain && !sn) return {};
+  if (plain) { if (s.len && nDocText({cur: nDoc.ops})[s.a + s.len - 1] === '\n') return {}; const n = nNlAt(nDoc, s.a + s.len); return n ? n.a : {}; }
+  if (s.len && (s.own ? nDocText({cur: sn.cur}) : nDocText({cur: nSrcDoc({in: s.inSrc}).ops}).slice(s.a, s.a + s.len)).endsWith('\n')) return {};   // (ends with a table: the line after it is plain)
   if (s.own) return nBlk(sn.nl);
   if (s.inSrc) { const par = all.find(x => x.id === s.inSrc), n = nNlAt(nSrcDoc({in: s.inSrc}), s.a + s.len); return n ? n.a : nBlk(par && par.nl); }
-  const n = nNlAt(nDoc, s.a + s.len); return n ? n.a : {};
 }
 const nNlFmt = sg => { const f = nSegNl(sg); return Object.keys(f).length ? f : undefined; };
-function nViewBuild() {
+function nViewMake() {   // what a tag's page holds right now: {tag, segs, d}
   const t = all.find(x => x.id === nId), pos = nSnipPos({cur: nDoc.ops}), segs = [], glue = t.glue || {}, gaps = t.gaps || {}; let d = new (nDelta())(), nl = null, prev = null;
   const lineEnd = () => { if (nl) { d = d.insert('\n', nl.f); if (nl.gap) d = d.insert('\n'.repeat(nl.gap)); } nl = null; };   // (then the blank lines you left after it on this page)
   const put = (sg, words) => {   // a passage; joined onto the line before it if you joined them on this page
@@ -176,8 +179,17 @@ function nViewBuild() {
   });
   lineEnd();
   if (segs.length) d = d.insert('\n');   // (an empty line at the end, for new writing)
-  nView = {tag: t.id, segs};
-  nQ.setContents(d, 'silent'); nDecor();
+  return {tag: t.id, segs, d};
+}
+function nViewBuild() { const {tag, segs, d} = nViewMake(); nView = {tag, segs}; nQ.setContents(d, 'silent'); nDecor(); }
+// something was saved elsewhere: the page is only drawn again if its own words changed (was: nViewMake from before)
+function nReview(was, pos0) {
+  if (!was || was.tag !== nId) return nRebuild();
+  const now = nViewMake(), pos = nSnipPos({cur: nDoc.ops});
+  if (JSON.stringify(now.d.ops) === JSON.stringify(was.d.ops) && nView.segs.every(s => s.kid || s.own || s.inSrc || (pos0.has(s.snip) && pos.has(s.snip)))) {
+    nView.segs.forEach(s => { if (!s.kid && !s.own && !s.inSrc) s.a += pos.get(s.snip)[0] - pos0.get(s.snip)[0]; }); return;   // (the same words, further along in the Dochub)
+  }
+  nRebuild(); nQ.history.clear();   // (undo would undo the wrong words)
 }
 const nSegAt = i => nView && nView.segs.find(x => !x.kid && x.vs <= i && i <= x.vs + x.len);
 function nRebuild() {
@@ -355,7 +367,7 @@ function nOrderBar() {
 function nTagHead() {
   const head = $('nTagHead'); if (!head) return;
   const t = all.find(x => x.id === nId);
-  if (!t || !t.tag) { head.innerHTML = ''; return; }
+  if (!t || !t.tag || nDocOn()) { head.innerHTML = ''; return; }
   const lvl = nLevel(t), over = t.level ? nKids(t.id).filter(k => nLevel(k) >= t.level) : [];
   head.innerHTML = `<span class="nlvn">Level ${lvl}</span><button data-act="nlvd" aria-label="Smaller">-</button><button data-act="nlvu" aria-label="Bigger">+</button>${t.level ? '<button data-act="nlva">automatic</button>' : ''}
     ${over.length ? `<small class="nwarn">${over.map(k => esc(nTagName(k))).join(', ')} inside it ${over.length > 1 ? 'are' : 'is'} level ${Math.max(...over.map(k => nLevel(k)))}</small>` : ''}`
@@ -420,38 +432,35 @@ document.addEventListener('drop', async ev => {
 }, true);
 
 /* --- the sidebar --- */
-let nSort = (() => { try { return localStorage.getItem('nSort') || 'level'; } catch (e) { return 'level'; } })();
+let nSort = (() => { try { return localStorage.getItem('nSort2') || 'tree'; } catch (e) { return 'tree'; } })();
 function nSide() { if (typeof nFxSoon === 'function') nFxSoon();
-  const box = $('nList'); if (!box) return;
+  nTabsDraw(); nDocSoon();
+  const box = $('nList'); if (!box || PANE) return;
   const q = key(nQ0.trim());
-  box.innerHTML = `<button class="nrow nhubrow${nId === N_HUB ? ' on' : ''}" data-act="nopen" data-v="${N_HUB}"><span>Dochub</span><small>0</small></button><button class="nrow${nArch === 'ledger' ? ' on' : ''}" data-act="nledger"><span>LifeLedger</span></button><button class="nrow${nArch === true ? ' on' : ''}" data-act="narch"><span>Calendar</span></button><button class="nrow${nArch === 'map' ? ' on' : ''}" data-act="nmap"><span>Map</span></button><button class="nrow${nArch === 'words' ? ' on' : ''}" data-act="nwords"><span>Words</span></button>` + nGathHtml() + (q ? nFindHtml(q) : nTagsHtml());
+  box.innerHTML = `<button class="nrow nhubrow${nDocOn() && !nArch ? ' on' : ''}" data-act="nopen" data-v="${N_DOC}"><span>Dochub</span></button><button class="nrow${nArch === 'ledger' ? ' on' : ''}" data-act="nledger"><span>LifeLedger</span></button><button class="nrow${nArch === true || (nPg === N_HUB && !nArch) ? ' on' : ''}" data-act="narch"><span>Calendar</span></button><button class="nrow${nArch === 'map' ? ' on' : ''}" data-act="nmap"><span>Map</span></button><button class="nrow${nArch === 'words' ? ' on' : ''}" data-act="nwords"><span>Words</span></button>` + nGathHtml() + (q ? nFindHtml(q) : nTagsHtml());
 }
-const nTagRow = (t, pad = 10) => nGath ? `<button class="nrow ntrow ngp${nGath.ids.has(t.id) ? ' on' : ''}" style="padding-left:${pad}px" data-act="ngpick" data-v="${t.id}"><b class="ngbox"></b><i style="background:${nTagColor(t)}"></i><span>${esc(nTagName(t))}</span><small>${nCount(t.id) || ''}</small></button>`
-  : `<button class="nrow ntrow${t.id === nId ? ' on' : ''}" style="padding-left:${pad}px" draggable="true" data-act="nopen" data-v="${t.id}" data-drop="tag"><i style="background:${nTagColor(t)}"></i><span>${esc(nTagName(t))}</span><small>${nCount(t.id) || ''}</small></button>`;
+const nTagRow = (t, n, l) => nGath ? `<button class="nrow ntrow ngp${nGath.ids.has(t.id) ? ' on' : ''}" data-act="ngpick" data-v="${t.id}"><b class="ngbox"></b><i style="background:${nTagColor(t)}"></i><span>${esc(nTagName(t))}</span><small>${n || ''}</small></button>`
+  : `<button class="nrow ntrow${t.id === nId ? ' on' : ''}" draggable="true" data-act="nopen" data-v="${t.id}" data-drop="tag"><i style="background:${nTagColor(t)}"></i><span>${esc(nTagName(t))}</span><small>${l ? 'L' + l + ' ' : ''}${n || ''}</small></button>`;
 function nTagsHtml() {
-  const ts = nTags();
-  const bar = `<div class="nsorts">${[['level', 'Level'], ['recent', 'Recent'], ['az', 'A to Z']].map(([k, l]) => `<button class="${nSort === k ? 'on' : ''}" data-act="nsort" data-v="${k}">${l}</button>`).join('')}<button class="nadd" data-act="ngather">${nGath ? 'Stop gathering' : 'Gather'}</button><button class="nadd2" data-act="nnewtag">+ Tag</button></div>`;
-  if (!ts.length) return bar + '<p class="nnone">No tags yet. Select words and press Shift+Enter.</p>';
-  const last = t => nSnips().filter(s => s.tags.includes(t.id)).reduce((m, s) => s.created > m ? s.created : m, t.updated || t.created || '');   // last changed: the tag itself, or words tagged with it
+  const X = nTreeIdx(), ts = X.ts;
+  const bar = `<div class="nsorts">${[['tree', 'Tree'], ['level', 'Level'], ['recent', 'Recent']].map(([k, l]) => `<button class="${nSort === k ? 'on' : ''}" data-act="nsort" data-v="${k}">${l}</button>`).join('')}<button class="nadd" data-act="ngather">${nGath ? 'Stop gathering' : 'Gather'}</button></div>`;
+  if (!ts.length) return bar + '<p class="nnone">Nothing yet. Every line you write in the Dochub shows up here.</p>';
+  const late = l => l.map(t => [X.last(t.id), t]).sort((a, b) => b[0].localeCompare(a[0])).map(x => x[1]);
   if (nSort === 'level') {
-    const by = new Map(); ts.forEach(t => { const l = nLevel(t); by.set(l, [...(by.get(l) || []), t]); });
+    const by = new Map(); ts.forEach(t => { const l = X.level(t.id); by.set(l, [...(by.get(l) || []), t]); });
     let html = '';
-    for (let l = Math.max(...by.keys()) + 1; l >= 1; l--) { const g = (by.get(l) || []).sort((a, b) => last(b).localeCompare(last(a)));   // (within a level: the latest changed first)
-      html += `<div class="nlvl${g.length ? '' : ' empty'}" data-drop="level" data-v="${l}">Level ${l}</div>${g.map(t => nTagRow(t)).join('')}`; }
+    for (let l = Math.max(...by.keys()) + 1; l >= 2; l--) { const g = late(by.get(l) || []);   // (within a level: the latest changed first)
+      html += `<div class="nlvl${g.length ? '' : ' empty'}" data-drop="level" data-v="${l}">Level ${l}</div>${g.map(t => nTagRow(t, X.count(t.id))).join('')}`; }
     return bar + html;
   }
-  if (nSort === 'recent') {
-    return bar + ts.sort((a, b) => last(b).localeCompare(last(a))).map(t => nTagRow(t)).join('');
-  }
-  const tree = (t, d, seen) => seen.has(t.id) ? '' : nTagRow(t, 10 + d * 14) + nKids(t.id).sort((a, b) => nTagName(a).localeCompare(nTagName(b))).map(k => tree(k, d + 1, new Set([...seen, t.id]))).join('');
-  return bar + ts.filter(t => !(t.parents || []).some(p => ts.some(x => x.id === p))).sort((a, b) => nTagName(a).localeCompare(nTagName(b))).map(t => tree(t, 0, new Set())).join('');
+  return bar + (nSort === 'recent' ? late(ts).map(t => nTagRow(t, X.count(t.id), X.level(t.id))).join('') : nTreeSide(X));
 }
 // searching: tags by name, and every place in the Dochub the words appear
 function nFindHtml(q) {
   const ts = nTags().filter(t => key(nTagName(t)).includes(q));
   const txt = nDoc ? nDocText({cur: nDoc.ops}) : '', low = key(txt), hits = [];
   for (let i = low.indexOf(q); i >= 0 && hits.length < 50; i = low.indexOf(q, i + q.length)) hits.push(i);
-  return (ts.length ? `<p class="nsub">Tags</p>${ts.map(t => nTagRow(t)).join('')}` : '')
+  return (ts.length ? `<p class="nsub">Tags</p>${ts.map(t => nTagRow(t, nCount(t.id))).join('')}` : '')
     + (hits.length ? `<p class="nsub">In the Dochub (${hits.length}${hits.length === 50 ? '+' : ''})</p>${hits.map(i => `<button class="nrow nhit" data-act="njump" data-v="${i}" data-k="${q.length}"><small>${esc(txt.slice(Math.max(0, i - 24), i))}<b>${esc(txt.slice(i, i + q.length))}</b>${esc(txt.slice(i + q.length, i + q.length + 40))}</small></button>`).join('')}` : '')
     || '<p class="nnone">Nothing found.</p>';
 }
@@ -493,7 +502,7 @@ document.addEventListener('drop', async ev => {
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b || page !== 'inp') return;
   const a = b.dataset.act, v = b.dataset.v, t = all.find(x => x.id === nId);
-  if (a === 'nsort') { nSort = v; try { localStorage.setItem('nSort', v); } catch (e) {} nSide(); }
+  if (a === 'nsort') { nSort = v; try { localStorage.setItem('nSort2', v); } catch (e) {} nSide(); }
   else if (a === 'nmode' && nView) { await nUpsert([{...t, sort: v === 'custom' ? 'custom' : undefined, order: v === 'custom' && !t.order ? nItems(t).map(x => x.id) : t.order}]); nRebuild(); nOrderBar(); }
   else if ((a === 'nlvd' || a === 'nlvu' || a === 'nlva') && t && t.tag) {
     const next = a === 'nlva' ? null : Math.max(1, nLevel(t) + (a === 'nlvu' ? 1 : -1));
@@ -505,7 +514,7 @@ document.addEventListener('click', async ev => {
   }
   else if (a === 'njump' || a === 'nsrc') {
     nJump = a === 'nsrc' ? {snip: v} : {i: +v, len: +b.dataset.k}; nHovHide();
-    if (nId === N_HUB) nLand(); else { await nFlush(); nav('/inp'); }
+    if (nPg === N_HUB) nLand(); else { await nFlush(); nav(nPath(N_HUB)); }
   }
 });
 
@@ -554,11 +563,11 @@ function nWinBar() {
     ${prev ? `<button class="nsb" data-act="nwday" data-v="${prev}">Earlier day</button>` : ''}${next ? `<button class="nsb" data-act="nwday" data-v="${next}">Later day</button>` : ''}
     <button class="nsb" data-act="narch">Calendar</button>${nWin.day ? `<button class="nsb" data-act="nopen" data-v="${N_HUB}">Back to now</button>` : ''}</div>`;
 }
-function nArchOff() { if (!nArch) return; nArch = false; $('nArch').hidden = true; $('nArch').innerHTML = ''; $('nEdWrap').hidden = false;
-  const n = all.find(x => x.id === nId); $('nTitle').hidden = !(n && n.tag); nTagHead(); nWinBar(); nSide(); nToolsNow(); nOrderBar(); nDecor(); }
+function nArchOff() { if (!nArch) return; nArch = false; $('nArch').hidden = true; $('nArch').innerHTML = ''; $('nEdWrap').hidden = nDocOn() && !nInId;
+  const n = all.find(x => x.id === nId); $('nTitle').hidden = !(n && n.tag) || nDocOn(); nTitleFit(); if (nDocOn()) nDocSoon(); nTagHead(); nWinBar(); nSide(); nToolsNow(); nOrderBar(); nDecor(); }
 async function nArchOpen() {
   await nFlush();
-  if (nId !== N_HUB) { nJump = null; nav('/inp'); }
+  if (nInId) nInClose(false); nJump = null;
   nArch = true; nHovHide();
   const runs = nRuns(), txt = nDocText({cur: nDoc.ops}), days = new Map();
   runs.forEach(r => { const d = days.get(r.day) || {day: r.day, text: ''}; d.text += txt.slice(r.a, r.b); days.set(r.day, d); });
@@ -578,7 +587,7 @@ document.addEventListener('click', async ev => {
   if (a === 'narch') nArchOpen();
   else if (a === 'nmap') nArch === 'map' ? nArchOff() : nMapOpen();
   else if (a === 'nwday') {
-    await nFlush(); if (nId !== N_HUB) { nav('/inp'); }
+    await nFlush(); if (nPg !== N_HUB) nav(nPath(N_HUB));
     nArchOff(); const w = nWinDay(b.dataset.v); nWinShow(w); nWinBar(); nDecor();
     if (w.tail) { const h = nRuns().find(r => r.day === b.dataset.v); nJump = h ? {i: h.a, len: 0} : null; nLand(); } else { nQ.setSelection(0, 0, 'silent'); scrollTo(0, 0); }
   }
@@ -588,7 +597,7 @@ document.addEventListener('click', async ev => {
 addEventListener('scroll', () => {
   const b = $('nTop'); if (!b || page !== 'inp') return;
   const far = document.documentElement.scrollHeight - scrollY - innerHeight;
-  const v = scrollY > innerHeight * 0.8 ? 'top' : nId === N_HUB && !nArch && far > innerHeight ? 'end' : '';
+  const v = scrollY > innerHeight * 0.8 ? 'top' : (nId === N_HUB || nDocOn()) && !nArch && far > innerHeight * .5 ? 'end' : '';
   b.hidden = !v; b.dataset.v = v; b.textContent = v === 'top' ? 'To the top' : 'To the end';
 }, {passive: true});
 
@@ -747,7 +756,7 @@ function nTagWords(id) {
 function nMapDraw() {
   const a = $('nArch'); if (nArch !== 'map' || !a) return;
   const box = a.clientWidth || 800, m = nMapLayout(box);
-  if (!m) { a.innerHTML = '<p class="mute">No tags yet. Select words and press Shift+Enter.</p>'; return; }
+  if (!m) { a.innerHTML = '<p class="mute">Nothing yet. Every line you write in the Dochub shows up here.</p>'; return; }
   const fit = Math.min(1, box / m.W), z = nMapZ || fit;
   a.innerHTML = `<div class="nmap"><div class="nmapbar"><button data-act="nmapz" data-v="-1" aria-label="Zoom out">-</button><button data-act="nmapz" data-v="1" aria-label="Zoom in">+</button><button data-act="nmapz" data-v="0" class="${nMapZ ? '' : 'on'}">Fit</button></div>
     <div class="nmapv" style="height:${Math.ceil(m.H * z)}px"><div class="nmapz" style="width:${m.W}px;height:${m.H}px;transform:scale(${z})">${m.svg}</div></div><div class="nmpop" hidden></div></div>`;

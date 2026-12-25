@@ -348,13 +348,6 @@ function nMemoDelta(m) {
 }
 async function nMemoPut(m) {
   const D = nDelta(), body = nMemoDelta(m);
-  if (page === 'inp' && nQ && nId === N_HUB && !nHist && !nArch) {   // in the Dochub: on a line of its own where the cursor is
-    const r = nQ.getSelection() || {index: nQ.getLength() - 1}, [ln, off] = nQ.getLine(r.index); let at = r.index - (off || 0);
-    let d = new D();
-    if (ln && ln.length() > 1) { at = at + ln.length() - 1; d = d.retain(at).insert('\n'); at += 1; } else d = d.retain(at);
-    nQ.updateContents(d.concat(body), 'user'); nQ.setSelection(at + body.length(), 0, 'silent');
-    return;
-  }
   if (!nDoc) { await nHubEnsure(); nLoadHub(); }
   const L = nDoc.length(), txt = nDocText({cur: nDoc.ops});
   let d = new D().retain(L - 1); if (L > 1 && txt[L - 2] !== '\n') d = d.insert('\n');
@@ -365,6 +358,11 @@ async function nMemoPut(m) {
     await nUpsert([s]);
     nHubApply(nSnipDelta(nDoc, at + 1, body.length() - 2, s.id));
     nRebuild(); nSide();
+  }
+  else {   // anywhere else: a new Level 2 named by its day and time, with the recording and its words inside
+    const w = new Date(m.created || Date.now()), t = nIdea(w.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric'}) + ', ' + w.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}));
+    const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, tags: [t.id], memo: m.id, created: new Date().toISOString(), text: nDocText({cur: nDoc.slice(at + 1, at + body.length()).ops}), versions: []};
+    await nUpsert([t, s]); nHubApply(nSnipDelta(nDoc, at + 1, body.length() - 2, s.id)); if (nId === N_HUB && nQ && !nHist) nWinShow(nWinTail()); nSide();
   }
   await nFlush();
 }

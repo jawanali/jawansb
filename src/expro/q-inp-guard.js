@@ -86,6 +86,26 @@ function nTailFold(h) {
   });
 }
 function nBaseIs(h) { nHubTok = h.updated || null; if (nHubTok) nSeen.add(nHubTok); nBase = new (nDelta())(h.cur || [{insert: '\n'}]); nBaseMins = h.mins || 0; }
+// the same words with the same formatting? (however they happen to be cut into pieces)
+function nSame(x, y) {
+  const c = ops => { const l = []; ops.forEach(o => { const a = nJ(Object.entries(o.attributes || {}).sort((p, q) => p[0] < q[0] ? -1 : 1)), z = l[l.length - 1]; if (typeof o.insert === 'string' && z && z.a === a && typeof z.s === 'string') z.s += o.insert; else l.push({a, s: typeof o.insert === 'string' ? o.insert : o.insert === undefined ? nJ(o) : {e: o.insert}}); }); return nJ(l); };
+  return x === y || c(x.ops) === c(y.ops);
+}
+/* THE LAST SAVES' EXACT CHANGES travel with the Dochub (its "steps": [{a: the version it changed, b: the version it made, d}],
+   the latest 40, 60,000 characters at most). An INP that missed a few saves follows them one by one. Comparing the two texts
+   instead (what's done when a step is missing) can only guess, and could put your words a few letters off. */
+function nStepAdd(h, upd, doc) {
+  const D = nDelta(), d = nPend.filter(c => !c.fix).reduce((x, c) => x.compose(new D(c.d)), new D());
+  if (!nSame(nBase.compose(d), doc)) return undefined;
+  const l = [...(h.steps || []), {a: nHubTok, b: upd, d: d.ops}].slice(-40); let n = nJ(l).length; while (l.length && n > 60000) n -= nJ(l.shift()).length + 1;
+  return l.length ? l : undefined;
+}
+function nStepsTo(T, base, theirs) {   // what changed between this page's version (its landed changes included: base) and the site's; null: a step is missing
+  const D = nDelta(), S = T.steps || [], i = S.findIndex(s => s.a === nHubTok), l = i < 0 ? [] : S.slice(i);
+  if (!l.length || l[l.length - 1].b !== T.updated || l.some((s, k) => k && s.a !== l[k - 1].b)) return null;
+  let doc = nBase, k = 0; while (!nSame(doc, base)) { if (k >= l.length) return null; doc = doc.compose(new D(l[k++].d)); }
+  const d = l.slice(k).reduce((x, s) => x.compose(new D(s.d)), new D()); return nSame(base.compose(d), theirs) ? d : null;
+}
 // save the Dochub (and then its history). true: saved, false: failed, 'moved': something else saved first
 async function nHubSave() {
   const h = nHub(), sent = nPend.length, doc = nDoc, text = nDocText({cur: doc.ops}).trim(), upd = new Date(Math.max(Date.now(), (Date.parse(nHubTok) || 0) + 1)).toISOString();
@@ -96,7 +116,7 @@ async function nHubSave() {
     const ops = nPend.slice(0, sent); tail = [...nTail, {id: c.id, seq: c.seq, at: c.ops.length, ops}]; ch = {...c, ops: [...c.ops, ...ops]};
   }
   const acks = Object.fromEntries([...Object.entries(h.acks || {}).filter(([k]) => k !== nSess).slice(-11), [nSess, nAcked + sent]]);
-  const hub = {...h, cur: doc.ops, html: undefined, text, words: text ? text.split(/\s+/).length : 0, updated: upd, rev: upd, mins: h.mins || 0, tail: tail.length ? tail : undefined, acks};
+  const hub = {...h, cur: doc.ops, html: undefined, text, words: text ? text.split(/\s+/).length : 0, updated: upd, rev: upd, mins: h.mins || 0, tail: tail.length ? tail : undefined, acks, steps: nStepAdd(h, upd, doc)};
   const {data, error} = await sb.from('items').update({data: row(hub).data}).eq('id', N_HUB).eq('data->>updated', nHubTok).select('id');
   if (error) return false;
   if (!data || !data.length) {   // (saved elsewhere... or, if the site still has the version we know, it just wouldn't take a save with a condition: saved the plain way)
@@ -128,8 +148,8 @@ async function nFresh4() {   // every INP row that's new or changed on the site:
   return {rows, ids: new Set(l.map(r => r.id))};
 }
 // put them in place. since: when the look began (a row this page saved after that isn't "gone")
-function nTake({rows, ids}, since) {
-  let hub = null, n = 0;
+function nTake({rows, ids}, since, peer) {   // (peer: from the page beside this one)
+  let hub = null, n = 0; const was = page === 'inp' && nView && !nHist ? nViewMake() : null, pos0 = was && nSnipPos({cur: nDoc.ops});
   rows.forEach(t => {
     if (t.id === N_HUB) { if (t.updated !== nHubTok && !nSeen.has(t.updated)) hub = t; return; }
     const i = all.findIndex(x => x.id === t.id), L = i >= 0 ? all[i] : null;
@@ -140,26 +160,61 @@ function nTake({rows, ids}, since) {
     if (!L) all.push(t); else if (k && nJ({...L, rev: 0}) !== nJ({...k.row, rev: 0})) nMergeRow(k.row, L, t); else all[i] = t;
     nKnow(t); n++;
   });
-  const gone = [...nKnown].filter(([id, k]) => !ids.has(id) && k.at < since).map(([id]) => id);   // (taken away elsewhere)
+  const gone = !ids ? [] : [...nKnown].filter(([id, k]) => !ids.has(id) && k.at < since).map(([id]) => id);   // (taken away elsewhere)
   if (gone.length) { gone.forEach(id => nKnown.delete(id)); all = all.filter(x => !gone.includes(x.id)); n += gone.length; }
-  if (hub) nMergeHub(hub);
-  if ((hub || n) && page === 'inp' && nId) { if (!all.some(x => x.id === nId)) nav('/inp'); else if (!hub && nView) nRebuild(); nSide(); nInfo(); nTagHead(); nDecor(); }
+  if (hub) nMergeHub(hub, !!was);
+  if ((hub || n) && page === 'inp' && nPg) {
+    if (nInId && !all.some(x => x.id === nInId)) nInClose(false);
+    if (nPg !== N_DOC && !all.some(x => x.id === nPg)) nav('/inp'); else if (nView) nReview(was, pos0);
+    nSide(); nInfo(); nTagHead(); nDecor();
+  }
+  if ((hub || n) && !peer) nPeerTell();
   return !!hub || n > 0;
 }
+/* Two changes made to the same version, put one after the other: {d: mine after theirs, t: theirs after mine}. (Like Quill's own
+   transform, but careful when both wrote in the SAME SPOT, the end of the Dochub above all: words that carry on a sentence stay
+   right behind it, and two new lines begun on the same empty line get a line each. So two people's typing never mixes.) */
+function nXform(base, theirs, mine) {
+  const D = nDelta(), I = ops => new D.OpIterator(ops), a = I(theirs.ops), b = I(mine.ops), text = nDocText({cur: base.ops}); let d = new D(), t = new D(), p = 0;
+  const len = D.Op.length, runs = it => { const l = []; while (it.hasNext() && it.peekType() === 'insert') l.push(it.next()); return l; };
+  const str = l => l.map(o => typeof o.insert === 'string' ? o.insert : '\u0001').join(''), ids = o => String((o && o.attributes || {}).snip || '').split(' ').filter(Boolean);
+  while (a.hasNext() || b.hasNext()) {
+    const ai = a.hasNext() && a.peekType() === 'insert', bi = b.hasNext() && b.peekType() === 'insert';
+    if (ai || bi) {
+      const A = ai ? runs(a) : [], B = bi ? runs(b) : [], x = str(A), y = str(B), n = A.reduce((k, o) => k + len(o), 0), m = B.reduce((k, o) => k + len(o), 0);
+      let first = 't', sep = false;
+      if (n && m) {
+        if (!p || text[p - 1] === '\n') { if (p >= text.length || text[p] === '\n') { if (x.startsWith('\n') && !y.startsWith('\n')) first = 'd'; const l = first === 't' ? x : y, r = first === 't' ? y : x; sep = !l.endsWith('\n') && !r.startsWith('\n'); } }
+        else if (x.startsWith('\n') !== y.startsWith('\n')) first = x.startsWith('\n') ? 'd' : 't';
+        else if (!x.startsWith('\n')) { const L = ids(base.slice(p - 1, p).ops[0]), on = o => ids(o).some(i => L.includes(i)); if (on(B[0]) && !on(A[0])) first = 'd'; }
+      }
+      const nl = sep ? 1 : 0;
+      if (first === 't') { if (n) d = d.retain(n); if (nl) d = d.insert('\n'); B.forEach(o => { d = d.push(o); }); A.forEach(o => { t = t.push(o); }); if (nl) t = t.insert('\n'); if (m) t = t.retain(m); }
+      else { B.forEach(o => { d = d.push(o); }); if (nl) d = d.insert('\n'); if (n) d = d.retain(n); if (m) t = t.retain(m); if (nl) t = t.insert('\n'); A.forEach(o => { t = t.push(o); }); }
+      continue;
+    }
+    const n = Math.min(a.peekLength(), b.peekLength()), x = a.next(n), y = b.next(n); p += n === Infinity ? 0 : n;
+    if (x.delete) { if (!y.delete) t = t.push(x); continue; }
+    if (y.delete) { d = d.push(y); continue; }
+    if (n === Infinity) break;
+    d = d.retain(n, D.AttributeMap.transform(x.attributes, y.attributes, true)); t = t.retain(n, x.attributes);
+  }
+  return {d: d.chop(), t: t.chop()};
+}
 // the Dochub was saved elsewhere: this page's unsaved changes are moved onto that version
-function nMergeHub(T) {
+function nMergeHub(T, later) {   // (later: the tag's page on the screen is seen to by nTake)
   const D = nDelta(), theirs = new D(T.cur || [{insert: '\n'}]), landed = Math.max(0, Math.min(nPend.length, ((T.acks || {})[nSess] || 0) - nAcked)), oldDoc = nDoc, L = nHub();
   let base = nPend.slice(0, landed).filter(c => !c.fix).reduce((d, c) => d.compose(new D(c.d)), nBase), pend = nPend.slice(landed).filter(c => !c.fix);   // (fix: a repair to the history only, the Dochub already has it)
-  const whole = pend.reduce((d, c) => d.compose(new D(c.d)), base); if (nJ(whole.ops) !== nJ(nDoc.ops)) { const f = base.diff(nDoc); pend = f.ops.length ? [{t: Date.now(), d: f.ops}] : []; }   // (always: the site's version + pend = what's on this page)
-  let td = base.diff(theirs);
+  const whole = pend.reduce((d, c) => d.compose(new D(c.d)), base); if (!nSame(whole, nDoc)) { const f = base.diff(nDoc); pend = f.ops.length ? [{t: Date.now(), d: f.ops}] : []; }   // (always: the site's version + pend = what's on this page)
+  let td = nStepsTo(T, base, theirs) || base.diff(theirs), moved = null;
   const oldCode = T.rev !== T.updated;   // (saved by an INP from before the guard, which may not have known about newer writing: nothing it lacks is taken away)
   let next;
   if (oldCode && td.ops.some(o => o.delete)) {
     td = new D(td.ops.map(o => o.delete ? {retain: o.delete} : o)); const mine = base.compose(td), rest = pend.reduce((d, c) => d.compose(new D(c.d)), new D());
-    next = mine.compose(td.transform(rest, true)); const f = theirs.diff(next); pend = f.ops.length ? [{t: Date.now(), d: f.ops}] : [];
+    next = mine.compose(nXform(base, td, rest).d); const f = theirs.diff(next); pend = f.ops.length ? [{t: Date.now(), d: f.ops}] : [];
   } else {
-    let t = td; pend = pend.map(c => { const d = new D(c.d), r = {t: c.t, d: t.transform(d, true).ops}; t = d.transform(t, false); return r; }).filter(c => c.d.length);
-    next = nPlayed(theirs, pend);
+    let t = td, on = base; pend = pend.map(c => { const d = new D(c.d), x = nXform(on, t, d); t = x.t; on = on.compose(d); return {t: c.t, d: x.d.ops}; }).filter(c => c.d.length);
+    next = nPlayed(theirs, pend); moved = t;
   }
   // the site's version is what this page now stands on
   const mins = (T.mins || 0) + Math.max(0, ((L && L.mins) || 0) - nBaseMins); nForeign = nForeign || td.ops.length > 0;
@@ -170,14 +225,14 @@ function nMergeHub(T) {
   nDoc = next; nPend = got.fix ? [{t: 0, d: got.fix, fix: true}, ...pend] : pend; if (nPend.length) nDirty = true;
   if (nTimes.length !== nDoc.length() - 1) nTimes = Array(Math.max(0, nDoc.length() - 1)).fill(Date.now());
   // what's on the screen follows, with the cursor on the same words
-  let mv = null; try { mv = oldDoc.diff(nDoc); } catch (e) {}
+  let mv = moved && nSame(oldDoc.compose(moved), nDoc) ? moved : null; if (!mv) try { mv = oldDoc.diff(nDoc); } catch (e) {}
   if (nGrave) { if (mv) nGrave.a = mv.transformPosition(nGrave.a); nGrave.vi = null; }
   if (!nQ || !nId || nHist || !mv || !mv.ops.length) return;
   if (nId === N_HUB && !nView) {
     const r = nQ.getSelection(), y = scrollY, w = {...nWin, a: mv.transformPosition(nWin.a, true), after: nWin.after ? nDoc.length() - mv.transformPosition(oldDoc.length() - nWin.after) : 0};
     const at = r && Math.max(0, mv.transformPosition(r.index + nWin.a, true) - w.a);
-    nWinShow(w); nWinBar(); if (r) nQ.setSelection(Math.min(at, nQ.getLength() - 1), Math.min(r.length, nQ.getLength() - 1 - at), 'silent'); scrollTo(0, y);
-  } else if (nView) nRebuild();
+    nWinShow(w); nWinBar(); if (r) nQ.setSelection(Math.min(at, nQ.getLength() - 1), Math.min(r.length, nQ.getLength() - 1 - at), 'silent'); nQ.history.clear(); scrollTo(0, y);
+  } else if (nView && !later) nRebuild();
 }
 // after the whole site reloads (saving in EXPRO does that): INP keeps what this page has, and takes in what's new
 function nReloaded(fresh, was, since) {
@@ -190,7 +245,7 @@ function nReloaded(fresh, was, since) {
 let nLookT = 0, nLooking = false, nLookAt = 0, nMissed = false;
 function nLook(full) { clearTimeout(nLookT); nLookT = setTimeout(() => nLookNow(full), Math.max(700, nLookAt + 3000 - Date.now())); }
 async function nLookNow(full) {
-  if (offline || !owner || !inpLoaded || !nDoc || nHist || nLooking) return;
+  if (offline || !owner || !inpLoaded || !nDoc || nHist || nLooking || PANE) return;   // (the page beside hears from the main one)
   if (document.visibilityState === 'hidden') { nMissed = true; return; }   // (nobody's looking: when you're back)
   if (nSaving) return nLook(full);
   nLooking = true; nLookAt = Date.now();
@@ -200,8 +255,9 @@ async function nLookNow(full) {
   } catch (e) { console.warn('INP: could not take in newer writing yet', e); } finally { nLooking = false; }
 }
 const nLine2 = (() => { try { return new BroadcastChannel('inp'); } catch (e) { return null; } })();   // (other tabs of this browser hear about a save right away)
-let nTellT = 0; const nTell = () => { clearTimeout(nTellT); nTellT = setTimeout(() => nLine2 && nLine2.postMessage(nSess), 150); };
-if (nLine2) nLine2.onmessage = () => nLook(true);
+let nTellT = 0; const nTell = () => { nPeerTell(); clearTimeout(nTellT); nTellT = setTimeout(() => nLine2 && nLine2.postMessage(nSess), 150); };
+if (nLine2) nLine2.onmessage = ev => { const w = nPeerWin(); if (!(w && w.nSessIs && w.nSessIs() === ev.data)) nLook(true); };   // (the page beside this one hands its news over directly)
+function nSessIs() { return nSess; }
 let nAway = 0;
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') nAway = Date.now(); else if (nDoc) { nLookAt = 0; nLook(nMissed || Date.now() - nAway > 5000); nMissed = false; } });
 setInterval(() => { if (page === 'inp' && document.visibilityState === 'visible' && Date.now() - nLookAt > 15000) nLookNow(); }, 20000);
