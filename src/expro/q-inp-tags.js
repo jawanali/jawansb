@@ -38,14 +38,15 @@ const nTagColor = t => auto('ntag' + key(nTagName(t)));
 const nKids = id => nTags().filter(t => (t.parents || []).includes(id));
 function nUnderTag(id) { const out = new Set([id]); let grew = true; while (grew) { grew = false; nTags().forEach(t => { if (!out.has(t.id) && (t.parents || []).some(p => out.has(p))) { out.add(t.id); grew = true; } }); } return out; }   // a tag and every tag inside it
 const nCount = id => { const u = nUnderTag(id); return nSnips().filter(s => !s.gone && s.tags.some(x => u.has(x))).length; };
-async function nMakeTag(name) {
-  const t = {id: qId('ng'), kind: 'note', tag: true, is_public: false, title: name.trim() || undefined, created: new Date().toISOString(), updated: new Date().toISOString()};
+const nBornIn = () => nView && nBig(nView.tag) ? nView.tag : null;   // (a new tag made while you're in a Level 3 or more goes inside it)
+async function nMakeTag(name, into) {
+  const t = {id: qId('ng'), kind: 'note', tag: true, is_public: false, title: name.trim() || undefined, created: new Date().toISOString(), updated: new Date().toISOString(), ...nBornAs(into)};
   return await nUpsert([t]) ? t : null;
 }
 const nTagChip = t => { const c = nTagColor(t); return `<button class="chip ntchip" style="background:${c};color:${ink(c)}" data-act="nopen" data-v="${t.id}">${esc(nTagName(t))}</button>`; };
 
 /* --- levels --- */
-function nLevelAuto(t, seen = new Set()) { if (seen.has(t.id)) return 2; seen.add(t.id); const ks = nKids(t.id); return ks.length ? Math.max(2, 1 + Math.max(...ks.map(k => nLevel(k, new Set(seen))))) : 2; }
+function nLevelAuto(t, seen = new Set()) { if (seen.has(t.id)) return 2; seen.add(t.id); const ks = nKids(t.id); return Math.max(t.least || 2, ks.length ? 1 + Math.max(...ks.map(k => nLevel(k, new Set(seen)))) : 2); }
 const nLevel = (t, seen) => t.level || nLevelAuto(t, seen);
 // a passage: one below its biggest tag, or what you set
 function nSnipLevel(s) {
@@ -107,7 +108,7 @@ function nTBOpen(o, at) {
 }
 function nTBClose(back = true) {
   const el = $('nTagBox'); el.hidden = true; el.innerHTML = '';
-  const o = nTB; nTB = null;
+  const o = nTB; nTB = null; if (o && o.born && nView) setTimeout(() => { if (nView) { nRebuild(); nTagHead(); } });   // (the tags just made in here show on the page)
   if (back && o) { if (o.target === 'text') { nQ.focus(); nQ.setSelection(o.index + o.length, 0, 'silent'); } else if (o.target === 'tag') { if (nDocOn() && !nInId && !nPhone()) $('nNew').focus({preventScroll: true}); } else $('nTitle').focus(); }
 }
 function nTBList() {
@@ -156,7 +157,7 @@ async function nPutInside(t, into) {
 // "meta" isn't a tag: typing it names a new tag after the selected words themselves (each line's own words, when tagging
 // many lines one by one), and tags them with it
 async function nTBMeta() {
-  const name = (i, l) => nQ.getText(i, l).replace(/\s+/g, ' ').trim().slice(0, 300), tagOf = async n => nTags().find(x => key(nTagName(x)) === key(n)) || await nMakeTag(n);
+  const name = (i, l) => nQ.getText(i, l).replace(/\s+/g, ' ').trim().slice(0, 300), tagOf = async n => nTags().find(x => key(nTagName(x)) === key(n)) || await nTBBorn(n);
   if (nTB.lines && nTB.each) {
     const put = [], made = [];
     for (const [i, l] of nTB.lines) { const n = name(i, l), t = n && await tagOf(n); if (!t) continue; const id = await nTagSel(i, l, [t.id], null, put); if (id) { made.push([t, id]); nTB.snips.push(id); nTB.added.push(t.id); } }
@@ -172,10 +173,16 @@ async function nTBMeta() {
   }
   nTB.q = ''; nTB.hi = -1; nSide(); nInfo(); nTagHead(); nDecor(); nTBDraw();
 }
+async function nTBBorn(name) {   // a new tag for these words: in a Level 3 or more it's inside it, right after the passage they're in
+  const into = nBornIn(), s = into && nSegAt(nTB.index), t = await nMakeTag(name, into); if (!t || !into) return t;
+  if (nTB) nTB.born = true; const T = all.find(x => x.id === into), i = s && T && T.sort === 'custom' ? (T.order || []).indexOf(nSegId(s)) : -1;
+  if (i >= 0) await nUpsert([{...T, order: [...T.order.slice(0, i + 1), t.id, ...T.order.slice(i + 1)]}]);
+  return t;
+}
 async function nTBPick(id, fresh) {
   if (nTB && nTB.target === 'text' && key(((fresh || '') || nTagName(all.find(x => x.id === id))).trim()) === 'meta') return nTBMeta();
   let t = id ? all.find(x => x.id === id) : null;
-  if (!t && fresh) { t = all.find(x => x.kind === 'note' && x.tag && key(nTagName(x)) === key(fresh)) || await nMakeTag(fresh); }
+  if (!t && fresh) { t = all.find(x => x.kind === 'note' && x.tag && key(nTagName(x)) === key(fresh)) || await (nTB.target === 'text' ? nTBBorn(fresh) : nMakeTag(fresh)); }
   if (!t || !nTB) return;
   if (nTB.target === 'title' || nTB.target === 'tag') await nPutInside(all.find(x => x.id === (nTB.target === 'tag' ? nTB.id : nId)), t);
   else if (nTB.lines && nTB.each) {   // many lines: each its own passage (all saved at once)
@@ -372,6 +379,10 @@ document.addEventListener('click', ev => {
 
 /* --- a tag inside a tag: its name; Expand shows everything in it (and the tags inside it the same way) --- */
 const nRefOpen = new Set();
+function nBranches(k, seen) {   // what's inside a tag that's inside this one, as a tree (names only)
+  if (!nKids(k.id).length || seen.has(k.id)) return ''; const X = nTreeIdx();
+  return `<div class="ntrk">${nTreeRows(X, [k], nBorn, new Set()).slice(1).map(r => `<div class="ntrkr">${nGuides(r)}${nDotHtml(r)}<button data-act="nopen" data-v="${r.t.id}">${esc(nTagName(r.t))}</button></div>`).join('')}</div>`;
+}
 function nRefInner(k, base, seen) {
   const open = nRefOpen.has(k.id) && !seen.has(k.id), s2 = new Set([...seen, k.id]);
   // passages whose words overlap (the same words tagged twice, say) show once, as one stretch, as on the tag's own page
@@ -380,7 +391,7 @@ function nRefInner(k, base, seen) {
     .reduce((g, r) => { const last = g[g.length - 1]; if (last && r.a < last.b) { last.b = Math.max(last.b, r.b); last.ids.push(r.id); } else g.push({a: r.a, b: r.b, ids: [r.id]}); return g; }, [])
     .forEach(g => g.ids.forEach(id => cl.set(id, g)));
   const words = it => { const g = cl.get(it.s.id); if (!g) return nSnipDoc(it.s); if (g.shown) return null; g.shown = true; return nDoc.slice(g.a, g.b); };
-  return `<div class="ntrh"><button class="ntrn" data-act="nopen" data-v="${k.id}">${esc(nTagName(k))}</button><button class="ntrx" data-act="nrefx" data-v="${k.id}">${open ? 'Collapse' : 'Expand'}</button></div>${open ? `<div class="ntrb">${its.map(it => { if (it.k) return `<div class="ntref" data-v="${it.k.id}" style="--tc:${nTagColor(it.k)}">${nRefInner(it.k, base, s2)}</div>`;
+  return `<div class="ntrh"><button class="ntrn" data-act="nopen" data-v="${k.id}">${esc(nTagName(k))}</button>${nLevel(k) > 2 ? `<small class="ntrl">Level ${nLevel(k)}</small>` : ''}<button class="ntrx" data-act="nrefx" data-v="${k.id}">${open ? 'Collapse' : 'Expand'}</button></div>${open ? '' : nBranches(k, seen)}${open ? `<div class="ntrb">${its.map(it => { if (it.k) return `<div class="ntref" data-v="${it.k.id}" style="--tc:${nTagColor(it.k)}">${nRefInner(it.k, base, s2)}</div>`;
       const w = words(it); return w ? `<p class="nrp">${esc(nDocText({cur: w.ops})).replace(/\n/g, '<br>')}</p>` : ''; }).join('') || '<p class="nrp mute">Nothing in it yet.</p>'}</div>` : ''}`;
 }
 function nRefDraw(n) { const k = all.find(x => x.id === n.dataset.v); if (k) n.style.setProperty('--tc', nTagColor(k)); n.innerHTML = k && nView ? nRefInner(k, nViewBase(), new Set([nId])) : k ? `<div class="ntrh"><span class="ntrn">${esc(nTagName(k))}</span></div>` : ''; }

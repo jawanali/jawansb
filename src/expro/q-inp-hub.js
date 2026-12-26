@@ -73,7 +73,7 @@ function nLand() {
   if (N_VIEW[nPg]) { const w = nWere.get(nPg); if (w) scrollTo(0, w.y); return; }
   if (nDocOn()) { if (nInId) return; const w = nWere.get(N_DOC); if (w && !nPhone()) scrollTo(0, w.y); nNewFocus(!w || nPhone()); return; }
   const were = !j && nWere.get(nPg);   // (back on a page you were on: where you were)
-  if (were && were.sel) { nQ.setSelection(Math.min(were.sel.index, nQ.getLength() - 1), 0, 'silent'); nQ.focus({preventScroll: true}); scrollTo(0, were.y); nCursor(were.sel.index); nHere(were.sel.index); return; }
+  if (were && were.sel) { nQ.setSelection(Math.min(were.sel.index, nQ.getLength() - 1), 0, 'silent'); nQ.focus({preventScroll: true}); scrollTo(0, were.y); if (nSpotAt(were.sel.index)) nIdeaSee(were.sel.index); nCursor(were.sel.index); nHere(were.sel.index); return; }
   if (!nView) {   // the Dochub: places are counted in the whole Dochub; if one is tucked away, its day opens
     nArchOff();
     let h = null; if (j && j.snip) { const p = nSnipPos({cur: nDoc.ops}).get(j.snip); if (p) { h = p[0]; len = p[1] - p[0]; } } else if (j && j.i != null) { h = j.i; len = j.len || 0; }
@@ -81,6 +81,7 @@ function nLand() {
   }
   else if (j && j.snip) { const p = nSnipPos({cur: nQ.getContents().ops}).get(j.snip); if (p) { at = p[0]; len = p[1] - p[0]; } }
   if (at == null) at = nQ.getLength() - 1;
+  if (!len && nSpotAt(at)) { nIdeaSee(at); if (!j && nView.segs.length) scrollTo(0, 0); return; }   // (a Level 3 or more: the new line)
   nQ.setSelection(at, len, 'silent'); nQ.focus();
   if (j || !nView) { const b = nQ.getBounds(at), top = nQ.container.getBoundingClientRect().top + scrollY + b.top; scrollTo(0, top - innerHeight * (j ? 1 / 3 : 0.55)); }   // (the end of your writing sits mid-screen, not at the very bottom)
   else scrollTo(0, 0);
@@ -89,7 +90,7 @@ function nLand() {
 
 /* --- what's drawn around the writing: tag colors in the Dochub, and the days in the Dochub's margin --- */
 let nDecT = 0;
-const nDecor = () => { clearTimeout(nDecT); nDecT = setTimeout(() => { nIndent(); nDaysNow(); nGrips(); nToolsNow(); }, 120); };
+const nDecor = () => { clearTimeout(nDecT); nDecT = setTimeout(() => { nIndent(); nDaysNow(); nGrips(); nToolsNow(); nNewPlace(); }, 120); };
 function nIndent() {   // tagged words get a faint wash in the color of the smallest tag they're in (on a tag's page: of their other tags)
   const st = $('nLvStyle') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nLvStyle'}));
   if (!nQ || nHist) { st.textContent = ''; return; }
@@ -181,7 +182,7 @@ function nViewMake() {   // what a tag's page holds right now: {tag, segs, d}
   if (segs.length) d = d.insert('\n');   // (an empty line at the end, for new writing)
   return {tag: t.id, segs, d};
 }
-function nViewBuild() { const {tag, segs, d} = nViewMake(); nView = {tag, segs}; nQ.setContents(d, 'silent'); nDecor(); }
+function nViewBuild() { const {tag, segs, d} = nViewMake(); nView = {tag, segs}; nQ.setContents(d, 'silent'); nNewPlace(); nDecor(); }
 // something was saved elsewhere: the page is only drawn again if its own words changed (was: nViewMake from before)
 function nReview(was, pos0) {
   if (!was || was.tag !== nId) return nRebuild();

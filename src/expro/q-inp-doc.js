@@ -4,6 +4,10 @@
      Tab (after typing one, or on the empty line for the last one) goes INSIDE it: a box opens under it, and what you write
      there is its Level 1. Escape or Shift+Tab comes back out. Clicking an idea opens it as a page.
      Typing the name of a tag that exists offers it: Enter or Tab goes into that one.
+   - WHAT YOU TYPE IS ONE LEVEL BELOW WHERE YOU ARE. In a Level 2 it's writing (Level 1). In a Level 3 every new line is a
+     Level 2 inside it, in a Level 4 a Level 3, and so on. In the Dochub, going inside a Level 3 or more moves the new line
+     into the tree, under it (nNewIn); on its page, any blank line is the new line (nNewAt: it lies over the blank line).
+     Writing that's already in such a tag stays writing, and can still be edited.
    - Its Level 1 is only drawn when you go inside something. All the words still live in one place (the "nhub" row, with its
      history, as before); by day, they're in the Calendar, whose days open in the TIMELINE (/inp/timeline).
    - THE TREE (the sidebar): lines run from a tag down to the tags that feed it; tags on their own are listed apart.
@@ -15,7 +19,8 @@
    - The sidebar folds away (Command+\; kept on this device).
    - YET UNTAGGED: whole lines with no tag go into one Level 2 of that name (only marks are added: not a letter changes, and
      a copy of the Dochub from before is put aside first, in the "inpsafe" row).
-   Words made on this page: a tag {title (the idea), created, idea: true}; Yet Untagged {untagged: true}. --- */
+   Words made on this page: a tag {title (the idea), created, idea: true}; Yet Untagged {untagged: true}; least: the level it was made
+   at (3 and up), so an empty Level 3 is one before anything is in it. --- */
 const N_DOC = 'ndoc';
 let nPg = null, nInId = null;   // the page that's open (N_DOC, N_HUB for the Timeline, or a tag); the tag whose inside is open in the Dochub
 const N_VIEW = {ledger: {name: 'LifeLedger', draw: () => { $('nArch').innerHTML = nLedgerHtml(); }}, calendar: {name: 'Calendar', draw: () => nCalDraw()}, map: {name: 'Map', draw: () => nMapDraw()}, words: {name: 'Words', draw: () => nWordsDraw()}};
@@ -32,7 +37,7 @@ function nTreeIdx() {
   const ts = nTags(), by = new Map(ts.map(t => [t.id, t])), kids = new Map(ts.map(t => [t.id, []])), lv = new Map(), own = new Map(), last = new Map();
   ts.forEach(t => (t.parents || []).forEach(p => { if (p !== t.id && kids.has(p)) kids.get(p).push(t); }));
   nSnips().forEach(s => { if (s.gone) return; s.tags.forEach(id => { own.set(id, [...(own.get(id) || []), s.id]); if ((s.created || '') > (last.get(id) || '')) last.set(id, s.created); }); });
-  const level = (id, seen = new Set()) => { if (lv.has(id)) return lv.get(id); const t = by.get(id); if (t.level) return t.level; if (seen.has(id)) return 2; seen.add(id); const ks = kids.get(id), l = ks.length ? Math.max(2, 1 + Math.max(...ks.map(k => level(k.id, seen)))) : 2; lv.set(id, l); return l; };
+  const level = (id, seen = new Set()) => { if (lv.has(id)) return lv.get(id); const t = by.get(id); if (t.level) return t.level; if (seen.has(id)) return 2; seen.add(id); const ks = kids.get(id), l = Math.max(t.least || 2, ks.length ? 1 + Math.max(...ks.map(k => level(k.id, seen))) : 2); lv.set(id, l); return l; };
   const under = (id, seen = new Set()) => { if (!seen.has(id)) { seen.add(id); kids.get(id).forEach(k => under(k.id, seen)); } return seen; };
   const count = id => { const s = new Set(); under(id).forEach(x => (own.get(x) || []).forEach(y => s.add(y))); return s.size; };
   const up = id => (by.get(id).parents || []).filter(p => by.has(p) && p !== id);
@@ -80,39 +85,46 @@ const nMade = new Set();   // ideas from this visit (on a phone, only these are 
 let nNewHi = -1, nDocT = 0;
 function nDocFrame() {   // (made once, in renderInp)
   return `<div id="nOut" hidden><div id="nRows"></div>
-    <div class="nnew" id="nNewW"><span class="ndt"><i></i></span><textarea id="nNew" rows="1" placeholder="A new idea" autocomplete="off" enterkeyhint="done" aria-label="A new idea"></textarea></div>
-    <div id="nNewS" hidden></div><p class="nnk" id="nNewK"></p></div>`;
+    <div id="nNewW"><div class="nnew"><span id="nNewG"></span><span class="ndt"><i></i></span><textarea id="nNew" rows="1" placeholder="A new idea" autocomplete="off" enterkeyhint="done" aria-label="A new idea"></textarea></div>
+    <div id="nNewS" hidden></div><p class="nnk" id="nNewK"></p></div></div>`;
 }
 function nDocRows() {
   const X = nTreeIdx(), tops = X.ts.filter(t => !X.up(t.id).length && !t.graveyard).sort(nBorn);
+  if (nNewIn && !nBig(nNewIn)) nNewIn = null;
+  if (nNewIn) { const f = {id: 'new', level: 2, created: '9'}; X.by.set('new', f); X.kids.set('new', []); X.kids.get(nNewIn).push(f); }   // (the new line, as the last thing in the tag it's in)
   let rows = nTreeRows(X, tops, nBorn, nShut); const seen = new Set(rows.map(r => r.t.id));
   X.ts.forEach(t => { if (!seen.has(t.id) && !t.graveyard && !X.up(t.id).some(p => X.under(p).has(p) && seen.has(p))) { const near = X.up(t.id).some(p => seen.has(p)); if (!near && ![...X.ts].some(q => nShut.has(q.id) && X.under(q.id).has(t.id))) rows.push({t, key: t.id, d: 0, guides: [], kids: 0, open: true, lone: true}); } });
-  if (nPhone()) { const few = X.ts.filter(t => nMade.has(t.id) || t.id === nInId).sort(nBorn); rows = few.map(t => ({t, key: t.id, d: 0, guides: [], kids: 0, open: true, lone: true})); }
+  if (nPhone()) { const few = X.ts.filter(t => nMade.has(t.id) || t.id === nInId || t.id === nNewIn).sort(nBorn); rows = nTreeRows(X, few.filter(t => !few.some(f => f !== t && X.under(f.id).has(t.id))), nBorn, nShut); }
+  let one = false; rows = rows.filter(r => r.t.id !== 'new' || (!one && (one = true))); if (!one) nNewIn = null;   // (a tag in two places: the line is in the first)
   return {X, rows};
 }
 function nDocDraw() {   // rows are kept and only what changed is redrawn, so the line you're writing in is never touched
   const box = $('nRows'); if (!box || !nDocOn()) return;
   const {X, rows} = nDocRows(), have = new Map([...box.children].map(el => [el.dataset.k, el]));
+  const W = $('nNewW'); if (!rows.some(r => r.t.id === 'new') && W.parentElement !== $('nOut')) { box.after(W); delete W.dataset.k; have.delete('new'); }
   let at = box.firstElementChild;
   const want = new Set(rows.map(r => r.key));
-  have.forEach((el, k) => { if (!want.has(k)) { if (el.contains($('nEdWrap'))) nInPark(); if (at === el) at = el.nextElementSibling; el.remove(); } });
+  have.forEach((el, k) => { if (!want.has(k) && el !== W) { if (el.contains($('nEdWrap'))) nInPark(); if (at === el) at = el.nextElementSibling; el.remove(); } });
   rows.forEach(r => {
-    const n = X.count(r.t.id), lv = X.level(r.t.id), inside = r.t.id === nInId;
+    if (r.t.id === 'new') { W.dataset.k = 'new'; if (W === at) at = at.nextElementSibling; else { const on = document.activeElement === $('nNew'); box.insertBefore(W, at); if (on) $('nNew').focus({preventScroll: true}); } return; }
+    const n = X.count(r.t.id), lv = X.level(r.t.id), inside = r.t.id === nInId || r.t.id === nNewIn;
     const html = `${nGuides(r)}${nDotHtml(r, true)}<button class="norn" data-act="nopen" data-v="${r.t.id}">${esc(nTagName(r.t))}</button>
       <span class="norm">${lv > 2 ? `<small>Level ${lv}</small>` : ''}${n ? `<small>${n}</small>` : ''}<button class="norw" data-act="nin" data-v="${r.t.id}" title="Write inside it" aria-label="Write inside ${esc(nTagName(r.t))}">${inside ? 'Done' : 'Write inside'}</button></span>`;
     let el = have.get(r.key);
     if (!el) { el = document.createElement('div'); el.className = 'nor'; el.dataset.k = r.key; el.innerHTML = '<div class="norh ntrow" data-drop="tag" draggable="true"></div><div class="nori" hidden></div>'; }
     const h = el.firstElementChild; if (h.nHtml !== html) { h.innerHTML = html; h.nHtml = html; }
     h.dataset.v = r.t.id; el.dataset.v = r.t.id; el.style.setProperty('--tc', nTagColor(r.t)); el.style.setProperty('--d', r.d);
-    el.classList.toggle('big', lv > 2); el.classList.toggle('huge', lv > 3); el.classList.toggle('lone', !!r.lone); el.classList.toggle('in', inside);
+    el.classList.toggle('big', lv > 2); el.classList.toggle('huge', lv > 3); el.classList.toggle('lone', !!r.lone); el.classList.toggle('in', r.t.id === nInId);
     if (el === at) at = at.nextElementSibling; else box.insertBefore(el, at);
   });
   $('nOut').classList.toggle('inon', !!nInId);
-  const k = $('nNewK'), some = nMade.size || rows.length; k.textContent = nPhone() ? 'Enter saves it. "Trees" has everything else.' : some ? 'Enter: next idea · Tab: write inside it' : 'Each line is an idea. Enter saves it and starts the next one; Tab writes inside it.';
-  $('nNewW').hidden = $('nNewK').hidden = !!offline; if (nInId) nInHead();
+  const nr = rows.find(r => r.t.id === 'new'), g = nr ? nGuides(nr) : '', G = $('nNewG'); if (G.nHtml !== g) { G.innerHTML = g; G.nHtml = g; }
+  W.classList.remove('over'); W.style.cssText = `--d:${nr ? nr.d : 0}`; nNewWords();
+  const k = $('nNewK'), some = nMade.size || rows.length; k.textContent = nNewIn && nPhone() ? 'Enter saves it' : nNewIn ? 'Enter: next one · Tab: go inside it · Esc: back out' : nPhone() ? 'Enter saves it. "Trees" has everything else.' : some ? 'Enter: next idea · Tab: write inside it' : 'Each line is an idea. Enter saves it and starts the next one; Tab writes inside it.';
+  W.hidden = k.hidden = !!offline; if (nInId) nInHead();
 }
 const nDocSoon = () => { if (!nDocOn()) return; clearTimeout(nDocT); nDocT = setTimeout(nDocDraw, 40); };
-function nNewFit() { const i = $('nNew'); if (i) { i.style.height = 'auto'; i.style.height = i.scrollHeight + 'px'; } }
+function nNewFit() { const i = $('nNew'); if (i) { i.style.height = 'auto'; i.style.height = i.scrollHeight + 'px'; $('nNewW').classList.toggle('tall', i.scrollHeight > 44); } }
 const nIdeaT0 = {t: 0};
 
 /* ideas are kept on this device from the moment you press Enter until the site has them */
@@ -123,40 +135,138 @@ function nIdeaBack() {   // (a page that closed before its last ideas were saved
   l.filter(t => t && t.id && t.tag && !all.some(x => x.id === t.id) && Date.now() - Date.parse(t.created) > 8000).forEach(t => { all.push(t); nIdeaQ.set(t.id, t); });
   if (nIdeaQ.size) nSoon(true);
 }
-function nIdea(name) {
-  const now = new Date().toISOString(), t = {id: qId('ng'), kind: 'note', tag: true, idea: true, is_public: false, title: name.replace(/\s+/g, ' ').trim(), created: now, updated: now};
+const nBornAs = into => { const up = into && all.find(x => x.id === into), l = up ? nLevel(up) - 1 : 2; return up ? {parents: [into], ...(l > 2 ? {least: l} : {})} : {}; };   // (one level below the tag it's made in)
+function nIdea(name, into) {
+  const now = new Date().toISOString(), t = {id: qId('ng'), kind: 'note', tag: true, idea: true, is_public: false, title: name.replace(/\s+/g, ' ').trim(), created: now, updated: now, ...nBornAs(into)};
   all.push(t); nMade.add(t.id); nIdeaQ.set(t.id, t); nIdeaKeep(); nSoon(); nWriteTick(); nSide(); nDocDraw(); return t;
 }
 const nTagByName = v => { const q = key(v.replace(/\s+/g, ' ').trim()); return q ? nTags().find(t => key(nTagName(t)) === q) : null; };
 function nNewList() {
   const q = key($('nNew').value.replace(/\s+/g, ' ').trim()); if (q.length < 2) return [];
-  return nTags().filter(t => !t.graveyard && key(nTagName(t)).includes(q)).sort((a, b) => key(nTagName(b)).startsWith(q) - key(nTagName(a)).startsWith(q) || nTagName(a).length - nTagName(b).length).slice(0, 5);
+  const c = nNewCtx(); return nTags().filter(t => !t.graveyard && key(nTagName(t)).includes(q) && !(c && nUnderTag(t.id).has(c))).sort((a, b) => key(nTagName(b)).startsWith(q) - key(nTagName(a)).startsWith(q) || nTagName(a).length - nTagName(b).length).slice(0, 5);
 }
 function nNewDraw() {
-  const el = $('nNewS'), l = nNewList(), v = $('nNew').value, same = nTagByName(v); if (nNewHi >= l.length) nNewHi = l.length - 1;
-  el.hidden = !l.length; el.innerHTML = l.map((t, i) => `<button class="${i === nNewHi || (nNewHi < 0 && same && same.id === t.id) ? 'hi' : ''}" data-act="nin" data-v="${t.id}"><i style="background:${nTagColor(t)}"></i>${esc(nTagName(t))}<small>${same && same.id === t.id ? 'Enter: write in it' : 'already here'}</small></button>`).join('');
+  const c = nNewCtx(), el = $('nNewS'), l = nNewList(), v = $('nNew').value, same = nTagByName(v); if (nNewHi >= l.length) nNewHi = l.length - 1;
+  el.hidden = !l.length; el.innerHTML = l.map((t, i) => `<button class="${i === nNewHi || (nNewHi < 0 && same && same.id === t.id) ? 'hi' : ''}" data-act="nin" data-v="${t.id}"><i style="background:${nTagColor(t)}"></i>${esc(nTagName(t))}<small>${same && same.id === t.id ? c && !(t.parents || []).includes(c) ? 'Enter: put it in here' : 'Enter: go into it' : 'already here'}</small></button>`).join('');
 }
 const nNewClear = () => { $('nNew').value = ''; nNewHi = -1; nNewFit(); nNewDraw(); };
 function nNewFocus(scroll = true) { const i = $('nNew'); if (!i || offline) return; i.focus({preventScroll: true}); if (scroll) { const b = $('nNewW').getBoundingClientRect(); if (b.bottom > innerHeight * .8 || b.top < 120) scrollTo(0, scrollY + b.top - innerHeight * .6); } }
+
+/* --- the new line inside a Level 3 or more --- */
+let nNewIn = null, nNewAt = null, nBackTo = null, nNewDraft = '';   // in the Dochub: the tag it's in (null: none). On a page: {prev: what's before it, k: how many blank lines after that} (null: the end). The page Tab came from. What was typed in the Dochub's line when you left
+const nBig = id => { const t = id && all.find(x => x.id === id); return !!t && !!t.tag && nLevel(t) > 2; };
+const nIdeas = () => !!nView && !nDocOn() && !nHist && !nArch && !offline && nBig(nView.tag);   // (a page whose new lines are tags)
+const nNewCtx = () => nDocOn() ? nNewIn : nIdeas() ? nView.tag : null;
+function nNewWords() { const c = nNewCtx(), i = $('nNew'), w = c ? `A new Level ${nLevel(all.find(x => x.id === c)) - 1}` : 'A new idea'; if (i.placeholder !== w) { i.placeholder = w; i.setAttribute('aria-label', w); } }
+// in the Dochub: the line goes into the tree, under this tag (null: back to the bottom)
+function nNewInto(id) {
+  if (nInId) nInClose(false); nNewIn = id || null;
+  if (id) { nMade.add(id); nShut.forEach(s => { if (nUnderTag(s).has(id)) nShut.delete(s); }); nSide(); }
+  nDocDraw(); nNewDraw(); nNewFocus();
+}
+const nNewOut = () => { const t = all.find(x => x.id === nNewIn); nNewInto(((t && t.parents) || []).find(nBig)); };
+// on a page: is this place a blank line of its own (not part of any writing)?
+const nSegEnd = s => s.vs + (s.kid ? 1 : s.len + 1);   // (where the line after it starts)
+function nSpotAt(i) {
+  if (!nIdeas() || i < 0 || nQ.getText(i, 1) !== '\n' || nSegAt(i)) return null;
+  const [line, off] = nQ.getLine(i); if (!line || off || line.length() !== 1 || !line.formats || line.formats().table) return null;
+  if (i === nQ.getLength() - 1) return {end: true};
+  const p = nView.segs.filter(x => x.vs < i).sort((a, b) => b.vs - a.vs)[0]; return p ? {prev: nSegId(p), k: i - nSegEnd(p)} : {end: true};
+}
+function nNewIdx() {
+  const p = nNewAt && nView.segs.find(x => nSegId(x) === nNewAt.prev), i = p ? nSegEnd(p) + nNewAt.k : -1, s = p && nSpotAt(i);
+  if (s && !s.end) return i; nNewAt = null; return nQ.getLength() - 1;
+}
+function nNewPlace() {   // the line lies over the blank line it stands for
+  const W = $('nNewW'), E = $('nEdWrap'), on = nIdeas(); if (!W) return; E.classList.toggle('ideas', on); if (nDocOn()) return;
+  if (!on) { W.hidden = true; return; }
+  if (W.parentElement !== E) { E.appendChild(W); delete W.dataset.k; $('nNewG').innerHTML = $('nNewG').nHtml = ''; }
+  const i = nNewIdx(), b = nQ.getBounds(i), blank = !!nSpotAt(i);
+  W.classList.add('over'); W.hidden = false; $('nNewK').hidden = true; nNewWords(); nNewFit();
+  W.style.cssText = `--d:0;top:${nQ.container.offsetTop + (blank ? b.top + (b.height - 32) / 2 : b.bottom)}px`;
+}
+function nIdeaSee(i) {   // the cursor came to a blank line: that's the new line now. true: it did
+  const s = nSpotAt(i); if (!s) return false;
+  if ($('nNew').value.trim() && JSON.stringify(s.end ? null : s) !== JSON.stringify(nNewAt)) { nNewMake($('nNew').value); nNewAt = null; }   // (something was typed on it elsewhere: that's kept, there)
+  else nNewAt = s.end ? null : s;
+  nNewPlace(); nNewFocus(false); const r = $('nNewW').getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 20) scrollTo(0, scrollY + r.top - innerHeight * .5);
+  return true;
+}
+// a tag just made (or put) inside this page's tag sits where the line is, and the line moves on under it
+function nNewSit(id) {
+  if (!nIdeas()) return; const k = all.findIndex(x => x.id === nView.tag), t = all[k], i = nNewIdx(), order = [...nView.segs].sort((x, y) => x.vs - y.vs).filter(x => nSegId(x) !== id);
+  const before = order.filter(x => x.vs < i).map(nSegId), after = order.filter(x => x.vs >= i).map(nSegId), g = {...(t.gaps || {})}, at = nNewAt;
+  if (at) { const n = Math.max(g[at.prev] || 0, at.k + 1); at.k ? g[at.prev] = at.k : delete g[at.prev]; if (after.length) g[id] = n - at.k; }   // (the blank line it was typed on is the one under it now)
+  const row = {...t, gaps: Object.keys(g).length ? g : undefined, ...(t.sort === 'custom' || after.length ? {sort: 'custom', order: [...before, id, ...after]} : {})};
+  nNewAt = at && after.length ? {prev: id, k: 0} : null;
+  if (JSON.stringify(row) !== JSON.stringify(t)) { all[k] = row; nUpsert([row]).then(nOrderBar); }
+  nRebuild(); nQ.history.clear(); nTagHead();
+}
+function nNewMake(v) { const c = nNewCtx(), t = nIdea(v, c); nNewClear(); if (c && !nDocOn()) nNewSit(t.id); return t; }
+const nNewKeep = () => { if (nIdeas() && $('nNew').value.trim()) nNewMake($('nNew').value); };   // (leaving the page with something on the line: it's kept)
+function nLineInit() {   // (typing that lands on a blank line of the page all the same, as from a keyboard's own suggestions: onto the new line)
+  const go = (ev, txt) => { const r = nQ.getSelection(); if (!r || r.length || !nSpotAt(r.index)) return; ev.preventDefault(); ev.stopImmediatePropagation(); nIdeaSee(r.index); return txt; };
+  const put = txt => { const i = $('nNew'); i.setRangeText(txt, i.selectionStart, i.selectionEnd, 'end'); i.dispatchEvent(new Event('input', {bubbles: true})); };
+  nQ.root.addEventListener('beforeinput', ev => { if (!/^insert(Text|CompositionText|ReplacementText)$/.test(ev.inputType)) return; const t = go(ev, ev.data || ''); if (t) put(t); }, true);
+  nQ.root.addEventListener('paste', ev => { const t = go(ev, (ev.clipboardData || {getData: () => ''}).getData('text/plain')); if (t && !nPasteAsk(t)) put(t); }, true);
+}
+async function nNewTake(t) {   // the name of a tag there already: it goes in here (or, if it's in here, you go into it). true: put in
+  const c = nNewCtx(), C = c && all.find(x => x.id === c); nNewClear();
+  if (!C || (t.parents || []).includes(c)) { nGoIn(t.id); return false; }
+  if (nUnderTag(t.id).has(c)) { flash("A tag can't go inside itself or one of its own tags"); return false; }
+  const row = {...t, parents: [...(t.parents || []), c]}, k = all.findIndex(x => x.id === t.id); all[k] = row; nMade.add(t.id);
+  if (!nDocOn()) nNewSit(t.id); nDocDraw(); nSide(); nNewFocus(); await nUpsert([row]); flash(`${nTagName(t)} is inside ${nTagName(C)}`); return true;
+}
+function nGoIn(id) { if (nDocOn()) return nInOpen(id); const from = nPg; nFlush(); nav(nPath(id)); if (nPg === id) nBackTo = {id, from}; }
+function nGoBack() { const b = nBackTo; if (!b || b.id !== nPg || !all.some(x => x.id === b.from)) return false; nBackTo = null; nFlush(); nWere.delete(b.from); nav(nPath(b.from)); return true; }
+function nNewLeave(i, dir) {   // out of the empty line, into the writing before or after it
+  while (i >= 0 && i < nQ.getLength() && nQ.getText(i, 1) === '') i += dir;   // (over the tags inside)
+  if (i < 0 || i >= nQ.getLength()) return; nQ.focus({preventScroll: true}); nQ.setSelection(i, 0, 'user'); nIdeaSee(i);
+}
+document.addEventListener('focusout', ev => { if (ev.target.id === 'nNew' && !nDocOn()) setTimeout(() => { if (nNewAt && document.activeElement !== $('nNew') && !$('nNew').value.trim() && !nPk) { nNewAt = null; nNewPlace(); } }, 150); });
 document.addEventListener('keydown', ev => {
   if (page !== 'inp' || ev.target.id !== 'nNew' || ev.isComposing || ev.keyCode === 229) return;
-  const v = $('nNew').value.trim(), l = nNewList(), hi = nNewHi >= 0 ? l[nNewHi] : null, was = hi || nTagByName(v), k = ev.key;
-  if (k === 'Enter' && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); if (was) { nNewClear(); return nInOpen(was.id); } if (!v) return; nIdea(v); nNewClear(); nNewFocus(); }
+  const el = $('nNew'), v = el.value.trim(), l = nNewList(), hi = nNewHi >= 0 ? l[nNewHi] : null, was = hi || nTagByName(v), k = ev.key, c = nNewCtx(), pg = !nDocOn(), cmd = ev.metaKey || ev.ctrlKey;
+  if (k === 'Enter' && !cmd) {
+    ev.preventDefault();
+    if (pg && !v && ev.shiftKey) { const i = nNewIdx(); nQ.focus({preventScroll: true}); nQ.setSelection(i, 0, 'silent'); return nPickOpen(); }
+    if (was) return nNewTake(was);
+    if (!v) { if (pg && nNewAt) { const i = nNewIdx(); if (nNewAt) { nQ.insertText(i, '\n', 'user'); nNewAt.k++; nNewPlace(); } } return; }   // (a blank line between things stays a blank line)
+    nNewMake(v); nNewFocus();
+  }
   else if (k === 'Tab' && !ev.shiftKey) {
-    const last = !v && ([...nMade].filter(id => all.some(x => x.id === id)).pop() || ($('nRows').lastElementChild || {dataset: {}}).dataset.v); if (!v && !last) return;
-    ev.preventDefault(); const t = v ? was || nIdea(v) : {id: last}; nNewClear(); nInOpen(t.id);
+    let last = null;
+    if (!v) { if (pg) { const i = nNewIdx(), p = nView.segs.filter(x => x.vs < i).sort((a, b) => b.vs - a.vs)[0]; last = p && p.kid; }
+      else if (c) last = (nKids(c).sort(nBorn).pop() || {}).id;
+      else last = [...nMade].filter(id => all.some(x => x.id === id)).pop() || ($('nRows').lastElementChild || {dataset: {}}).dataset.v; }
+    if (!v && !last) { if (c) ev.preventDefault(); return; }
+    ev.preventDefault(); if (was) return nNewTake(was).then(put => { if (put) nGoIn(was.id); });
+    if (v) last = nNewMake(v).id; nGoIn(last);
   }
   else if ((k === 'ArrowDown' || k === 'ArrowUp') && l.length) { ev.preventDefault(); nNewHi = k === 'ArrowDown' ? (nNewHi + 1) % l.length : nNewHi <= 0 ? -1 : nNewHi - 1; nNewDraw(); }
   else if (k === 'Escape' && !$('nNewS').hidden) { ev.preventDefault(); nNewHi = -1; $('nNewS').hidden = true; }
+  else if (k === 'Escape' || (k === 'Tab' && ev.shiftKey)) { if (!pg && nNewIn) { ev.preventDefault(); nNewOut(); } else if (pg) { ev.preventDefault(); nNewKeep(); if (!nGoBack() && k === 'Escape') el.blur(); } }
+  else if (pg && !v && !el.value) {   // the empty line on a page: the keys work as they would on a blank line of the writing
+    const i = nNewIdx();
+    if (cmd && k.toLowerCase() === 'a') { ev.preventDefault(); nQ.focus(); nQ.setSelection(0, nQ.getLength() - 1, 'user'); }
+    else if (cmd && k.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? nQ.history.redo() : nQ.history.undo(); }
+    else if (cmd || ev.altKey) return;
+    else if (k === 'ArrowUp' || k === 'ArrowLeft') { ev.preventDefault(); nNewLeave(i - 1, -1); }
+    else if (k === 'ArrowDown' || k === 'ArrowRight') { ev.preventDefault(); nNewLeave(i + 1, 1); }
+    else if (k === 'Backspace') { ev.preventDefault(); if (nNewAt) nQ.deleteText(i, 1, 'user'); nNewLeave(i - 1, -1); }
+  }
 });
 document.addEventListener('input', ev => { if (ev.target.id !== 'nNew') return; nNewHi = -1; nNewFit(); nNewDraw(); });
 // several lines pasted at once: an idea each, or the writing inside one; you say which
 document.addEventListener('paste', ev => {
   if (ev.target.id !== 'nNew') return;
-  const t = (ev.clipboardData || {getData: () => ''}).getData('text/plain'), l = t.split(/\r?\n/).map(x => x.trim()).filter(Boolean); if (l.length < 2) return;
-  ev.preventDefault(); nPaste = {l, text: t.replace(/\r/g, '').replace(/\n+$/, '')};
-  const el = $('nNewS'); el.hidden = false; el.innerHTML = `<button data-act="npaste" data-v="each">${l.length} ideas, one for each line</button><button data-act="npaste" data-v="one">One idea ("${esc(l[0].slice(0, 40))}${l[0].length > 40 ? '...' : ''}"), the rest written inside it</button>`;
+  if (nPasteAsk((ev.clipboardData || {getData: () => ''}).getData('text/plain'))) ev.preventDefault();
 });
+function nPasteAsk(t) {
+  const l = t.split(/\r?\n/).map(x => x.trim()).filter(Boolean); if (l.length < 2) return false;
+  nPaste = {l, text: t.replace(/\r/g, '').replace(/\n+$/, '')};
+  const el = $('nNewS'); el.hidden = false; el.innerHTML = `<button data-act="npaste" data-v="each">${l.length} ideas, one for each line</button><button data-act="npaste" data-v="one">One idea ("${esc(l[0].slice(0, 40))}${l[0].length > 40 ? '...' : ''}"), the rest written inside it</button>`; return true;
+}
 let nPaste = null;
 
 /* --- going inside an idea, right there in the Dochub: the writing page itself moves under it --- */
@@ -165,6 +275,7 @@ function nInHead() { const l = document.querySelector('#nRows .norl'), t = all.f
 async function nInOpen(id) {
   if (!nDocOn()) return nav(nPath(id));
   if (nInId === id) { nQ.focus(); return; }
+  if (nBig(id)) return nNewInto(id);   // (inside a Level 3 or more: tags, not writing)
   nInClose(false); const t = all.find(x => x.id === id); if (!t) return;
   const row = [...$('nRows').children].find(x => x.dataset.v === id);
   if (!row) {   // (folded away, or not listed on a phone: shown)
@@ -206,7 +317,7 @@ document.addEventListener('mousedown', ev => { if (ev.target.closest && ev.targe
 function nDocKey(ev) {   // (from the writing's own keys, first) true: handled
   if (ev.key === 'Tab' && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey && nHint) { nHintGo(); return true; }
   if (ev.key === 'Escape' && nHint) { nHintOff(); return true; }
-  if (!nInId) return false;
+  if (!nInId) { if (nView && nBackTo && nBackTo.id === nPg && !nTB && !nPk && !nMenuAt) { const r = nQ.getSelection(), [ln] = r ? nQ.getLine(r.index) : [], f = ln && ln.formats ? ln.formats() : {}; if ((ev.key === 'Escape' || (ev.key === 'Tab' && ev.shiftKey && r && !r.length && !f.indent && !f.list && !f.table)) && nGoBack()) return true; } return false; }   // (Tab brought you to this page: back out)
   if (ev.key === 'Escape' && !nTB && !nPk && !nMenuAt) { nInClose(); return true; }
   if (ev.key === 'Tab' && ev.shiftKey) { const r = nQ.getSelection(), [ln] = r ? nQ.getLine(r.index) : [], f = ln && ln.formats ? ln.formats() : {}; if (r && !r.length && !f.indent && !f.list && !f.table) { nInClose(); return true; } }
   return false;
@@ -337,7 +448,7 @@ function nTabAdd(id) { nTabSee(id, nPg); nTabHtml = ''; nTabsDraw(); }
 document.addEventListener('click', async ev => {
   const b = ev.target.closest && ev.target.closest('[data-act]'); if (!b || page !== 'inp') return; const a = b.dataset.act, v = b.dataset.v;
   if (a === 'nfold') { nShut.has(v) ? nShut.delete(v) : nShut.add(v); try { localStorage.setItem('nShut', JSON.stringify([...nShut])); } catch (e) {} nSide(); nDocDraw(); }
-  else if (a === 'nin') { if (v === nInId) nInClose(); else { if ($('nNew').value) nNewClear(); nInOpen(v); } }
+  else if (a === 'nin') { if (b.closest('#nNewS')) { const t = all.find(x => x.id === v); if (t) nNewTake(t); } else if (v === nInId) nInClose(); else if (v === nNewIn) nNewOut(); else nInOpen(v); }
   else if (a === 'ninx') nInClose();
   else if (a === 'ntabx') nTabX(v);
   else if (a === 'nsplit') nSplitOpen(v);
@@ -346,8 +457,10 @@ document.addEventListener('click', async ev => {
   else if (a === 'nsidet') nSideFold();
   else if (a === 'ntrees') document.documentElement.classList.toggle('ntreeson');
   else if (a === 'npaste' && nPaste) { const p = nPaste; nPaste = null; $('nNewS').hidden = true;
-    if (v === 'each') { p.l.forEach(x => nIdea(x)); flash(`${p.l.length} ideas`); nNewFocus(); }
-    else { const t = nIdea(p.l[0]), rest = p.text.replace(/^\s*/, '').slice(p.l[0].length).replace(/^\s*\n/, ''); await nInOpen(t.id); if (rest && nInId === t.id) nQ.insertText(nQ.getLength() - 1, rest, 'user'); } }
+    if (v === 'each') { p.l.forEach(x => nNewMake(x)); flash(`${p.l.length} ideas`); nNewFocus(); }
+    else { const t = nNewMake(p.l[0]), rest = p.text.replace(/^\s*/, '').slice(p.l[0].length).replace(/^\s*\n/, '');
+      if (nBig(t.id)) p.l.slice(1).forEach(x => nIdea(x, t.id));   // (in a Level 3 or more, the rest are tags too)
+      await nGoIn(t.id); if (rest && !nBig(t.id) && nView && nView.tag === t.id) nQ.insertText(nQ.getLength() - 1, rest, 'user'); } }
   if (a !== 'ntrees' && b.closest('.nside') && ['nopen', 'njump'].includes(a)) document.documentElement.classList.remove('ntreeson');
 });
 

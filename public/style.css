@@ -1666,6 +1666,10 @@ html.pane{--navh:0px!important;--ntabh:0px}
 #nTools{top:calc(var(--navh) + var(--ntabh))}
 /* two pages side by side */
 .npage.split{grid-template-columns:260px minmax(0,1fr) calc((100vw - 260px) * var(--spw,.5))}
+/* on a page of Level 3 and up: the new line lies over the blank line it stands for */
+#nNewW.over{position:absolute;left:0;right:0;z-index:3}#nNewW.over .nnew{min-height:32px}#nNewW.over.tall .nnew{background:#161616}#nNewW.over #nNew{padding:3px 8px}#nNewW.over #nNewS{background:#1c1c1c;box-shadow:0 6px 18px rgba(0,0,0,.45);width:max-content;max-width:calc(100% - 28px)}
+#nEdWrap.ideas .ql-editor.ql-blank::before{display:none}
+.ntrl{color:#6a6a6a;font-size:12px;margin-left:10px}.ntrk{margin:4px 0 2px}.ntrkr{display:flex;align-items:stretch;min-height:26px}.ntrkr .ndt{width:16px}.ntrkr button{background:none;border:0;margin:0;padding:2px 6px;color:#b8b8b8;font:14px system-ui,-apple-system,sans-serif;text-transform:none;letter-spacing:0;text-align:left;cursor:pointer}.ntrkr button:hover{color:#fff;text-decoration:underline}
 /* the sidebar, folded away */
 .nsidet{align-self:center;margin:0 6px 0 0;width:26px;height:26px}
 @media (min-width:701px){.nsideoff .nside{display:none}.nsideoff .npage{grid-template-columns:minmax(0,1fr)}.nsideoff .npage.withinfo{grid-template-columns:minmax(0,1fr) 280px}.nsideoff .npage.split{grid-template-columns:minmax(0,1fr) calc(100vw * var(--spw,.5))}}
@@ -1736,14 +1740,14 @@ html.pane .wrap{padding:0}
 .nori #nEditor .ql-editor{min-height:64px;padding-bottom:0}
 #nOut.inon .nor:not(.in) .norh,#nOut.inon .nnew{opacity:.45}#nOut.inon .nor:not(.in) .norh:hover,#nOut.inon .nnew:focus-within{opacity:1}
 .nori .ngrip{left:-16px}
-.nnew{display:flex;align-items:stretch;min-height:42px}.nnew .ndt{width:20px}.nnew .ndt i{background:none;border:2px dashed #666;width:10px;height:10px}
+.nnew{display:flex;align-items:stretch;min-height:42px}#nNewG{display:contents}.nnew .ngd{width:26px}.nnew .ngd::before{left:9px}.nnew .ngd.t::after,.nnew .ngd.l::after{left:9px}.nnew .ndt{width:20px}.nnew .ndt i{background:none;border:2px dashed #666;width:10px;height:10px}
 #nNew{min-height:0;align-self:center;flex:1;min-width:0;resize:none;overflow:hidden;background:none;border:0;margin:0;padding:8px;color:#f0f0f0;font:17px/1.4 system-ui,-apple-system,sans-serif}#nNew:focus{outline:none}#nNew::placeholder{color:#4e4e4e}
 .nor.in + .nor .ngd.l::before,.nor.in + .nor .ngd.t::before,.nor.in + .nor .ngd.v::before{top:-20px}.nor.in + .nor .ngd.l::before{height:calc(50% + 20px)}   /* (the line carries on past the open box) */
 .nbar{white-space:nowrap}#nStat{min-width:0;overflow:hidden;text-overflow:ellipsis}
-#nNewS{margin:2px 0 6px 28px;display:grid;justify-items:start;border-left:1px solid #333}
+#nNewS{margin:2px 0 6px calc(var(--d,0) * 26px + 28px);display:grid;justify-items:start;border-left:1px solid #333}
 #nNewS button{display:flex;align-items:center;gap:8px;background:none;border:0;margin:0;padding:6px 12px;color:#c8c8c8;font:15px system-ui,-apple-system,sans-serif;text-transform:none;letter-spacing:0;cursor:pointer;text-align:left}
 #nNewS button:hover,#nNewS button.hi{background:#262626;color:#fff}#nNewS i,#nHint i{width:8px;height:8px;border-radius:50%;flex:none}#nNewS small{color:#6a6a6a;font-size:12px}
-.nnk{margin:4px 0 0 28px;color:#5a5a5a;font-size:12px}
+.nnk{margin:4px 0 0 calc(var(--d,0) * 26px + 28px);color:#5a5a5a;font-size:12px}
 #nTitle{min-height:0;resize:none;overflow:hidden;font-family:inherit;line-height:1.25;display:block}
 #nHint{position:absolute;z-index:25;display:flex;align-items:center;gap:6px;background:#262626;border:1px solid #444;color:#d6d6d6;margin:0;padding:5px 10px;font:13px system-ui,-apple-system,sans-serif;text-transform:none;letter-spacing:0;cursor:pointer;white-space:nowrap}#nHint b{color:#fff;font-weight:600}
 @media (max-width:700px){

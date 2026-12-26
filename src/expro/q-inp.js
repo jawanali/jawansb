@@ -128,7 +128,7 @@ const nSoon = again => {
   if (nTimer || nSaving) return;   // (a save that's running looks for more when it's done)
   nTimer = setTimeout(() => { nTimer = 0; nFlush(true); }, nFails ? Math.min(60000, 2000 * 2 ** nFails) : Math.min(15000, Math.max(1000, nSaveMs * 3)));
 };
-addEventListener('beforeunload', ev => { if (nUnsaved() && !offline) { nFlush(); ev.preventDefault(); ev.returnValue = ''; } });   // (unsaved words: the browser asks before leaving)
+addEventListener('beforeunload', ev => { nNewKeep(); if (nUnsaved() && !offline) { nFlush(); ev.preventDefault(); ev.returnValue = ''; } });   // (unsaved words: the browser asks before leaving)
 
 /* --- every character's time: replay the changes, keeping a time for each character alongside the text --- */
 function nApplyTimes(times, ops, t) {   // (t 0: a repair, not writing: its words take the time of the words beside them)
@@ -159,7 +159,7 @@ function renderInp() {
     pasteClean(nQ, 'inp');   // (public/app.js: pasted text takes INP's own look)
     nToolsInit(); nTblAddInit(); nTblSizeInit(); nFxInit();
     nQ.on('text-change', (d, old, src) => {
-      nDecor(); if (src === 'user') setTimeout(nHintSee);
+      nDecor(); if (src === 'user') { setTimeout(nHintSee); setTimeout(nNewPlace); }
       if (src !== 'user' || nHist || !nId || !nDoc) return;
       const t = Date.now();
       const od = nDoc, ot = nTimes.slice();   // (the graveyard looks at what each change took away)
@@ -169,7 +169,8 @@ function renderInp() {
       const m = Math.floor(t / 6e4); if (m !== nLastMin) { nLastMin = m; const h = nHub(); if (h) h.mins = (h.mins || 0) + 1; }   // a minute you were writing in
       nSoon(); nWriteTick();
     });
-    nQ.on('selection-change', r => { nGraveMoved(r); if (nHint) nHintSee(); if (r) { nCursor(r.index); nHere(r.index); if (nView && nView.nextLvl != null) nDecor(); } });
+    nQ.on('selection-change', r => { nGraveMoved(r); if (nHint) nHintSee(); if (r) { nCursor(r.index); nHere(r.index); if (nView && nView.nextLvl != null) nDecor(); if (!r.length && nQ.hasFocus() && !nTB && !nPk) nIdeaSee(r.index); } });
+    nLineInit();
     nQ.root.addEventListener('keydown', nTabKey, true);   // Shift+Enter: take the hint, or tag the selected words; Tab / Shift+Tab: indent
     $('nTitle').addEventListener('keydown', nTabKey, true);   // Shift+Enter with part of a tag's name selected: put it inside another tag
     $('nTitle').addEventListener('input', () => { nDirty = true; nSoon(); });
@@ -191,6 +192,7 @@ let nSpTried = false;
 const nWere = new Map();   // where you were on each page: {y, sel}
 function nOpen(id) {
   if (nHist) nHistOff();
+  if (nPg !== id) { nNewKeep(); if (nDocOn()) nNewDraft = $('nNew').value; nNewIn = nNewAt = null; $('nNew').value = id === N_DOC ? nNewDraft : ''; nNewHi = -1; $('nNewS').hidden = true; if (nBackTo && nBackTo.id !== id) nBackTo = null; }
   if (nPg && nPg !== id) { nWere.set(nPg, {y: scrollY, sel: !nInId && !nNavOn() && nQ.getSelection()}); nGraveNow(); nFlush(); }   // leaving a page: save it (and words deleted there are buried)
   nHintOff(); nInId = null; nInPark(); nTabSee(id, nPg); nPg = id; if (PANE) window.parent.nPaneIs(id);
   document.querySelector('.npage').dataset.pg = N_VIEW[id] ? id : id === N_DOC ? 'doc' : id === N_HUB ? 'time' : 'tag'; $('nOut').hidden = id !== N_DOC; $('nEdWrap').hidden = nNavOn();
@@ -295,7 +297,7 @@ document.addEventListener('click', async ev => {
 });
 // leaving the page or the tab: save what's waiting
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && (nUnsaved() || nSnipDue)) nFlush(); });
-addEventListener('pagehide', () => { if (nUnsaved() || nSnipDue) nFlush(); });
+addEventListener('pagehide', () => { nNewKeep(); if (nUnsaved() || nSnipDue) nFlush(); });
 
 /* --- the formatting bar: always above the writing, like a word processor's (headings, bold..., lists, quote, link, tables) --- */
 const N_ICON = {

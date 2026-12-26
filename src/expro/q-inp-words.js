@@ -158,7 +158,7 @@ document.addEventListener('keydown', ev => { if (!nMk) return; if (ev.key === 'E
 let nPk = null;   // {cur, items, hi, q, top}
 function nPickClose(back = true) {
   const o = nPk; nPk = null; const el = $('nPick'); if (el) el.remove(); const m = $('nPickMark'); if (m) m.remove();
-  if (back && o && nQ) { nQ.focus(); nQ.setSelection(o.cur, 0, 'silent'); }
+  if (back && o && nQ && !nIdeaSee(o.cur)) { nQ.focus(); nQ.setSelection(o.cur, 0, 'silent'); }
 }
 function nPickOpen() {
   const r = nQ.getSelection(true); if (!r) return;
@@ -235,7 +235,8 @@ async function nPickGo(it) {
   }
   nPickClose(false); await nFlush();
   if (it.type === 'hub') { nArchOff(); nav('/inp'); return; }
-  const t = it.type === 'new' ? nTags().find(x => key(nTagName(x)) === key(it.name)) || await nMakeTag(it.name) : it.t; if (!t) return;
+  const t = it.type === 'new' ? nTags().find(x => key(nTagName(x)) === key(it.name)) || await nMakeTag(it.name, nBornIn()) : it.t; if (!t) return;
+  if (it.type === 'new' && (t.parents || []).includes(nPg)) nNewSit(t.id);   // (made in a Level 3 or more: it's inside it, where you were)
   nArchOff(); nav('/inp/' + t.id);
   setTimeout(() => { if (nId === t.id && nQ) { nQ.focus(); nQ.setSelection(nQ.getLength() - 1, 0, 'silent'); } }, 250);
 }
