@@ -35,6 +35,7 @@ const qLogs = () => all.filter(isLog);
 const qGet = id => id ? all.find(x => x.id === id) : null;
 const qKids = p => qTypes().filter(t => (t.parent || null) === (p || null)).sort((a, b) => a.name.localeCompare(b.name));
 const qChain = t => { const l = []; for (let x = t, n = 0; x && n < 20; x = qGet(x.parent), n++) l.unshift(x); return l; };   // top type first
+const qByType = (a, b) => { const A = qChain(qGet(a.type)), B = qChain(qGet(b.type)), n = (A[0] ? A[0].name : '\uffff').localeCompare(B[0] ? B[0].name : '\uffff'); return n || A.length - B.length || A.map(x => x.name).join(' / ').localeCompare(B.map(x => x.name).join(' / ')); };   // by top type, then the shallowest first, then side by side under the same one
 const qPath = t => qChain(t).map(x => x.name).join(' / ');
 const qUnder = id => { const out = new Set([id]); let grew = true; while (grew) { grew = false; qTypes().forEach(t => { if (t.parent && out.has(t.parent) && !out.has(t.id)) { out.add(t.id); grew = true; } }); } return out; };   // a type and everything inside it
 

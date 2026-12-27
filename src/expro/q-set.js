@@ -53,7 +53,7 @@ function qTypeHtml(s) {
   const lvl = qGet(s.parent) ? qChain(qGet(s.parent)).length + 1 : 1, inherited = qGet(s.parent) ? qChain(qGet(s.parent)).flatMap(x => (x.fields || []).map(f => `${esc(f.name)} <small>(${esc(x.name)})</small>`)) : [];
   const others = qTypes().filter(x => x.id !== s.id);
   return `<h2>${t ? 'Type settings' : 'New type'} <small class="mute">level ${lvl}</small></h2>
-    <label>Name</label><input id="qtName" maxlength="40" value="${esc(s.name)}" autocomplete="off">
+    <label>Name</label><input id="qtName" value="${esc(s.name)}" autocomplete="off">
     <label>Inside</label><select id="qtParent"><option value="">Nothing (a Type 1)</option>${opts(null, 0)}</select>
     ${t ? qPlacesHtml(t) : ''}
     <label>Color</label>
@@ -63,7 +63,7 @@ function qTypeHtml(s) {
     <label>Fields</label>
     ${inherited.length ? `<p class="mute qsmall">Also asks for: ${inherited.join(', ')}</p>` : ''}
     <div class="qfields">${s.fields.map((f, i) => `<div class="qfrow">
-        <input data-qf="${i}" data-k="name" placeholder="Field name" maxlength="40" value="${esc(f.name)}">
+        <input data-qf="${i}" data-k="name" placeholder="Field name" value="${esc(f.name)}">
         <select data-qf="${i}" data-k="kind">${QF_KINDS.map(([v, l]) => `<option value="${v}"${f.kind === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
         <span class="qfb"><button class="ib" data-act="qfup" data-v="${i}" aria-label="Move up"${i ? '' : ' disabled'}>&uarr;</button><button class="ib" data-act="qfx" data-v="${i}" aria-label="Remove">x</button></span>
         ${['choice', 'multi'].includes(f.kind) ? `<input class="qfwide" data-qf="${i}" data-k="options" placeholder="Choices, separated by commas (more get added as you type them)" value="${esc(qOptLine(f.options))}">` : ''}

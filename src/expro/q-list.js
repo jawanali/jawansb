@@ -88,11 +88,11 @@ function qUpFiltHtml(next, on) {
 const qByTime = (a, b) => (a.day || '').localeCompare(b.day || '') || qOrder(a, b);
 function qListHtml() {
   const t = qToday(), l = qOpen(), rows = (x, day) => `<div class="qits">${x.map(y => qItem(y, day)).join('')}</div>`;
-  const today = [...l.filter(x => qStateOf(x) === 'running'), ...l.filter(x => qStateOf(x) === 'due' && x.day === t).sort((a, b) => qTask(b) - qTask(a) || qByTime(a, b))];
-  const late = l.filter(x => qPast(x) && x.day < t).sort(qByTime).reverse(), soon = l.filter(x => qStateOf(x) === 'due' && x.day > t).sort((a, b) => a.day.localeCompare(b.day) || qTask(b) - qTask(a) || qByTime(a, b));
+  const today = [...l.filter(x => qStateOf(x) === 'running'), ...l.filter(x => qStateOf(x) === 'due' && x.day === t).sort((a, b) => qTask(b) - qTask(a) || (qTask(a) && qTask(b) && a.day === b.day && qByType(a, b)) || qByTime(a, b))];
+  const late = l.filter(x => qPast(x) && x.day < t).sort(qByTime).reverse(), soon = l.filter(x => qStateOf(x) === 'due' && x.day > t).sort((a, b) => a.day.localeCompare(b.day) || qTask(b) - qTask(a) || (qTask(a) && qTask(b) && a.day === b.day && qByType(a, b)) || qByTime(a, b));
   const pick = qGet(qUpType), some = pick ? qUpIn(soon, pick) : [], on = some.length ? pick : null, next = on ? some : soon, daily = soon.filter(x => x.daily); if (!on) qUpType = null;   // (nothing of that type left: everything again)
   const done = [...qLogs().filter(x => x.day === t && !['due', 'running', 'archived'].includes(qStateOf(x))), ...qMoodsOn(t)].sort(qByTime), rated = qGet(qRateId), reps = qReps(), n = Q_UPN + qUpMore;
-  if (rated && !today.includes(rated) && rated.day === t) { today.push(rated); today.sort((a, b) => (qStateOf(b) === 'running') - (qStateOf(a) === 'running') || qTask(b) - qTask(a) || qByTime(a, b)); }
+  if (rated && !today.includes(rated) && rated.day === t) { today.push(rated); today.sort((a, b) => (qStateOf(b) === 'running') - (qStateOf(a) === 'running') || qTask(b) - qTask(a) || (qTask(a) && qTask(b) && a.day === b.day && qByType(a, b)) || qByTime(a, b)); }
   if (rated && rated.day < t) { late.push(rated); late.sort(qByTime).reverse(); }
   const days = new Map(); next.slice(0, n).forEach(x => days.set(x.day, [...(days.get(x.day) || []), x]));
   const sec = (id, name, num, def, body) => num ? `<section>${qFoldH(id, name, num, def)}${qUpShut(id, def) ? '' : body()}</section>` : '';

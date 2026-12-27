@@ -80,7 +80,7 @@ function qSlot(day, min, len, id) {
 function qWeekHtml(oneDay) {
   const days = oneDay ? [qCur] : [...Array(qAcross())].map((_, i) => qShift(qWeekStart(), i)), t = qToday(), nowM = qMin(new Date().toISOString());
   const head = days.map(k => `<button class="qwh${k === t ? ' now' : ''}" data-act="qcgo" data-v="${k}" data-z="day"><small>${qFmt(k, {weekday: 'short'}).toUpperCase()}</small><b>${+k.slice(8)}</b>${(x => x ? `<em>${x > 0 ? '+' : ''}${x}</em>` : '')(qDayExp(k))}</button>`).join('');
-  const top = days.map(k => `<div class="qwt" data-qdrop="${k}">${[...qGOnDay(k), ...qLogsOn(k)].filter(l => l.dateOnly).sort((a, b) => qTask(b) - qTask(a)).map(l => `<div class="qtopi">${qChipHtml(l)}</div>`).join('')}</div>`).join('');
+  const top = days.map(k => `<div class="qwt" data-qdrop="${k}">${[...qGOnDay(k), ...qLogsOn(k)].filter(l => l.dateOnly).sort((a, b) => qTask(b) - qTask(a) || !!a.g - !!b.g || qByType(a, b)).map(l => `<div class="qtopi">${qChipHtml(l)}</div>`).join('')}</div>`).join('');
   const cols = days.map(k => {
     const placed = qLanes(qHoursOn(k));
     return `<div class="qwc${k === t ? ' now' : ''}" data-qdrop="${k}" data-qhours="1">${k === t ? `<i class="qnow" style="top:${qHr(nowM)}"></i>` : ''}
