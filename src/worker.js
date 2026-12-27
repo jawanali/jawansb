@@ -241,7 +241,7 @@ async function inpApi(req, env, u, p) {
     } catch (e) { return json({text: '', error: 'not yet'}); }
   }
   const id = u.searchParams.get('id') || '';
-  if (!/^mm-[a-z0-9]+$/.test(id)) return json({error: 'Bad memo id.'}, 400);
+  if (!/^(mm|im)-[a-z0-9]+$/.test(id)) return json({error: 'Bad memo id.'}, 400);   // (mm-: a voice memo, im-: a picture)
   if (p === 'inp/audio' && req.method === 'POST') {
     const buf = await req.arrayBuffer(); if (!buf.byteLength) return json({error: 'No audio.'}, 400);
     await env.AUDIO.put(id, buf, {metadata: {type: req.headers.get('content-type') || 'audio/webm', at: Date.now()}});

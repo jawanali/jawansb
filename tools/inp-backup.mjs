@@ -124,7 +124,7 @@ async function main() {
   if (arg('--from')) return save(new Date(), await fetchAll());
   await save();
 }
-const ext = t => /mp4|m4a|aac/.test(t || '') ? '.m4a' : /ogg/.test(t || '') ? '.ogg' : /mpeg|mp3/.test(t || '') ? '.mp3' : /wav/.test(t || '') ? '.wav' : '.webm';
+const ext = t => /^image\//.test(t || '') ? '.' + (/png|gif|webp/.exec(t) || ['jpg'])[0] : /mp4|m4a|aac/.test(t || '') ? '.m4a' : /ogg/.test(t || '') ? '.ogg' : /mpeg|mp3/.test(t || '') ? '.mp3' : /wav/.test(t || '') ? '.wav' : '.webm';
 
 /* --- the readable copy: the Dochub and every tag's page as Markdown --- */
 function readable(items) {

@@ -208,7 +208,7 @@ function nLineInit() {   // (typing that lands on a blank line of the page all t
   const go = (ev, txt) => { const r = nQ.getSelection(); if (!r || r.length || !nSpotAt(r.index)) return; ev.preventDefault(); ev.stopImmediatePropagation(); nIdeaSee(r.index); return txt; };
   const put = txt => { const i = $('nNew'); i.setRangeText(txt, i.selectionStart, i.selectionEnd, 'end'); i.dispatchEvent(new Event('input', {bubbles: true})); };
   nQ.root.addEventListener('beforeinput', ev => { if (!/^insert(Text|CompositionText|ReplacementText)$/.test(ev.inputType)) return; const t = go(ev, ev.data || ''); if (t) put(t); }, true);
-  nQ.root.addEventListener('paste', ev => { const t = go(ev, (ev.clipboardData || {getData: () => ''}).getData('text/plain')); if (t && !nPasteAsk(t)) put(t); }, true);
+  nQ.root.addEventListener('paste', ev => { if (nPicFiles((ev.clipboardData || {}).files).length) return; const t = go(ev, (ev.clipboardData || {getData: () => ''}).getData('text/plain')); if (t && !nPasteAsk(t)) put(t); }, true);
 }
 async function nNewTake(t) {   // the name of a tag there already: it goes in here (or, if it's in here, you go into it). true: put in
   const c = nNewCtx(), C = c && all.find(x => x.id === c); nNewClear();

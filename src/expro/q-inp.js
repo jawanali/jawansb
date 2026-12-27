@@ -70,8 +70,8 @@ function nHubApply(hd, t = Date.now()) {
    between them. Nothing counts as saved until the site says so: a save that fails keeps everything and tries again by itself. */
 let nSaving = null, nQueued = null, nSaveMs = 0, nFails = 0, nLastEdit = 0, nSnipAt = 0, nSnipDue = false;
 const nTitles = new Map();   // names typed for tags, not saved yet
-const nUnsaved = () => !!(nIdeaQ.size || nPend.length || nDirty || nSaving || nTitles.size || nChDue.size);
-const nSaveWord = () => nFails ? 'not saved yet, trying again' : nPend.length || nDirty || nIdeaQ.size ? 'saving' : 'saved';
+const nUnsaved = () => !!(nIdeaQ.size || nPend.length || nDirty || nSaving || nTitles.size || nChDue.size || nInk.size || nPicQ.length);
+const nSaveWord = () => nFails ? 'not saved yet, trying again' : nPend.length || nDirty || nIdeaQ.size || nInk.size ? 'saving' : 'saved';
 function nFlush(soft) {   // soft: a save while you're still typing
   clearTimeout(nTimer); nTimer = 0;
   const t = nDoc && !nHist && all.find(x => x.id === nId);   // (what's on the page now is noted now, even if the save has to wait)
@@ -83,7 +83,7 @@ function nFlush(soft) {   // soft: a save while you're still typing
     if (ok === false && !offline) { nDirty = true; if (!nFails++) flash('Not saved yet: saving failed. Your words are still here, and it keeps trying. Leave this page open.'); }
     else if (ok && nFails) { nFails = 0; flash('Saved'); }
     if (ok !== undefined) { nSide(); nInfo(); }
-    if ((nPend.length || nDirty || nSnipDue || nTitles.size || nChDue.size || nIdeaQ.size) && !offline) nSoon(true);
+    if ((nPend.length || nDirty || nSnipDue || nTitles.size || nChDue.size || nIdeaQ.size || nInk.size) && !offline) nSoon(true);
   });
   return nSaving;
 }
@@ -104,7 +104,8 @@ async function nSave(soft) {   // true: saved, false: failed, undefined: nothing
     if (nForeign && !nPeerWin()) flash('Took in writing from your other open INP');
   }
   else if (nChDue.size) { did = true; if (!await nChSave()) return false; }
-  let rows = []; const own = [...nOwnDirty], names = [...nTitles], ideas = [...nIdeaQ.keys()];
+  let rows = []; const own = [...nOwnDirty], names = [...nTitles], ideas = [...nIdeaQ.keys()], inks = nInkRows();
+  rows.push(...inks.map(x => x.row));   // drawings (q-inp-draw.js)
   ideas.forEach(id => { const t = all.find(x => x.id === id); if (t) rows.push(t); else nIdeaQ.delete(id); });   // new ideas (q-inp-doc.js)
   names.forEach(([id, title]) => { const t = all.find(x => x.id === id); if (!t) nTitles.delete(id); else rows.push({...t, title, updated: new Date().toISOString()}); });
   // tagged passages: their current wording (and a new version when it changed). They carry every earlier version, so while
@@ -117,6 +118,7 @@ async function nSave(soft) {   // true: saved, false: failed, undefined: nothing
     if (!ok) { own.forEach(id => nOwnDirty.add(id)); if (snips) nSnipDue = true; return false; }
     names.forEach(([id, title]) => { if (nTitles.get(id) === title) nTitles.delete(id); });
     if (ideas.length) { ideas.forEach(id => nIdeaQ.delete(id)); nIdeaKeep(); }
+    if (inks.length) nInkDone(inks);
   }
   if (!did) return;
   nSaveMs = Date.now() - t0;
@@ -157,7 +159,7 @@ function renderInp() {
     try { const TM = Quill.import('modules/table'); if (TM && !TM.nNoBal) { TM.prototype.listenBalanceCells = function () {}; TM.nNoBal = true; } } catch (e) {}   // (Quill would quietly add cells to rows it thinks are short; that edited tables on its own)
     nQ = new Quill('#nEditor', {theme: 'bubble', placeholder: 'Write.', modules: {toolbar: false, table: true}});   // (formatting: the bar above the writing, nTools)
     pasteClean(nQ, 'inp');   // (public/app.js: pasted text takes INP's own look)
-    nTblGuard(); nToolsInit(); nTblAddInit(); nTblSizeInit(); nFxInit();
+    nTblGuard(); nToolsInit(); nTblAddInit(); nTblSizeInit(); nFxInit(); nDrawInit();
     nQ.on('text-change', (d, old, src) => {
       if (src === 'user' && !nHist && nTblTorn(d, old)) return;
       if (src === 'user' && nQ.history.ignoreChange) nTblMetaUndo();
@@ -311,6 +313,8 @@ const N_ICON = {
   quote: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M2 9.5C2 6.5 3.5 4.5 6 4v1.6C4.8 6 4.2 7 4.1 8H6v4H2zM9 9.5C9 6.5 10.5 4.5 13 4v1.6c-1.2.4-1.8 1.4-1.9 2.4H13v4H9z"/></svg>',
   link: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6.8 9.2a2.8 2.8 0 004 0l2.3-2.3a2.8 2.8 0 00-4-4L8 4M9.2 6.8a2.8 2.8 0 00-4 0L2.9 9.1a2.8 2.8 0 004 4L8 12"/></svg>',
   table: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="2.5" width="13" height="11"/><path d="M1.5 6.2h13M1.5 9.8h13M5.8 2.5v11M10.2 2.5v11"/></svg>',
+  draw: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 13.5l.8-3.2 7.6-7.6a1.3 1.3 0 011.8 0l.6.6a1.3 1.3 0 010 1.8l-7.6 7.6zM9.7 3.9l2.4 2.4"/></svg>',
+  pic: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11"/><circle cx="5.2" cy="6" r="1.2"/><path d="M2 12l3.6-3.4 2.4 2.2 2.8-3.4 3.4 4"/></svg>',
   clean: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h9M7.5 3.5L5.5 13M10 10l4 4M14 10l-4 4"/></svg>'
 };
 function nToolsInit() {
@@ -319,7 +323,7 @@ function nToolsInit() {
     <select id="nStyle" title="Text style" aria-label="Text style"><option value="">Normal text</option><option value="1">Heading 1</option><option value="2">Heading 2</option><option value="3">Heading 3</option></select>
     <i class="ntsep"></i>${b('bold', null, '<b>B</b>', 'Bold')}${b('italic', null, '<i>I</i>', 'Italic')}${b('underline', null, '<u>U</u>', 'Underline')}${b('strike', null, '<s>S</s>', 'Strikethrough')}
     <i class="ntsep"></i>${b('list', 'bullet', N_ICON.bullet, 'Bulleted list')}${b('list', 'ordered', N_ICON.ordered, 'Numbered list')}${b('list', 'check', N_ICON.check, 'Checklist')}${b('indent', '-1', N_ICON.outdent, 'Less indent')}${b('indent', '+1', N_ICON.indent, 'More indent')}
-    <i class="ntsep"></i>${b('blockquote', null, N_ICON.quote, 'Quote')}${b('link', null, N_ICON.link, 'Link')}<button class="ntb ntbtag" data-act="npick" title="Tag (Shift+Enter)" aria-label="Tag">Tag</button>${b('table', null, N_ICON.table, 'Insert a table')}${b('clean', null, N_ICON.clean, 'Clear formatting')}
+    <i class="ntsep"></i>${b('blockquote', null, N_ICON.quote, 'Quote')}${b('link', null, N_ICON.link, 'Link')}<button class="ntb ntbtag" data-act="npick" title="Tag (Shift+Enter)" aria-label="Tag">Tag</button>${b('table', null, N_ICON.table, 'Insert a table')}<button class="ntb" data-act="ndraw" title="Draw" aria-label="Draw">${N_ICON.draw}</button><button class="ntb" data-act="npicin" title="Insert a picture" aria-label="Insert a picture">${N_ICON.pic}</button>${b('clean', null, N_ICON.clean, 'Clear formatting')}
   </div><div class="ntools ntable" id="nTblBar" hidden><small>Table</small>${b('trow', 'above', 'Row above', 'Add a row above')}${b('trow', 'below', 'Row below', 'Add a row below')}${b('tcol', 'left', 'Column left', 'Add a column to the left')}${b('tcol', 'right', 'Column right', 'Add a column to the right')}<i class="ntsep"></i>${b('tdel', 'row', 'Delete row', 'Delete this row')}${b('tdel', 'col', 'Delete column', 'Delete this column')}${b('tdel', 'table', 'Delete table', 'Delete the table')}<i class="ntsep"></i><button class="ntb" data-act="ncalc" data-k="drop" title="Make this column a dropdown (or ordinary again)">Dropdown column</button><button class="ntb" data-act="ncalc" data-k="total" title="A row of totals at the bottom">Total row</button><small class="nfxh">=SUM(B2:B9), =B2*3</small></div>`;
   $('nTools').addEventListener('mousedown', ev => { if (ev.target.closest('button')) ev.preventDefault(); });   // (keeps your place in the writing)
   $('nStyle').addEventListener('change', ev => { const r = nQ.getSelection(true); nQ.formatLine(r.index, r.length, 'header', +ev.target.value || false, 'user'); nQ.focus(); nToolsNow(); });

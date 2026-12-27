@@ -645,7 +645,7 @@ function nFixTables() {
   const rows = []; let at = 0, prevTbl = false;   // rows: [{tbl, id, n, end}]   (end: just after the row's last line break)
   nDoc.ops.forEach(o => {
     const str = typeof o.insert === 'string' ? o.insert : null, id = o.attributes && o.attributes.table;
-    if (!str) { at += 1; prevTbl = false; return; }
+    if (!str) { at += 1; if (!nPic(o)) prevTbl = false; return; }   // (a picture sits inside its cell)
     for (let k = 0; k < str.length; k++) if (str[k] === '\n') {
       if (id) { const r = rows[rows.length - 1]; if (prevTbl && r && r.id === id) { r.n++; r.end = at + k + 1; } else rows.push({tbl: prevTbl && r ? r.tbl : rows.length, id, n: 1, end: at + k + 1}); prevTbl = true; }
       else prevTbl = false;
@@ -715,7 +715,7 @@ async function nBury(G) {
   const D = nDelta(), txt = nDocText({cur: G.del.ops});
   let a = 0, b = txt.length; while (a < b && txt[a] === '\n') a++; while (b > a && txt[b - 1] === '\n') b--;   // (not the empty lines around it)
   const del = G.del.slice(a, b), times = G.times.slice(a, b), text = txt.slice(a, b);
-  const letters = (text.match(/[\p{L}\p{N}]/gu) || []).length, embed = del.ops.some(o => typeof o.insert === 'object');
+  const letters = (text.match(/[\p{L}\p{N}]/gu) || []).length, here = o => { const k = nJ(o.insert); return nDoc.ops.some(x => typeof x.insert === 'object' && nJ(x.insert) === k); }, embed = del.ops.some(o => typeof o.insert === 'object' && !here(o));   // (a drawing you moved isn't gone)
   if (letters < 12 && !embed) return;
   const flat = text.replace(/\s+/g, ' ').trim();
   if (flat.length >= 12 && nDocText({cur: nDoc.ops}).replace(/\s+/g, ' ').includes(flat)) return;   // moved, not gone

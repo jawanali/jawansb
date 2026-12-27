@@ -168,6 +168,7 @@ function nTake({rows, ids}, since, peer) {   // (peer: from the page beside this
     if (!nNavOn() && !all.some(x => x.id === nPg)) nav('/inp'); else if (nView) nReview(was, pos0);
     nSide(); nInfo(); nTagHead(); nDecor();
   }
+  if (n) nDrawAll();
   if ((hub || n) && !peer) nPeerTell();
   return !!hub || n > 0;
 }

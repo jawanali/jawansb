@@ -113,3 +113,8 @@ function nTblPaste(ev) {
   let last = null; for (let i = g.length - 1; i >= 0; i--) for (let j = g[i].length - 1; j >= 0; j--) { const s = g[i][j]; if (!s) continue; const td = el.rows[r0 + i].cells[c0 + j], had = nCellText(td); nQ.insertText(end(r0 + i, c0 + j), (had ? ' ' : '') + s, 'user'); last = last || td; }
   nQ.history.cutoff(); if (last && last.isConnected) nQ.setSelection(nTblCellAt(last), 0, 'user'); nToolsNow();
 }
+// a passage's mark going on is not a step of its own for undo: it goes with the change that made it
+{
+  const H = Quill.import('modules/history'), undo = H.prototype.undo, marks = d => d.ops.every(o => o.retain != null && (!o.attributes || Object.keys(o.attributes).every(k => k === 'snip')));
+  if (!H.nMarks) { H.nMarks = true; H.prototype.undo = function () { const S = this.stack.undo; while (S.length > 1 && marks(S[S.length - 1].delta)) { const b = S.pop(), a = S.pop(); S.push({delta: b.delta.compose(a.delta), range: a.range}); } return undo.call(this); }; }
+}

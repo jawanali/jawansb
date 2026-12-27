@@ -1785,3 +1785,22 @@ html.qtdrag,html.qtdrag *{cursor:grabbing!important}html.qtdrag .qtmel .qtme{opa
 .ndpal label{background:conic-gradient(#e55,#ec5,#5c5,#5cc,#55e,#c5c,#e55);overflow:hidden;cursor:pointer}.ndpal input{opacity:0;width:100%;height:100%;padding:0;border:0;cursor:pointer}
 /* INP: the table bar lies over the page (the table you click never jumps out from under the mouse) */
 #nTblBar{position:absolute;left:-1px;right:0;top:100%;background:#171717;border:solid #222;border-width:0 0 1px;margin:1px 0 0;padding:4px 16px 5px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#nTblBar[hidden]{display:none}#nTblBar>*{flex:none}
+/* INP: drawings (q-inp-draw.js) */
+#nEditor img.ndraw{max-width:100%;height:auto;vertical-align:top;background:#fff;cursor:grab;touch-action:pan-y;-webkit-user-drag:none;-webkit-touch-callout:none}#nEditor img.ndraw.none{width:240px;height:150px;opacity:.25}#nEditor .ntref img.ndraw{cursor:default}
+#nEditor img.ndgoing{opacity:.3}#nEditor img.ndraw::selection{background:rgba(120,170,255,.35)}
+#nInkL{position:absolute;left:0;top:0;width:0;height:0;z-index:4;pointer-events:none}#nInkL img{position:absolute;max-width:none}
+#nDw{position:absolute;z-index:40;font-family:system-ui,-apple-system,sans-serif}
+#nDwP{position:relative;margin-top:8px;box-shadow:0 0 0 2px #7aa7ff,0 14px 40px rgba(0,0,0,.55);cursor:none;touch-action:none;overflow:hidden;background:#fff}#nDwP canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#nDwR{position:absolute;border-radius:50%;box-shadow:0 0 0 1px #fff,0 0 0 2px #333;pointer-events:none}
+#nDwB{display:flex;flex-wrap:wrap;align-items:center;gap:5px;width:max-content;max-width:calc(100vw - 16px);box-sizing:border-box;background:#232323;border:1px solid #3a3a3a;padding:6px 9px;box-shadow:0 8px 24px rgba(0,0,0,.45);user-select:none;-webkit-user-select:none}
+#nDwB button{background:none;border:0;margin:0;color:#cfcfcf;font:13px system-ui,-apple-system,sans-serif;min-width:28px;height:28px;padding:0 6px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}#nDwB button:hover{background:#333}#nDwB button.on{background:#444;color:#fff}#nDwB button:disabled{opacity:.3;cursor:default}
+#nDwB>i{width:1px;height:20px;background:#3a3a3a;margin:0 3px}#nDwB .ndwc{min-width:20px;width:20px;height:20px;border-radius:50%;padding:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.3);cursor:pointer;flex:none}#nDwB .ndwc.on{outline:2px solid #fff;outline-offset:2px}
+#nDwB .any{background:conic-gradient(#e55,#ec5,#5c5,#5cc,#55e,#c5c,#e55);overflow:hidden}#nDwB .any input{opacity:0;width:100%;height:100%;padding:0;border:0;cursor:pointer}
+#nDwS{width:96px;margin:0;padding:0;accent-color:#9db8ff}.ndwd{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center}.ndwd b{border-radius:50%;box-shadow:0 0 0 1px rgba(255,255,255,.35)}#nDwB [data-dw=done]{background:#e6e6e6;color:#111;font-weight:600;padding:0 12px;margin-left:3px}
+#nDh{position:absolute;z-index:14;pointer-events:none;box-shadow:0 0 0 1.5px #7aa7ff}#nDh>div{position:absolute;right:6px;top:6px;display:flex;gap:4px}#nDh button{pointer-events:auto;background:rgba(25,25,25,.88);color:#fff;border:0;margin:0;font:12px system-ui,-apple-system,sans-serif;padding:5px 10px;cursor:pointer}#nDh button:hover{background:#000}
+#nDh>span{position:absolute;right:-6px;bottom:-6px;width:13px;height:13px;background:#7aa7ff;border:2px solid #171717;pointer-events:auto;cursor:nwse-resize;touch-action:none}
+#nDg{position:fixed;left:0;top:0;z-index:90;pointer-events:none;opacity:.85;box-shadow:0 10px 30px rgba(0,0,0,.5);background:#fff}
+#nDl{position:fixed;height:3px;background:#7aa7ff;z-index:41;pointer-events:none}.ndaim{outline:3px solid #7aa7ff!important;outline-offset:-3px}html.ndragdraw,html.ndragdraw *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
+#nDwB label{margin:0}.ndpal label{margin:0}
+#nTagHead button[data-act=nrefall]{opacity:1;color:#8a8a8a}#nTagHead button[data-act=nrefall]:hover{color:var(--ink)}
+body:has(#nDw) #nMic:not(.on){display:none}

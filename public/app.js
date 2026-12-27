@@ -98,7 +98,7 @@ const toDoc = r => ({...r.data, id: r.id, is_public: r.is_public, kind: r.kind =
        INP can never save over your writing. --- */
 const PANE = (() => { try { return window.parent !== window && /[?&]pane\b/.test(location.search) && location.origin === window.parent.location.origin; } catch (e) { return false; } })();   // INP's page beside another one (src/expro/q-inp-doc.js)
 if (PANE) document.documentElement.classList.add('pane');
-const INP_KINDS = ['note', 'notechg', 'snip', 'memo'], isInpRow = r => INP_KINDS.includes(r.kind);
+const INP_KINDS = ['note', 'notechg', 'snip', 'memo', 'draw'], isInpRow = r => INP_KINDS.includes(r.kind);
 let inpLoaded = false, inpBusy = null;
 async function fetchPages(only, prog, cols = '*') {   // every row that `only` lets through
   const q = (a, cnt) => only(sb.from('items').select(cols, cnt ? {count: 'exact'} : undefined)).order('id').range(a, a + 999);
@@ -749,7 +749,8 @@ function pasteClean(q, place) {   // place: 'exp' or 'inp'
   const drop = () => own ? (place === 'inp' ? ['font', 'size', 'color', 'background', 'align'] : ['color', 'background']) : PASTE_DROP;
   const clean = d => { const no = new Set(drop()), out = new (Quill.import('delta'))();
     d.ops.forEach(op => {
-      if (op.insert == null) return; if (typeof op.insert !== 'string' && place === 'exp' && !['pic', 'image', 'video'].some(k => k in op.insert)) return;
+      if (op.insert == null) return; if (place === 'inp' && /^data:image/.test(op.insert.image || '') && !own) return out.insert(nPicOf(op.insert.image));   // (INP keeps pictures beside the writing, not in it: q-inp-draw.js)
+      if (typeof op.insert !== 'string' && place === 'exp' && !['pic', 'image', 'video'].some(k => k in op.insert)) return;
       const a = {}; Object.entries(op.attributes || {}).forEach(([k, v]) => { if (!no.has(k) && (own || k !== 'indent' || op.attributes.list) && (place !== 'exp' || !['snip', 'mw'].includes(k))) a[k] = v; });
       out.insert(typeof op.insert === 'string' ? op.insert.replace(/\u00a0/g, ' ') : op.insert, a); });
     return out; };
