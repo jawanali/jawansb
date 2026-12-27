@@ -17,7 +17,7 @@ function qTypeRow(t, d) {
   return `<div class="qlt" style="--d:${d}"><div class="qltr" data-ty="${t.id}">${kids.length ? `<button class="qcar" data-act="qstog" data-v="${t.id}" data-d="${d}" aria-label="${open ? 'Close' : 'Open'}">${open ? '-' : '+'}</button>` : '<span class="qcar"></span>'}
       <button class="qltn" data-act="qltype" data-v="${t.id}" title="${esc(qPath(t))}${qShared(t) ? esc(' (also in ' + qWheres(qSame(t).filter(x => x.id !== t.id)) + ')') : ''}"><span class="qsw" style="background:${qColor(t)}"></span><b${qShared(t) ? ' class="qsh"' : ''}>${esc(t.name)}</b><small>${[kids.length && !open ? `${qUnder(t.id).size - 1} inside` : '', n ? `${n} done` : ''].filter(Boolean).join(' · ')}</small></button>
       <button class="ib qgear" data-act="qltype" data-v="${t.id}" title="${esc(t.name)}: settings" aria-label="Settings">${Q_GEAR}</button></div>
-    ${open ? `<div class="qlin">${kids.map(x => qTypeRow(x, d + 1)).join('')}<div class="qladd qladdin">${qNewIn === t.id ? `<span class="qenrow"><input enterkeyhint="done" class="qinew" data-qin="${t.id}" placeholder="Inside ${esc(t.name)}, then Enter" maxlength="40" autocomplete="off" list="qNamesL">${Q_ENTER}</span>` : `<button class="link" data-act="qlin" data-v="${t.id}">+ Inside ${esc(t.name)}</button>`}</div></div>` : ''}</div>`;
+    ${open ? `<div class="qlin">${kids.map(x => qTypeRow(x, d + 1)).join('')}<div class="qladd qladdin">${qNewIn === t.id ? `<span class="qenrow"><input enterkeyhint="done" class="qinew" data-qin="${t.id}" placeholder="Inside ${esc(t.name)}, then Enter" autocomplete="off" list="qNamesL">${Q_ENTER}</span>` : `<button class="link" data-act="qlin" data-v="${t.id}">+ Inside ${esc(t.name)}</button>`}</div></div>` : ''}</div>`;
 }
 
 /* --- numbers --- */
@@ -48,7 +48,7 @@ function renderExpro() {
     el.innerHTML = `<div class="qpage qsetup${first ? ' qfirst' : ''}">${first ? '' : top}<h2>${first ? 'Start with your types' : 'Your types'}</h2>
       <p class="mute">Type 1 is the broadest, and each one opens into narrower ones, as deep as you like. Something that belongs in two places can be in both: use the same name.</p>
       ${first ? `<p class="qeg">${egs.map((n, i) => `<span class="chip" style="--k:${i}">${n}</span>`).join('')}</p>` : ''}
-      <div class="qenrow qenrow1"><input enterkeyhint="done" class="qinew qinew1" data-qin="" placeholder="${first ? 'Your first Type 1' : 'Another Type 1'}, then Enter" maxlength="40" autocomplete="off" list="qNamesL">${Q_ENTER}</div>
+      <div class="qenrow qenrow1"><input enterkeyhint="done" class="qinew qinew1" data-qin="" placeholder="${first ? 'Your first Type 1' : 'Another Type 1'}, then Enter" autocomplete="off" list="qNamesL">${Q_ENTER}</div>
       <datalist id="qNamesL">${[...new Set(qTypes().filter(x => !x.archived).map(x => x.name))].sort().map(x => `<option value="${esc(x)}">`).join('')}</datalist>
       ${first ? '' : `<div class="qlibbig">${qSetHtml()}</div><div class="xlbtns"><button class="go" data-act="qpsetup">DONE</button><button class="go2" data-act="qvnew">+ NEW VIDEO GAME</button></div>`}</div>${sheets}`;
     return;
