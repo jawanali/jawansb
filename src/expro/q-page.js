@@ -56,7 +56,13 @@ function qQuickHtml() {
   if (m === 'types') return tops.map(t => `<button type="button" class="chip${qQuickOpen === t.id ? ' on' : ''}" style="${qChipStyle(t)}" data-act="qkt" data-v="${t.id}" aria-expanded="${qQuickOpen === t.id}">${esc(t.name)}</button>`).join('') + (qQuickOpen && tops.some(t => t.id === qQuickOpen) ? qQuickTree(qGet(qQuickOpen)) : '');
   return (m === 'most' ? qQuickMost() : qQuickNow()).map(t => `<span class="qhov">${qNode(t, {act: 'qlplan'})}${qPeek(t, true, 'qlplan')}</span>`).join('');
 }
-const qQuickTog = () => `<span class="qkseg" role="group" aria-label="What shows here">${Q_QUICK.map(([v, n]) => `<button type="button" class="${qQuickMode() === v ? 'on' : ''}" data-act="qkm" data-v="${v}" aria-pressed="${qQuickMode() === v}">${n}</button>`).join('')}</span>`;
+function qQuickIcon(v) {   // your Type 1s' own colors in a circle; n to the n; the sparkles every "smart" button has
+  if (v === 'most') return '<i class="qkn">n<sup>n</sup></i>';
+  if (v === 'now') return '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><defs><linearGradient id="qkG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9b5cff"/><stop offset="1" stop-color="#2f8dff"/></linearGradient></defs><path fill="url(#qkG)" d="M7 3.2c.7 4 1.9 5.2 5.9 5.9v.4c-4 .7-5.2 1.9-5.9 5.9h-.4c-.7-4-1.9-5.2-5.9-5.9v-.4c4-.7 5.2-1.9 5.9-5.9zM13.9.8c.35 2 .95 2.6 2.95 2.95v.3c-2 .35-2.6.95-2.95 2.95h-.3c-.35-2-.95-2.6-2.95-2.95v-.3c2-.35 2.6-.95 2.95-2.95z"/></svg>';
+  const c = [...new Set(qKids(null).filter(t => !t.archived).map(t => qColor(t)))], l = c.length > 1 ? c : ['#f04bf5', '#4b7bff', '#66d9c0', '#66f03c', '#ffd23c', '#ff6a3c'], w = 100 / l.length;
+  return `<i class="qkc" style="background:conic-gradient(${l.map((x, i) => `${x} ${(i * w).toFixed(2)}% ${((i + 1) * w).toFixed(2)}%`).join(',')})"></i>`;
+}
+const qQuickTog = () => `<span class="qkseg" role="group" aria-label="What shows here">${Q_QUICK.map(([v, n]) => `<button type="button" class="${qQuickMode() === v ? 'on' : ''}" data-act="qkm" data-v="${v}" title="${n}" aria-label="${n}" aria-pressed="${qQuickMode() === v}">${qQuickIcon(v)}</button>`).join('')}</span>`;
 function qQuickTree(t) {
   const li = x => { const k = qKids(x.id).filter(y => !y.archived); return `<li>${qNode(x, {act: 'qlplan'})}${k.length ? `<ul>${k.map(li).join('')}</ul>` : ''}</li>`; };
   return `<div class="qkpop" id="qkPop"><ul class="qtr">${li(t)}</ul></div>`;
@@ -81,7 +87,7 @@ function renderExpro() {
   qSetupSeen = true;
   const setup = qSetup;
   const small = `<span class="qtop2"><button class="link" data-act="qmood"${qMoodBtnStyle()}>Log mood</button><button class="link" data-act="qpsetup">${setup ? 'Done setting up' : 'Set up types'}</button></span>`;
-  const top = `<div class="qtop"><button class="go qlogbtn" data-act="qlnew">+ NEW QUEST</button>${setup ? '' : `<span class="qrecent" id="qQuick">${qQuickHtml()}</span>${qQuickTog()}`}${small}</div>`;
+  const top = `<div class="qtop"><button class="go qlogbtn" data-act="qlnew">+ NEW QUEST</button>${setup ? '' : `${qQuickTog()}<span class="qrecent" id="qQuick">${qQuickHtml()}</span>`}${small}</div>`;
   const sheets = `${qMoodF ? qMoodHtml() : ''}${qGPick ? qGPickHtml() : ''}`;
   if (setup) {
     const egs = ['Health', 'Exercise', 'Lift', 'Bench'];
