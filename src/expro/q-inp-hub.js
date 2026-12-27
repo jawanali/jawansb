@@ -46,8 +46,9 @@ function nSnipPos(n) {
 function nSnipDelta(doc, at, len, id) {
   let d = new (nDelta())().retain(at);
   doc.slice(at, at + len).ops.forEach(o => {
-    if (typeof o.insert !== 'string') { d = d.retain(1); return; }
+    if (typeof o.insert !== 'string' && !nPic(o)) { d = d.retain(1); return; }
     const had = o.attributes && o.attributes.snip, v = had ? (had.split(' ').includes(id) ? had : had + ' ' + id) : id;
+    if (nPic(o)) { d = d.retain(1, {snip: v}); return; }
     o.insert.split('\n').forEach((p, k, l) => { if (p) d = d.retain(p.length, {snip: v}); if (k < l.length - 1) d = d.retain(1); });
   });
   return d;
@@ -91,16 +92,21 @@ function nLand() {
 /* --- what's drawn around the writing: tag colors in the Dochub, and the days in the Dochub's margin --- */
 let nDecT = 0;
 const nDecor = () => { clearTimeout(nDecT); nDecT = setTimeout(() => { nIndent(); nDaysNow(); nGrips(); nToolsNow(); nNewPlace(); }, 120); };
+const nWashOf = (v, page) => {   // the tag whose color washes a passage's words
+  const c = [];   // every tag on these words, with when it was put on (a tie between levels goes to the one tagged first)
+  v.split(' ').forEach(id => { const sn = all.find(x => x.id === id); if (sn && !sn.gone) (sn.tags || []).forEach((tid, k) => { const t = tid !== page && all.find(x => x.id === tid); if (t) c.push({t, l: nLevel(t), w: sn.created || '', k}); }); });
+  c.sort((a, b) => a.l - b.l || a.w.localeCompare(b.w) || a.k - b.k); return c[0] && c[0].t;
+};
 function nIndent() {   // tagged words get a faint wash in the color of the smallest tag they're in (on a tag's page: of their other tags)
   const st = $('nLvStyle') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nLvStyle'}));
   if (!nQ || nHist) { st.textContent = ''; return; }
   const page = nView && nView.tag;
   const seen = new Set(), css = [];
   nQ.getContents().ops.forEach(o => { const v = o.attributes && o.attributes.snip; if (!v || seen.has(v)) return; seen.add(v);
-    const c = [];   // every tag on these words, with when it was put on (a tie between levels goes to the one tagged first)
-    v.split(' ').forEach(id => { const sn = all.find(x => x.id === id); if (sn && !sn.gone) (sn.tags || []).forEach((tid, k) => { const t = tid !== page && all.find(x => x.id === tid); if (t) c.push({t, l: nLevel(t), w: sn.created || '', k}); }); });
-    c.sort((a, b) => a.l - b.l || a.w.localeCompare(b.w) || a.k - b.k); const best = c[0] && c[0].t;
+    const best = nWashOf(v, page);
     if (best) css.push(`#nEditor .nsnip[data-s="${v}"]{background:color-mix(in srgb, ${nTagColor(best)} 16%, transparent)}`); });
+  // the tags opened up on this page: their words are washed as on their own pages
+  nQ.root.querySelectorAll('.ntref>.ntrb').forEach(b => { const own = b.parentElement.dataset.v, did = new Set(); b.querySelectorAll('.nsnip').forEach(w => { const v = w.dataset.s; if (did.has(v) || w.closest('.ntrb') !== b) return; did.add(v); const c = nWashOf(v, own); css.push(`#nEditor .ntref[data-v="${own}"]>.ntrb>:not(.ntref) .nsnip[data-s="${v}"]{background:${c ? `color-mix(in srgb, ${nTagColor(c)} 16%, transparent)` : 'none'}}`); }); });
   st.textContent = css.join('\n');
 }
 function nDaysNow() {
@@ -126,7 +132,7 @@ const nViewBase = () => { const t = nView && all.find(x => x.id === nView.tag); 
 const nSegId = x => x.kid || x.snip;
 function nItems(t, mode) {
   mode = mode || (t.sort === 'custom' ? 'custom' : 'chrono');
-  const pos = nSnipPos({cur: nDoc.ops}), when = s => { const p = !s.in && pos.get(s.id); return (p && nTimes[p[0]]) || +new Date(s.created); }, has = s => s.cur || (s.in ? nSrcRange(s) : pos.has(s.id));
+  const pos = nSnipPos({cur: nDoc.ops}), when = s => { const p = !s.in && pos.get(s.id); const c = +new Date(s.created) || Infinity; return Math.min((p && nTimes[p[0]]) || c, c); }, has = s => s.cur || (s.in ? nSrcRange(s) : pos.has(s.id));
   const first = k => Math.min(+new Date(k.created) || Infinity, ...[...nUnderTag(k.id)].flatMap(id => nSnips().filter(s => s.tags.includes(id) && has(s)).map(when)));
   const l = [...nSnips().filter(s => s.tags.includes(t.id) && has(s)).map(s => ({id: s.id, s, t: when(s)})), ...nKids(t.id).map(k => ({id: k.id, k, t: first(k)}))];
   l.sort((a, b) => a.t - b.t);
@@ -153,8 +159,8 @@ function nSegNl(s) {
   if (s.inSrc) { const par = all.find(x => x.id === s.inSrc), n = nNlAt(nSrcDoc({in: s.inSrc}), s.a + s.len); return n ? n.a : nBlk(par && par.nl); }
 }
 const nNlFmt = sg => { const f = nSegNl(sg); return Object.keys(f).length ? f : undefined; };
-function nViewMake() {   // what a tag's page holds right now: {tag, segs, d}
-  const t = all.find(x => x.id === nId), pos = nSnipPos({cur: nDoc.ops}), segs = [], glue = t.glue || {}, gaps = t.gaps || {}; let d = new (nDelta())(), nl = null, prev = null;
+function nViewMake(id = nId) {   // what a tag's page holds right now: {tag, segs, d}
+  const t = all.find(x => x.id === id), pos = nSnipPos({cur: nDoc.ops}), segs = [], glue = t.glue || {}, gaps = t.gaps || {}; let d = new (nDelta())(), nl = null, prev = null;
   const lineEnd = () => { if (nl) { d = d.insert('\n', nl.f); if (nl.gap) d = d.insert('\n'.repeat(nl.gap)); } nl = null; };   // (then the blank lines you left after it on this page)
   const put = (sg, words) => {   // a passage; joined onto the line before it if you joined them on this page
     if (nl && prev && glue[sg.snip] === prev && !nl.tbl && !(words.ops[0] && words.ops[0].attributes && words.ops[0].attributes.table)) nl = null; else lineEnd();   // (never two tables side by side: they'd merge)
@@ -216,17 +222,17 @@ function nViewChange(d, old) {
   if (old && d.ops.some(o => o.attributes && 'table' in o.attributes)) {
     let q = 0, at = null;
     for (const o of d.ops) { if (o.attributes && 'table' in o.attributes) { at = q; break; } if (o.retain != null) q += typeof o.retain === 'number' ? o.retain : 1; else if (o.delete != null) q += o.delete; }
-    const ot = nTblSpans(old).find(([a, b]) => a <= at && at <= b), s = ot && V.segs.find(x => !x.kid && !x.own && !x.inSrc && x.vs <= ot[0] && ot[1] <= x.vs + x.len);
+    const os = nTblSpans(old), oi = os.findIndex(([a, b]) => a <= at && at <= b), ot = os[oi], s = ot && V.segs.find(x => !x.kid && !x.own && !x.inSrc && x.vs <= ot[0] && ot[1] <= x.vs + x.len);
     if (ot && s) {
-      const nd = nQ.getContents(), np = d.transformPosition(ot[0]), nt = nTblSpans(nd).find(([a, b]) => a <= np && np < b) || nTblSpans(nd).find(([a, b]) => a <= ot[0] && ot[0] < b);
+      const nd = nQ.getContents(), ns = nTblSpans(nd), np = d.transformPosition(ot[0]), nt = ns.length === os.length ? ns[oi] : nTblSpans(nd).find(([a, b]) => a <= np && np < b) || nTblSpans(nd).find(([a, b]) => a <= ot[0] && ot[0] < b);
       if (nt) {
         let put = new D();
         nd.slice(nt[0], nt[1]).ops.forEach(o => { const a = {...(o.attributes || {})}, had = a.snip; delete a.snip;
-          if (typeof o.insert !== 'string') { put = put.insert(o.insert, Object.keys(a).length ? a : undefined); return; }
           const mark = had ? (had.split(' ').includes(s.snip) ? had : had + ' ' + s.snip) : s.snip;
+          if (typeof o.insert !== 'string') { if (nPic(o)) a.snip = mark; put = put.insert(o.insert, Object.keys(a).length ? a : undefined); return; }
           o.insert.split('\n').forEach((x, k, l) => { if (x) put = put.insert(x, {...a, snip: mark}); if (k < l.length - 1) put = put.insert('\n', Object.keys(a).length ? a : undefined); }); });
         const grow = (nt[1] - nt[0]) - (ot[1] - ot[0]);
-        hub(new D().retain(s.a + ot[0] - s.vs).delete(ot[1] - ot[0]).concat(put), s);
+        const ha = s.a + ot[0] - s.vs; hub(new D().retain(ha).concat(nDoc.slice(ha, ha + ot[1] - ot[0]).diff(put)), s);   // (only what's different: the cells that stay keep the time they were written)
         s.len += grow; V.segs.forEach(x => { if (x !== s && x.vs >= ot[1]) x.vs += grow; });
         return total.ops.length ? total : null;
       }
@@ -253,21 +259,21 @@ function nViewChange(d, old) {
       V.segs.forEach(s => { const from = Math.max(p, s.vs), to = Math.min(end, s.vs + s.len); s.len -= Math.max(0, to - from); s.vs -= Math.max(0, Math.min(end, s.vs) - p); });
       joins.forEach(([X, Y]) => { if (X.len > 0 && Y.len > 0 && X.vs + X.len === Y.vs) nGlue(Y.snip, X.snip); });
     } else if (op.insert != null) {
-      const str = typeof op.insert === 'string' ? op.insert : null, len = str ? str.length : 1, words = str && /[^\n]/.test(str);
+      const str = typeof op.insert === 'string' ? op.insert : null, len = str ? str.length : 1, pic = nPic(op), words = pic || (str && /[^\n]/.test(str));
       let s = null;
       if (str && str.includes('\n')) V.segs.forEach(Y => { const g = nView.tag && (all.find(x => x.id === V.tag).glue || {})[Y.snip]; if (g && Y.vs === p && V.segs.some(X => X.snip === g && X.vs + X.len === p)) nGlue(Y.snip, null); });
       const tblNl = str && !words && op.attributes && op.attributes.table;   // (rows of a table, as Quill adds them)
-      if (str) {
+      if (str || pic) {
         s = (tblNl && V.segs.find(x => !x.kid && x.len && p === x.vs + x.len && nQ.getText(p - 1, 1) === '\n' && nQ.getFormat(p - 1, 1).table))   // more rows at a table's end
           || V.segs.find(x => !x.kid && x.vs < p && p < x.vs + x.len)   // inside a passage
-          || (!str.startsWith('\n') && V.segs.find(x => !x.kid && p === x.vs + x.len))   // at its end, on the same line
+          || ((pic || !str.startsWith('\n')) && V.segs.find(x => !x.kid && p === x.vs + x.len))   // at its end, on the same line
           || (words && V.segs.find(x => !x.kid && p === x.vs));   // at its start
         if (!s && (words || (op.attributes && op.attributes.table))) s = nNewSeg(p, hub);   // a line of its own (or a new table): new writing
       }
       if (s) {
         const off = p - s.vs, attrs = {...(op.attributes || {})}; delete attrs.snip;
         const blk = Object.fromEntries(Object.entries(attrs).filter(([k]) => N_BLK.includes(k)));
-        const ins = mark => { let x = new D().retain(off); str.split('\n').forEach((part, k, l) => { if (part) x = x.insert(part, mark ? {...attrs, snip: mark} : attrs); if (k < l.length - 1) x = x.insert('\n', blk); }); return x; };
+        const ins = mark => { let x = new D().retain(off); if (pic) return x.insert(op.insert, mark ? {...attrs, snip: mark} : attrs); str.split('\n').forEach((part, k, l) => { if (part) x = x.insert(part, mark ? {...attrs, snip: mark} : attrs); if (k < l.length - 1) x = x.insert('\n', blk); }); return x; };
         if (!s.own && !s.inSrc) {
           const at = s.a + off, near = nDoc.slice(Math.max(s.a, at - 1), Math.max(s.a, at - 1) + 1).ops[0], had = near && near.attributes && near.attributes.snip;
           hub(new D().retain(s.a).concat(ins(had && had.split(' ').includes(s.snip) ? had : s.snip)), s); touched.add(s);
@@ -372,7 +378,7 @@ function nTagHead() {
   const lvl = nLevel(t), over = t.level ? nKids(t.id).filter(k => nLevel(k) >= t.level) : [];
   head.innerHTML = `<span class="nlvn">Level ${lvl}</span><button data-act="nlvd" aria-label="Smaller">-</button><button data-act="nlvu" aria-label="Bigger">+</button>${t.level ? '<button data-act="nlva">automatic</button>' : ''}
     ${over.length ? `<small class="nwarn">${over.map(k => esc(nTagName(k))).join(', ')} inside it ${over.length > 1 ? 'are' : 'is'} level ${Math.max(...over.map(k => nLevel(k)))}</small>` : ''}`
-    + nRelHtml(t);
+    + (nKids(t.id).length > 1 ? `<button data-act="nrefall">${nKids(t.id).some(k => nRefIsOpen(k)) ? 'Collapse all' : 'Expand all'}</button>` : '') + nRelHtml(t);
 }
 // a tag's place among the others, at a glance: the tags it's inside (they open) and the tags inside it (they take you to where it sits on this page)
 const nRelChip = (t, act) => `<button class="nrelc" style="--tc:${nTagColor(t)}" data-act="${act}" data-v="${t.id}"><i></i>${esc(nTagName(t))}</button>`;

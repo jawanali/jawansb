@@ -1238,19 +1238,14 @@ textarea{
 #nOrder{display:flex;gap:2px}
 #nOrder button{background:none;border:0;color:#4a4a4a;font:inherit;font-size:12px;padding:2px 7px;cursor:pointer}
 #nOrder button.on{color:#9a9a9a}#nOrder button:hover{color:var(--ink)}
-.ntref{margin:4px 0;font-family:system-ui,-apple-system,sans-serif;user-select:none}
+.ntref{--tc:#666;margin:10px 0;border:2px solid var(--tc);padding:8px 14px}
 .ntrh{display:flex;align-items:baseline;gap:10px}
 .ntrn{background:none;border:0;color:#e6e6e6;font:inherit;font-size:17px;font-weight:600;padding:0;cursor:pointer;text-align:left}
 .ntrn:hover{text-decoration:underline}
-.ntrx{background:none;border:0;color:#6a6a6a;font:inherit;font-size:12px;padding:0;cursor:pointer;opacity:0;transition:opacity .15s}
-.ntref:hover > .ntrh .ntrx,.ntrx:focus{opacity:1}.ntrx:hover{color:var(--ink)}
-.ntrb{margin:6px 0 10px;padding-left:14px;border-left:1px solid #2e2e2e;display:grid;gap:6px}
-.nrp{margin:0;font-family:Georgia,serif;font-size:17px;line-height:1.7;color:#b8b8b8;user-select:text}
 #nHov{position:fixed;z-index:30;max-width:300px;background:#232323;border:1px solid #333;padding:8px 10px;display:grid;gap:6px;box-shadow:0 6px 24px rgba(0,0,0,.45);font-family:system-ui,-apple-system,sans-serif}
 #nHov[hidden]{display:none}
 .nhovs{display:grid;gap:4px}.nhovs small{color:#8a8a8a;font-size:11px}.nhovs .qchips{margin:0}.nhovs .link{padding:0;font-size:12px;color:#bdbdbd;text-align:left}
 .nhovs + .nhovs{border-top:1px solid #333;padding-top:6px}
-.ntref,.ntref *{white-space:normal}
 #nGrips{position:absolute;top:0;left:0;width:0}
 .ngrip{position:absolute;left:-30px;width:12px;height:20px;margin-top:4px;cursor:grab;opacity:0;transition:opacity .15s;background:radial-gradient(circle,#8a8a8a 1.3px,transparent 1.7px) 0 0/6px 6px}
 #nEdWrap:hover .ngrip{opacity:.45}.ngrip:hover{opacity:1!important}
@@ -1334,10 +1329,6 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
   background:color-mix(in srgb, var(--tc) 14%, transparent);border:1px solid color-mix(in srgb, var(--tc) 45%, transparent)}
 #nTagHead .nrel button.nrelc:hover{background:color-mix(in srgb, var(--tc) 26%, transparent);color:#fff}
 .nrelc i{width:6px;height:6px;border-radius:50%;background:var(--tc)}
-.ntref{--tc:#666;border-left:3px solid var(--tc);padding:6px 0 6px 14px;margin:6px 0;background:linear-gradient(90deg, color-mix(in srgb, var(--tc) 9%, transparent), transparent 70%);border-radius:0 6px 6px 0}
-.ntref .ntrn{color:color-mix(in srgb, var(--tc) 55%, #fff)}
-.ntref .ntrb{border-left:0;padding-left:0}
-.ntref .ntref{margin:4px 0}
 .nmap{position:relative;padding:8px 0 30px}.nmap svg{display:block;font-family:system-ui,-apple-system,sans-serif}
 .nmap .nml{font-size:11px;fill:#5a5a5a;letter-spacing:.04em}
 .nmap .nme{fill:none;stroke-width:1.5;stroke-opacity:.45;transition:stroke-opacity .15s}
@@ -1443,9 +1434,7 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 .nfxv.bad{color:#b06a6a;justify-content:flex-start}
 .nfxc,.nfxr{position:absolute;color:#5e5e5e;font:10px system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center}
 .nfxh{color:#5e5e5e;font-size:11px;margin-left:6px;white-space:nowrap}
-#nDrop{position:absolute;z-index:32;display:grid;max-height:240px;overflow-y:auto;background:#232323;border:1px solid #3a3a3a;box-shadow:0 8px 24px rgba(0,0,0,.45);font-family:system-ui,-apple-system,sans-serif}
-#nDrop button{background:none;border:0;color:#bdbdbd;font:inherit;font-size:13px;padding:6px 10px;text-align:left;cursor:pointer;white-space:nowrap}
-#nDrop button.hi,#nDrop button:hover{background:#2e2e2e;color:var(--ink)}
+#nDrop{position:absolute;z-index:32;background:#232323;border:1px solid #3a3a3a;box-shadow:0 8px 24px rgba(0,0,0,.45);font-family:system-ui,-apple-system,sans-serif;max-width:min(380px,calc(100vw - 16px))}
 .nledger{font-family:system-ui,-apple-system,sans-serif;max-width:none}
 .nledh{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}.nledh h2{margin:0}
 .nledh input{flex:1;min-width:200px;max-width:420px;background:#1a1a1a;border:1px solid #3a3a3a;color:var(--ink);padding:7px 10px;font-size:14px}
@@ -1778,3 +1767,21 @@ html.qtdrag,html.qtdrag *{cursor:grabbing!important}html.qtdrag .qtmel .qtme{opa
 .qkseg{display:inline-flex;border:1px solid var(--line);flex:none}.qkseg button{background:none;border:0;border-left:1px solid var(--line);color:var(--mute);font:inherit;font-size:11px;padding:6px 9px;cursor:pointer;white-space:nowrap}.qkseg button:first-child{border-left:0}
 .qkseg button:hover{color:var(--ink)}.qkseg button.on{background:var(--panel);color:var(--ink);font-weight:700}
 .qkpop{position:absolute;z-index:14;background:var(--panel);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.3);padding:12px 16px 12px 14px;max-height:min(480px,65vh);max-width:100%;overflow:auto;box-sizing:border-box}
+/* INP: a tag inside a tag, opened up: its own page, in a solid border */
+.ntrh,.ntrk{font-family:system-ui,-apple-system,sans-serif;white-space:normal;user-select:none}
+.ntrx{background:none;border:0;color:#8a8a8a;font:inherit;font-size:12px;padding:4px 0;margin-left:auto;cursor:pointer;flex:none}.ntrx:hover{color:var(--ink)}
+.ntref.open{padding:14px 20px 16px}.ntref.open>.ntrh{margin-bottom:10px}.ntref.open>.ntrh>.ntrn{font-size:26px;font-weight:700;letter-spacing:-.3px;color:#f0f0f0;line-height:1.25}
+.ntrb{user-select:text}.ntrb>:first-child{margin-top:0}
+@media (max-width:700px){.ntref.open{padding:10px 12px 12px}.ntref.open>.ntrh>.ntrn{font-size:21px}}
+/* INP: a dropdown cell's menu */
+#nDropQ{display:block;width:100%;box-sizing:border-box;margin:0;border:0;border-bottom:1px solid #3a3a3a;background:none;color:var(--ink);font:13px system-ui,-apple-system,sans-serif;padding:9px 11px}#nDropQ:focus{outline:none}
+#nDropL{max-height:280px;overflow-y:auto;padding:5px 0}
+.ndo{display:flex;align-items:center;gap:4px;padding:0 10px 0 6px}.ndo.hi,.ndo:hover{background:#2e2e2e}
+#nDrop button{border:0;margin:0;font:13px system-ui,-apple-system,sans-serif;cursor:pointer;flex:none;padding:0}
+#nDrop .ndp{flex:1;min-width:0;background:none;text-align:left;padding:4px 2px;display:flex;align-items:center;gap:7px;color:#8a8a8a}
+.ndp span{display:inline-block;background:rgba(150,150,150,.22);color:#e2e2e2;border-radius:13px;padding:3px 12px;min-width:26px;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}.ndp span.none{background:none;box-shadow:inset 0 0 0 1px #555}.ndp[aria-selected=true] span{outline:2px solid #e2e2e2;outline-offset:1px}
+#nDrop .ndc{width:16px;height:16px;border-radius:50%;background:#555;box-shadow:0 0 0 1px #6a6a6a}#nDrop .ndc:hover{box-shadow:0 0 0 2px #cfcfcf}#nDrop .ndx{background:none;color:#8a8a8a;padding:2px 7px}#nDrop .ndx:hover{color:var(--ink)}
+.ndpal{display:grid;grid-template-columns:repeat(9,18px);gap:7px;padding:7px 12px 9px}#nDrop .ndpal button,.ndpal label{width:18px;height:18px;border-radius:50%}#nDrop .ndpal button.none{background:none;box-shadow:inset 0 0 0 1px #888}#nDrop .ndpal .on{outline:2px solid #fff;outline-offset:2px}
+.ndpal label{background:conic-gradient(#e55,#ec5,#5c5,#5cc,#55e,#c5c,#e55);overflow:hidden;cursor:pointer}.ndpal input{opacity:0;width:100%;height:100%;padding:0;border:0;cursor:pointer}
+/* INP: the table bar lies over the page (the table you click never jumps out from under the mouse) */
+#nTblBar{position:absolute;left:-1px;right:0;top:100%;background:#171717;border:solid #222;border-width:0 0 1px;margin:1px 0 0;padding:4px 16px 5px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#nTblBar[hidden]{display:none}#nTblBar>*{flex:none}

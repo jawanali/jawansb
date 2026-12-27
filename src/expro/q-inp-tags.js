@@ -237,8 +237,9 @@ function nSnipSync() {
   if (!nDoc) return [];
   const all1 = nDocText({cur: nDoc.ops}), found = new Map(), end = new Map(); let pos = 0;
   nDoc.ops.forEach(op => { const s = op.attributes && op.attributes.snip, len = typeof op.insert === 'string' ? op.insert.length : 1;
-    if (s && typeof op.insert === 'string') s.split(' ').forEach(id => {   // (the line breaks between its paragraphs belong to it too)
-      const gap = end.has(id) ? all1.slice(end.get(id), pos) : ''; found.set(id, (found.get(id) || '') + (/^\n+$/.test(gap) ? gap : '') + op.insert); end.set(id, pos + len); });
+    if (s && op.insert && op.insert.image) s.split(' ').forEach(id => { if (!found.has(id)) found.set(id, ''); });
+    if (s && (typeof op.insert === 'string' || op.insert.ndraw)) s.split(' ').forEach(id => {   // (the line breaks between its paragraphs belong to it too)
+      const gap = end.has(id) ? all1.slice(end.get(id), pos) : ''; found.set(id, (found.get(id) || '') + (/^\n+$/.test(gap) ? gap : '') + (typeof op.insert === 'string' ? op.insert : ' ')); end.set(id, pos + len); });
     pos += len; });
   return nSnips().map(s => {
     if (s.in && !s.cur) {   // tagged inside an edited version: its words there
@@ -377,24 +378,32 @@ document.addEventListener('click', ev => {
   nTBOpen({target: 'text', index: sel.index, length: sel.length}, {left: x, bottom: y, top: y});
 });
 
-/* --- a tag inside a tag: its name; Expand shows everything in it (and the tags inside it the same way) --- */
-const nRefOpen = new Set();
+/* --- a tag inside a tag: a chapter. Opened up it's an exact copy of the tag's own page (tables, dropdowns, headings, pictures,
+       the tags inside it), in a solid border of its color; collapsed it's its name. Level 2s start open, bigger tags closed (with
+       their branches); what you open and close is remembered on this device. It's for reading: its name opens the page. --- */
+let nRefSet = {}; try { nRefSet = JSON.parse(localStorage.getItem('nRefSet') || '{}'); } catch (e) {}
+const nRefIsOpen = k => nRefSet[k.id] != null ? !!nRefSet[k.id] : nLevel(k) <= 2;
+const nRefPutOpen = (ids, on) => { ids.forEach(id => { nRefSet[id] = on ? 1 : 0; }); try { localStorage.setItem('nRefSet', JSON.stringify(nRefSet)); } catch (e) {} };
+let nRQ = null, nRefMute = false;   // (an editor nobody sees: it turns a tag's words into the very same page)
+function nRefPage(id) {
+  if (!nRQ) nRQ = new Quill(document.createElement('div'), {modules: {toolbar: false, table: true, history: {maxStack: 0}}});
+  const {d} = nViewMake(id); nRefMute = true; try { nRQ.setContents(d, 'silent'); } finally { nRefMute = false; }
+  const b = document.createElement('div'); b.className = 'ntrb'; b.innerHTML = nRQ.root.innerHTML; const l = b.lastElementChild; if (l && b.children.length > 1 && l.tagName === 'P' && !l.textContent && !l.querySelector('img')) l.remove(); return b;   // (without the empty line for new writing)
+}
 function nBranches(k, seen) {   // what's inside a tag that's inside this one, as a tree (names only)
   if (!nKids(k.id).length || seen.has(k.id)) return ''; const X = nTreeIdx();
   return `<div class="ntrk">${nTreeRows(X, [k], nBorn, new Set()).slice(1).map(r => `<div class="ntrkr">${nGuides(r)}${nDotHtml(r)}<button data-act="nopen" data-v="${r.t.id}">${esc(nTagName(r.t))}</button></div>`).join('')}</div>`;
 }
-function nRefInner(k, base, seen) {
-  const open = nRefOpen.has(k.id) && !seen.has(k.id), s2 = new Set([...seen, k.id]);
-  // passages whose words overlap (the same words tagged twice, say) show once, as one stretch, as on the tag's own page
-  const its = open ? nItems(k) : [], pos = open ? nSnipPos({cur: nDoc.ops}) : null, cl = new Map();
-  its.filter(it => it.s && !it.s.cur && !it.s.in && pos.get(it.s.id)).map(it => ({id: it.s.id, a: pos.get(it.s.id)[0], b: pos.get(it.s.id)[1]})).sort((x, y) => x.a - y.a)
-    .reduce((g, r) => { const last = g[g.length - 1]; if (last && r.a < last.b) { last.b = Math.max(last.b, r.b); last.ids.push(r.id); } else g.push({a: r.a, b: r.b, ids: [r.id]}); return g; }, [])
-    .forEach(g => g.ids.forEach(id => cl.set(id, g)));
-  const words = it => { const g = cl.get(it.s.id); if (!g) return nSnipDoc(it.s); if (g.shown) return null; g.shown = true; return nDoc.slice(g.a, g.b); };
-  return `<div class="ntrh"><button class="ntrn" data-act="nopen" data-v="${k.id}">${esc(nTagName(k))}</button>${nLevel(k) > 2 ? `<small class="ntrl">Level ${nLevel(k)}</small>` : ''}<button class="ntrx" data-act="nrefx" data-v="${k.id}">${open ? 'Collapse' : 'Expand'}</button></div>${open ? '' : nBranches(k, seen)}${open ? `<div class="ntrb">${its.map(it => { if (it.k) return `<div class="ntref" data-v="${it.k.id}" style="--tc:${nTagColor(it.k)}">${nRefInner(it.k, base, s2)}</div>`;
-      const w = words(it); return w ? `<p class="nrp">${esc(nDocText({cur: w.ops})).replace(/\n/g, '<br>')}</p>` : ''; }).join('') || '<p class="nrp mute">Nothing in it yet.</p>'}</div>` : ''}`;
+function nRefFill(n, seen) {
+  const k = all.find(x => x.id === n.dataset.v); if (!k) { n.innerHTML = ''; return; } n.style.setProperty('--tc', nTagColor(k));
+  if (!nView) { n.innerHTML = `<div class="ntrh"><span class="ntrn">${esc(nTagName(k))}</span></div>`; return; }
+  const loop = seen.has(k.id), open = !loop && nRefIsOpen(k); n.classList.toggle('open', open);
+  n.innerHTML = `<div class="ntrh"><button class="ntrn" data-act="nopen" data-v="${k.id}">${esc(nTagName(k))}</button>${nLevel(k) > 2 ? `<small class="ntrl">Level ${nLevel(k)}</small>` : ''}${loop ? '' : `<button class="ntrx" data-act="nrefx" data-v="${k.id}" aria-expanded="${open}">${open ? 'Collapse' : 'Expand'}</button>`}</div>${open ? '' : nBranches(k, seen)}`;
+  if (!open) return; const b = nRefPage(k.id), s2 = new Set([...seen, k.id]); if (!b.textContent.trim() && !b.querySelector('img, .ntref, .nmemo, table')) b.innerHTML = '<p class="mute">Nothing in it yet.</p>';
+  n.appendChild(b); b.querySelectorAll('.ntref').forEach(x => nRefFill(x, s2)); b.querySelectorAll('.nmemo').forEach(nMemoDraw);
 }
-function nRefDraw(n) { const k = all.find(x => x.id === n.dataset.v); if (k) n.style.setProperty('--tc', nTagColor(k)); n.innerHTML = k && nView ? nRefInner(k, nViewBase(), new Set([nId])) : k ? `<div class="ntrh"><span class="ntrn">${esc(nTagName(k))}</span></div>` : ''; }
+function nRefDraw(n) { if (!nRefMute) nRefFill(n, new Set([nId])); }
+const nRefRedraw = () => { nQ.root.querySelectorAll(':scope > .ntref').forEach(nRefDraw); nDecor(); nFxSoon(); };
 
 /* --- clicks --- */
 document.addEventListener('click', async ev => {
@@ -409,7 +418,8 @@ document.addEventListener('click', async ev => {
     if (el) { el.scrollIntoView({block: 'center', behavior: 'smooth'}); const k = all.find(x => x.id === v);   // (a glow laid over it for a moment: the writing itself is left alone)
       setTimeout(() => { const r = el.getBoundingClientRect(), f = document.body.appendChild(Object.assign(document.createElement('div'), {className: 'nglow'}));
         Object.assign(f.style, {left: r.left - 6 + 'px', top: r.top - 3 + scrollY + 'px', width: r.width + 12 + 'px', height: r.height + 6 + 'px'}); f.style.setProperty('--tc', k ? nTagColor(k) : '#888'); setTimeout(() => f.remove(), 1400); }, 450); } }
-  else if (a === 'nrefx') { nRefOpen.has(v) ? nRefOpen.delete(v) : nRefOpen.add(v); nQ.root.querySelectorAll(':scope > .ntref').forEach(nRefDraw); nDecor(); }
+  else if (a === 'nrefx') { const t = all.find(x => x.id === v), y = b.getBoundingClientRect().top; if (!t) return; nRefPutOpen([v], !nRefIsOpen(t)); nRefRedraw(); nTagHead(); const b2 = nQ.root.querySelector(`.ntrx[data-v="${v}"]`); if (b2) scrollBy(0, b2.getBoundingClientRect().top - y); }
+  else if (a === 'nrefall') { const ks = nKids(nId); nRefPutOpen(ks.map(x => x.id), !ks.some(nRefIsOpen)); nRefRedraw(); nTagHead(); }
   else if (a === 'nunpage') { const p = all.find(x => x.id === nId); await nUpsert([{...p, parents: (p.parents || []).filter(x => x !== v)}]); nSide(); nInfo(); nTagHead(); }
   else if (a === 'nuntag') {
     const s = all.find(x => x.id === v); if (!s) return;

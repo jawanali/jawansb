@@ -486,7 +486,7 @@ function nYuRuns(doc = nDoc) {   // [{a, b, memo}]: stretches of whole lines no 
     else if (ln.words) { const m = ln.mw || null; if (run && run.memo === m) run.b = b; else out.push(run = {a: ln.a, b, memo: m}); }
   };
   doc.ops.forEach(o => {
-    if (typeof o.insert !== 'string') { if (o.insert.nmemo) { run = null; ln = {a: at + 1, words: 0, tag: false, mw: null}; memo = o.insert.nmemo.id; } else { if (tagged(o)) ln.tag = true; } at++; return; }
+    if (typeof o.insert !== 'string') { if (o.insert.nmemo) { run = null; ln = {a: at + 1, words: 0, tag: false, mw: null}; memo = o.insert.nmemo.id; } else { if (tagged(o)) ln.tag = true; else if (o.insert.ndraw) ln.words++; } at++; return; }
     let i = 0; for (const p of o.insert.split(/(\n)/)) { if (p === '\n') { end(at + i); ln = {a: at + i + 1, words: 0, tag: false, mw: null}; } else if (p) { if (tagged(o)) ln.tag = true; if (p.trim()) ln.words += p.trim().length; const w = (o.attributes || {}).mw; if (w && p.trim()) ln.mw = String(w).split(':')[0]; } i += p.length; }
     at += o.insert.length;
   });
@@ -507,7 +507,7 @@ async function nYetUntagged() {
     // the page may have changed while that was saved: the marks go where those same lines are now
     const cur = nYuRuns(), t2 = nDocText({cur: nDoc.ops}); let k = 0;
     plan.forEach(([id, text]) => { while (k < cur.length && t2.slice(cur[k].a, cur[k].b) !== text) k++; const r = cur[k++]; if (!r) return;
-      d = d.retain(r.a - at); nDoc.slice(r.a, r.b).ops.forEach(o => { if (typeof o.insert !== 'string') { d = d.retain(1); return; } const had = (o.attributes || {}).snip; o.insert.split(/(\n)/).forEach(p => { if (p) d = p === '\n' ? d.retain(1) : d.retain(p.length, {snip: had ? had + ' ' + id : id}); }); }); at = r.b; });
+      d = d.retain(r.a - at); nDoc.slice(r.a, r.b).ops.forEach(o => { if (typeof o.insert !== 'string') { d = o.insert.ndraw ? d.retain(1, {snip: id}) : d.retain(1); return; } const had = (o.attributes || {}).snip; o.insert.split(/(\n)/).forEach(p => { if (p) d = p === '\n' ? d.retain(1) : d.retain(p.length, {snip: had ? had + ' ' + id : id}); }); }); at = r.b; });
     if (!d.ops.length || nDocText({cur: nDoc.compose(d).ops}) !== t2) return;   // (not one letter may change)
     nHubApply(d); await nFlush(); await nGapNewAll(y.id, put.map(s => s.id));
     if (nView && nView.tag === y.id) nRebuild(); nSide(); nDocSoon();

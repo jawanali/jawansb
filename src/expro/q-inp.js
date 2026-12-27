@@ -157,8 +157,10 @@ function renderInp() {
     try { const TM = Quill.import('modules/table'); if (TM && !TM.nNoBal) { TM.prototype.listenBalanceCells = function () {}; TM.nNoBal = true; } } catch (e) {}   // (Quill would quietly add cells to rows it thinks are short; that edited tables on its own)
     nQ = new Quill('#nEditor', {theme: 'bubble', placeholder: 'Write.', modules: {toolbar: false, table: true}});   // (formatting: the bar above the writing, nTools)
     pasteClean(nQ, 'inp');   // (public/app.js: pasted text takes INP's own look)
-    nToolsInit(); nTblAddInit(); nTblSizeInit(); nFxInit();
+    nTblGuard(); nToolsInit(); nTblAddInit(); nTblSizeInit(); nFxInit();
     nQ.on('text-change', (d, old, src) => {
+      if (src === 'user' && !nHist && nTblTorn(d, old)) return;
+      if (src === 'user' && nQ.history.ignoreChange) nTblMetaUndo();
       nDecor(); if (src === 'user') { setTimeout(nHintSee); setTimeout(nNewPlace); }
       if (src !== 'user' || nHist || !nId || !nDoc) return;
       const t = Date.now();
@@ -253,7 +255,7 @@ function nDeltaMd(ops) {
   const out = []; let line = '', n = 0;
   const wrap = (s, a) => !a ? s : a.bold ? `**${a.italic ? `*${s}*` : s}**` : a.italic ? `*${s}*` : a.strike ? `~~${s}~~` : a.link ? `[${s}](${a.link})` : s;
   ops.forEach(o => {
-    if (typeof o.insert !== 'string') return;
+    if (typeof o.insert !== 'string') { if (nPic(o)) line += '[Picture]'; return; }
     o.insert.split('\n').forEach((p, k, l) => {
       if (p) line += wrap(p, o.attributes);
       if (k < l.length - 1) { const a = o.attributes || {};
@@ -362,7 +364,7 @@ function nTblAddInit() {
   h.addEventListener('mousedown', ev => ev.preventDefault());   // (keeps your place in the writing)
   h.addEventListener('mouseenter', () => clearTimeout(nTblHT));
   h.addEventListener('mouseleave', nTblHide);
-  nQ.root.addEventListener('mousemove', ev => { const t = ev.target.closest && ev.target.closest('table'); if (t && !nHist) nTblShow(t); else nTblHide(); });
+  nQ.root.addEventListener('mousemove', ev => { const t = ev.target.closest && ev.target.closest('table'); if (t && !nHist && !t.closest('.ntref')) nTblShow(t); else nTblHide(); });
   nQ.root.addEventListener('mouseleave', nTblHide);
   nQ.on('editor-change', () => { if (nTblT) { if (nTblT.isConnected) nTblShow(nTblT); else { nTblT = null; h.hidden = true; } } });
 }
@@ -402,7 +404,7 @@ function nTblCss() {
   st.textContent = css;
 }
 function nTblEdge(ev) {   // the mouse on a line between columns or under a row
-  const td = ev.target.closest && ev.target.closest('#nEditor td'); if (!td) return null;
+  const td = ev.target.closest && ev.target.closest('#nEditor td'); if (!td || td.closest('.ntref')) return null;
   const r = td.getBoundingClientRect(), tr = td.parentElement, tb = td.closest('table'), j = [...tr.children].indexOf(td), E = 6;
   if (r.right - ev.clientX <= E && td.nextElementSibling) return {k: 'col', tb, j};
   if (ev.clientX - r.left <= E && td.previousElementSibling) return {k: 'col', tb, j: j - 1};
@@ -431,7 +433,7 @@ function nTblSizeInit() {
     } else { const id = nTD.tr.cells[0] && nTD.tr.cells[0].dataset.row; if (id) t.h[id] = Math.max(24, Math.round(nTD.h0 + ev.clientY - nTD.y)); }
     nTblCss(); if (nTblT) nTblShow(nTblT);
   });
-  document.addEventListener('mouseup', () => { if (!nTD) return; nTD = null; nTblCur(null); nDirty = true; nSoon(); });
+  document.addEventListener('mouseup', () => { if (!nTD) return; if (nTD.tb.rows[0]) nTblMetaDrop(nTD.tb); nTD = null; nTblCur(null); nDirty = true; nSoon(); });
 }
 document.addEventListener('click', ev => {
   const x = ev.target.closest('[data-act="ntadd"]'); if (!x || page !== 'inp' || !nQ || !nTblT || nHist) return;

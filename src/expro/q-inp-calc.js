@@ -4,11 +4,13 @@
      numbers show around a table while you're in it). =B2*3, =(B2+C2)/2, =SUM(B2:B9), =SUM(B:B) (the whole column but itself),
      =AVERAGE(...), =MIN, =MAX, =COUNT, =ROUND(x, 2), =ABS. Numbers may have $, commas and %; a formula that uses money shows money.
      A formula can use other formulas. Something it can't work out shows "?".
-   - DROPDOWN COLUMNS: in a table, "Dropdown column" (on the table bar) makes the column you're in one. Its cells offer every
-     value already used in that column (the first row is its heading): up/down and Enter, or a click. Something new you type
-     joins the list. Click it again to make it an ordinary column.
+   - DROPDOWN COLUMNS: "Dropdown column" (on the table bar) makes the column you're in one (its first row is its heading). Each cell
+     is a pill; the arrow at its edge opens the choices (Option+Down from the keyboard): every value used in the column, plus any
+     you add. Each choice can have its own color: the dot beside it. Pressing "Dropdown column" again makes it ordinary (its
+     choices and colors are remembered).
    - TOTAL ROW: adds a row at the bottom with =SUM for every column that has numbers.
-   Kept with the table sizes on the Dochub: tbl.c = {row id: [kind per column, 'drop' or '']} (under every row id of the table). --- */
+   Kept with the table sizes on the Dochub: tbl.c = {row id: [kind per column]} (under every row id of the table);
+   a kind is '', 'drop', or {k: 'drop' or '' (turned off), o: [{v: a choice, c: its color}]}. --- */
 
 const nColName = j => { let s = ''; j++; while (j > 0) { const m = (j - 1) % 26; s = String.fromCharCode(65 + m) + s; j = Math.floor((j - 1) / 26); } return s; };
 const nColNum = s => [...s.toUpperCase()].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
@@ -64,15 +66,24 @@ const nShowNum = (v, money) => money ? (v < 0 ? '-$' : '$') + Math.abs(v).toLoca
 /* --- column kinds (kept like the column widths: under every row id of the table) --- */
 const nTC = () => { const t = nTW(); return t.c = t.c || {}; };
 function nColKinds(tb) { const c = nTC(); for (const r of tb.rows) { const id = r.cells[0] && r.cells[0].dataset.row; if (id && c[id]) return c[id]; } return []; }
-function nColKindsSet(tb, kinds) { const c = nTC(); [...tb.rows].forEach(r => { const id = r.cells[0] && r.cells[0].dataset.row; if (id) { if (kinds.some(Boolean)) c[id] = kinds; else delete c[id]; } }); nDirty = true; nSoon(); nFxCss(); }
-function nFxCss() {   // a faint mark on dropdown columns' cells (a style sheet: the writing itself never changes)
-  const st = $('nFxCss') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nFxCss'}));
-  let css = ''; Object.entries(nTC()).forEach(([id, ks]) => ks.forEach((k, j) => { if (k === 'drop') css += `#nEditor tr:not(:first-child)>td[data-row="${CSS.escape(id)}"]:nth-child(${j + 1}){background-image:linear-gradient(135deg,transparent calc(100% - 9px),rgba(160,160,160,.35) calc(100% - 9px))}`; }));
-  st.textContent = css;
+const nIsDrop = k => !!k && (k === 'drop' || k.k === 'drop'), nDropO = k => (k && k.o) || [];
+function nColKindsSet(tb, kinds) { const c = nTC(); nTblMetaDrop(tb); [...tb.rows].forEach(r => { const id = r.cells[0] && r.cells[0].dataset.row; if (id) { if (kinds.some(Boolean)) c[id] = kinds; else delete c[id]; } }); nDirty = true; nSoon(); nFxCss(); }
+let nFxCssWas = '';
+function nFxCss() {   // the pills: a style sheet, so the writing itself never changes
+  const st = $('nFxCss') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'nFxCss'})), sel = [];
+  Object.entries(nTC()).forEach(([id, ks]) => ks.forEach((k, j) => { if (nIsDrop(k)) sel.push(`#nEditor tr:not(:first-child)>td[data-row="${CSS.escape(id)}"]:nth-child(${j + 1})`); }));
+  const S = x => sel.map(y => y + x).join(',');
+  let css = sel.length ? `${S('')}{position:relative;isolation:isolate;padding:9px 36px 9px 18px!important}
+${S('::before')}{content:"";position:absolute;inset:5px 6px;border-radius:15px;background:var(--pc,rgba(150,150,150,.2));z-index:-1}
+${S('::after')}{content:"";position:absolute;right:17px;top:50%;width:7px;height:7px;margin-top:-6px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);opacity:.65;cursor:pointer}
+` : '';
+  if (sel.length && nQ) nQ.root.querySelectorAll('table').forEach(tb => { const ks = nColKinds(tb); ks.forEach((k, j) => { const col = new Map(nDropO(k).filter(o => o.c).map(o => [key(o.v), o.c])); if (!nIsDrop(k) || !col.size) return;
+    [...tb.rows].slice(1).forEach(r => { const td = r.cells[j], c = td && col.get(key(nCellText(td))); if (c) css += `#nEditor td[data-row="${CSS.escape(td.dataset.row)}"]:nth-child(${j + 1}){--pc:${c};color:${ink(c)}}\n`; }); }); });
+  if (css !== nFxCssWas || st.textContent !== css) { st.textContent = css; nFxCssWas = css; }
 }
 
 /* --- drawing the answers, the letters and numbers, and the dropdown --- */
-let nFxT = 0, nDrop = null;   // nDrop: {td, items, hi}
+let nFxT = 0, nDrop = null;   // nDrop (the open menu): {td, j, q, items, hi, pal}
 function nFxSoon() { clearTimeout(nFxT); nFxT = setTimeout(nFxDraw, 90); }
 function nFxBg(el) { for (let x = el; x && x !== document.documentElement; x = x.parentElement) { const b = getComputedStyle(x).backgroundColor; if (b && b !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(b)) return b; } return getComputedStyle(document.body).backgroundColor; }
 function nFxDraw() {
@@ -95,38 +106,66 @@ function nFxDraw() {
       g.forEach((row, i) => { const b = row[0].getBoundingClientRect(); html += `<div class="nfxr" style="left:${b.left + scrollX - 26}px;top:${b.top + scrollY}px;height:${b.height}px">${i + 1}</div>`; });
     }
   });
-  lay.innerHTML = html;
-  nDropCheck(hereTd);
+  lay.innerHTML = html; nFxCss();
+  if (nDrop && !nDrop.td.isConnected) nDropOff();
 }
+/* --- the menu under a dropdown cell: find or add, the choices as pills, a dot for each one's color --- */
+const N_PILLS = ['#d9d9d9', '#f6c9c5', '#fbdcb0', '#fdf0b0', '#cdeac0', '#bfe6e2', '#c3dbf7', '#dccff5', '#5f6368', '#b3261e', '#c2610c', '#a07a00', '#2e7d32', '#00796b', '#1a5fb4', '#6b3fa0'];
 function nDropOff() { const d = $('nDrop'); if (d) d.remove(); nDrop = null; }
-function nDropCheck(td) {
-  if (!td) return nDropOff();
-  const tr = td.parentElement, tb = td.closest('table'), j = [...tr.children].indexOf(td), ri = [...tb.rows].indexOf(tr);
-  if (ri < 1 || nColKinds(tb)[j] !== 'drop') return nDropOff();
-  const cur = nCellText(td), seen = new Map();
-  [...tb.rows].slice(1).forEach(r => { const c = r.cells[j]; if (!c || c === td) return; const v = nCellText(c); if (v && v[0] !== '=' && !seen.has(key(v))) seen.set(key(v), v); });
-  const k = key(cur), items = [...seen.values()].filter(v => !k || key(v).includes(k) && key(v) !== k).sort((a, b) => a.localeCompare(b));
-  if (!items.length) return nDropOff();
-  const keep = nDrop && nDrop.td === td ? nDrop.hi : -1;
-  nDrop = {td, items, hi: Math.min(keep, items.length - 1)};
-  let el = $('nDrop'); if (!el) { el = document.body.appendChild(Object.assign(document.createElement('div'), {id: 'nDrop'})); el.addEventListener('mousedown', ev => { ev.preventDefault(); const b = ev.target.closest('[data-di]'); if (b) nDropPick(+b.dataset.di); }); }
-  const b = td.getBoundingClientRect();
-  Object.assign(el.style, {left: b.left + scrollX + 'px', top: b.bottom + scrollY + 2 + 'px', minWidth: Math.max(140, b.width) + 'px'});
-  el.innerHTML = nDrop.items.map((v, i) => `<button data-di="${i}" class="${i === nDrop.hi ? 'hi' : ''}">${esc(v)}</button>`).join('');
+function nDropAll(tb, j) {   // every choice of a column: the ones kept with it, then any others in its cells
+  const seen = new Map(nDropO(nColKinds(tb)[j]).map(o => [key(o.v), {...o}])), used = new Set();
+  [...tb.rows].slice(1).forEach(r => { const v = nCellText(r.cells[j]), k = key(v); if (!v || v[0] === '=') return; used.add(k); if (!seen.has(k)) seen.set(k, {v, c: ''}); });
+  return [...seen.values()].map(o => ({...o, used: used.has(key(o.v))}));
 }
+function nDropKeep(d, list) { const tb = d.td.closest('table'), ks = [...nColKinds(tb)]; while (ks.length <= d.j) ks.push(''); ks[d.j] = {k: 'drop', o: list.map(o => ({v: o.v, c: o.c || ''}))}; nColKindsSet(tb, ks); }
+const nDropTd = td => { const tr = td && td.parentElement, tb = td && td.closest('table'); return !!tb && !td.closest('.ntref') && tb.rows[0] !== tr && nIsDrop(nColKinds(tb)[[...tr.children].indexOf(td)]); };
+function nDropOpen(td) {
+  if (!nDropTd(td)) return; nDropOff(); nDrop = {td, j: [...td.parentElement.children].indexOf(td), q: '', items: [], hi: -1, pal: null};
+  const el = document.body.appendChild(Object.assign(document.createElement('div'), {id: 'nDrop'})), b = td.getBoundingClientRect();
+  el.innerHTML = '<input id="nDropQ" placeholder="Find or add" autocomplete="off" spellcheck="false"><div id="nDropL" role="listbox"></div>';
+  el.style.minWidth = Math.max(190, b.width) + 'px'; nDropDraw();
+  const h = el.offsetHeight, up = b.bottom + h + 8 > innerHeight && b.top > h + 8;
+  Object.assign(el.style, {left: Math.max(4, Math.min(b.left, innerWidth - el.offsetWidth - 8)) + scrollX + 'px', top: (up ? b.top - h - 3 : b.bottom + 3) + scrollY + 'px'});
+  if (matchMedia('(hover:hover)').matches) $('nDropQ').focus({preventScroll: true});
+}
+function nDropDraw() {
+  const d = nDrop, el = $('nDropL'); if (!d || !el) return; const q = key(d.q.trim()), all1 = nDropAll(d.td.closest('table'), d.j), cur = key(nCellText(d.td));
+  d.items = [...(q ? [] : [{v: '', none: true}]), ...all1.filter(o => !q || key(o.v).includes(q)), ...(q && !all1.some(o => key(o.v) === q) ? [{v: d.q.trim(), add: true}] : [])];
+  d.hi = Math.min(d.hi, d.items.length - 1); if (q && d.hi < 0) d.hi = 0;
+  el.innerHTML = d.items.map((o, i) => { const c = o.c || ''; return `<div class="ndo${i === d.hi ? ' hi' : ''}"><button class="ndp" role="option" aria-selected="${key(o.v) === cur}" data-di="${i}">${o.add ? '<small>Add</small>' : ''}<span class="${c || !o.none ? '' : 'none'}" style="${c ? `background:${c};color:${ink(c)}` : ''}">${esc(o.v) || '&nbsp;'}</span></button>${o.none || o.add ? '' : `${o.used ? '' : `<button class="ndx" data-dx="${i}" title="Remove this choice" aria-label="Remove ${esc(o.v)}">x</button>`}<button class="ndc" data-dc="${i}" title="Color" aria-label="Color of ${esc(o.v)}" style="${c ? `background:${c}` : ''}"></button>`}</div>
+    ${d.pal === key(o.v) && !o.none && !o.add ? `<div class="ndpal"><button data-pc="" class="${c ? '' : 'on'} none" title="No color" aria-label="No color"></button>${N_PILLS.map(x => `<button data-pc="${x}" class="${x === c ? 'on' : ''}" style="background:${x}" aria-label="${x}"></button>`).join('')}<label title="Any color"><input type="color" id="nDropC" value="${c || '#888888'}"></label></div>` : ''}`; }).join('');
+  const hi = el.querySelector('.hi'); if (hi) hi.scrollIntoView({block: 'nearest'});
+}
+function nDropColor(c) { const d = nDrop; if (!d) return; nDropKeep(d, nDropAll(d.td.closest('table'), d.j).map(o => key(o.v) === d.pal ? {...o, c} : o)); }
 function nDropPick(i) {
-  const d = nDrop; if (!d || !d.items[i]) return;
-  const cell = Quill.find(d.td); if (!cell) return;
-  const at = nQ.getIndex(cell), len = nCellText(d.td).length;
-  nQ.deleteText(at, len, 'user'); nQ.insertText(at, d.items[i], 'user'); nQ.setSelection(at + d.items[i].length, 0, 'user');
-  nDropOff();
+  const d = nDrop, o = d && d.items[i]; if (!o) return; const cell = Quill.find(d.td); if (!cell) return nDropOff();
+  if (o.add) nDropKeep(d, [...nDropAll(d.td.closest('table'), d.j), {v: o.v, c: ''}]);
+  const at = nQ.getIndex(cell), len = cell.length() - 1; nDropOff(); nQ.history.cutoff();
+  if (nCellText(d.td) !== o.v) { if (len) nQ.deleteText(at, len, 'user'); if (o.v) nQ.insertText(at, o.v, 'user'); nQ.history.cutoff(); }
+  nQ.focus({preventScroll: true}); nQ.setSelection(at + o.v.length, 0, 'user'); nFxSoon();
 }
-function nDropKey(ev) {   // (before the editor's own keys)
-  if (!nDrop) return;
-  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); ev.stopImmediatePropagation(); const n = nDrop.items.length; nDrop.hi = nDrop.hi < 0 ? (ev.key === 'ArrowDown' ? 0 : n - 1) : (nDrop.hi + (ev.key === 'ArrowDown' ? 1 : n - 1)) % n; nDropCheck(nDrop.td); }
-  else if (ev.key === 'Enter' && !ev.shiftKey && nDrop.hi >= 0) { ev.preventDefault(); ev.stopImmediatePropagation(); nDropPick(nDrop.hi); }
-  else if (ev.key === 'Escape') { ev.stopImmediatePropagation(); nDropOff(); }
-}
+document.addEventListener('mousedown', ev => {
+  const m = ev.target.closest && ev.target.closest('#nDrop');
+  if (m) { if (ev.target.matches('input') || ev.target.closest('label')) return; ev.preventDefault(); const b = ev.target.closest('button'); if (!b || !nDrop) return; const D = b.dataset;
+    if (D.di) return nDropPick(+D.di);
+    if (D.dc) { const k = key(nDrop.items[+D.dc].v); nDrop.pal = nDrop.pal === k ? null : k; return nDropDraw(); }
+    if (D.dx) { const k = key(nDrop.items[+D.dx].v); nDropKeep(nDrop, nDropAll(nDrop.td.closest('table'), nDrop.j).filter(o => key(o.v) !== k)); return nDropDraw(); }
+    if (D.pc != null) { nDropColor(D.pc); nDrop.pal = null; return nDropDraw(); }
+    return; }
+  const td = !nHist && ev.button === 0 && ev.target.closest && ev.target.closest('#nEditor td'), was = nDrop && nDrop.td; nDropOff(); if (!td || page !== 'inp' || nTD || !nDropTd(td)) return;
+  if (ev.clientX > td.getBoundingClientRect().right - 36) { ev.preventDefault(); ev.stopPropagation(); if (was !== td) nDropOpen(td); }   // (the arrow: open, or shut)
+}, true);
+document.addEventListener('input', ev => { if (!nDrop) return; if (ev.target.id === 'nDropQ') { nDrop.q = ev.target.value; nDrop.hi = -1; nDropDraw(); } else if (ev.target.id === 'nDropC') nDropColor(ev.target.value); });
+document.addEventListener('keydown', ev => {
+  if (page !== 'inp' || !nQ) return;
+  if (!nDrop) { if (ev.altKey && ev.key === 'ArrowDown' && nQ.hasFocus()) { const h = nTblHere(); if (h && nDropTd(h.td)) { ev.preventDefault(); ev.stopImmediatePropagation(); nDropOpen(h.td); } } return; }
+  const n = nDrop.items.length;
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { nDrop.hi = nDrop.hi < 0 ? (ev.key === 'ArrowDown' ? 0 : n - 1) : (nDrop.hi + (ev.key === 'ArrowDown' ? 1 : n - 1)) % n; nDropDraw(); }
+  else if (ev.key === 'Enter') { if (nDrop.hi >= 0) nDropPick(nDrop.hi); }
+  else if (ev.key === 'Escape' || ev.key === 'Tab') { nDropOff(); nQ.focus({preventScroll: true}); }
+  else return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+}, true);
 
 /* --- the table bar's buttons --- */
 function nTblHere() { const r = nQ.getSelection(true), tb = nQ.getModule('table'), [t, , c] = tb ? tb.getTable(r) : []; return t && c ? {tb: t.domNode, td: c.domNode} : null; }
@@ -147,8 +186,8 @@ document.addEventListener('click', ev => {
   const h = nTblHere(); if (!h) return;
   if (x.dataset.k === 'drop') {
     const j = [...h.td.parentElement.children].indexOf(h.td), ks = [...nColKinds(h.tb)];
-    while (ks.length <= j) ks.push(''); ks[j] = ks[j] === 'drop' ? '' : 'drop'; nColKindsSet(h.tb, ks.map(k => k || ''));
-    flash(ks[j] ? `Column ${nColName(j)} is a dropdown now` : `Column ${nColName(j)} is an ordinary column again`);
+    while (ks.length <= j) ks.push(''); const on = nIsDrop(ks[j]), o = nDropO(ks[j]); ks[j] = o.length ? {k: on ? '' : 'drop', o} : on ? '' : 'drop'; nColKindsSet(h.tb, ks.map(k => k || ''));
+    flash(!on ? `Column ${nColName(j)} is a dropdown now` : `Column ${nColName(j)} is an ordinary column again`);
   } else if (x.dataset.k === 'total') nTotalRow(h.tb);
   nQ.focus(); nFxSoon();
 });
@@ -156,6 +195,5 @@ document.addEventListener('click', ev => {
 function nFxInit() {
   nFxCss();
   nQ.on('editor-change', nFxSoon);
-  nQ.root.addEventListener('keydown', nDropKey, true);
   addEventListener('resize', nFxSoon);
 }
