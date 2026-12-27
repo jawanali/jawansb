@@ -182,7 +182,7 @@ function nDrawNew() {
 function nPicsIn(files, s) { files.forEach((f, i) => nDrawIn(nPicOf(f), i ? undefined : s)); }
 document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('[data-act="ndraw"], [data-act="npicin"]'); if (!b || page !== 'inp' || !nQ || nDrawRo()) return;
-  if (b.dataset.act === 'ndraw') return nDrawNew(); const s = nDrawSpot(), i = Object.assign(document.createElement('input'), {type: 'file', accept: 'image/*', multiple: true}); i.onchange = () => nPicsIn(nPicFiles(i.files), s); i.click();
+  if (b.dataset.act === 'ndraw') return nOnNew() ? nNewThing('draw') : nDrawNew(); const s = nDrawSpot(), i = Object.assign(document.createElement('input'), {type: 'file', accept: 'image/*', multiple: true}); i.onchange = () => nPicsIn(nPicFiles(i.files), s); i.click();
 });
 function nDrawInit() {   // (once, with the editor)
   const up = nQ.getModule('uploader'); if (up) up.upload = (r, files) => { const l = nPicFiles(files); if (l.length) nPicsIn(l, nCellAt(r.index) ? {i: r.index} : undefined); };

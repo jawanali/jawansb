@@ -85,7 +85,7 @@ const nMade = new Set();   // ideas from this visit (on a phone, only these are 
 let nNewHi = -1, nDocT = 0;
 function nDocFrame() {   // (made once, in renderInp)
   return `<div id="nOut" hidden><div id="nRows"></div>
-    <div id="nNewW"><div class="nnew"><span id="nNewG"></span><span class="ndt"><i></i></span><textarea id="nNew" rows="1" placeholder="A new idea" autocomplete="off" enterkeyhint="done" aria-label="A new idea"></textarea></div>
+    <div id="nNewW"><div class="nnew"><span id="nNewG"></span><span class="ndt"><i></i></span><textarea id="nNew" rows="1" placeholder="A new idea" autocomplete="off" enterkeyhint="done" aria-label="A new idea"></textarea><span class="nnt"><button data-act="nnewt" title="A new table" aria-label="A new table">${N_ICON.table}<b>Table</b></button><button data-act="nnewd" title="A new drawing" aria-label="A new drawing">${N_ICON.draw}<b>Drawing</b></button></span></div>
     <div id="nNewS" hidden></div><p class="nnk" id="nNewK"></p></div></div>`;
 }
 function nDocRows() {
@@ -109,7 +109,7 @@ function nDocDraw() {   // rows are kept and only what changed is redrawn, so th
     if (r.t.id === 'new') { W.dataset.k = 'new'; if (W === at) at = at.nextElementSibling; else { const on = document.activeElement === $('nNew'); box.insertBefore(W, at); if (on) $('nNew').focus({preventScroll: true}); } return; }
     const n = X.count(r.t.id), lv = X.level(r.t.id), inside = r.t.id === nInId || r.t.id === nNewIn;
     const html = `${nGuides(r)}${nDotHtml(r, true)}<button class="norn" data-act="nopen" data-v="${r.t.id}">${esc(nTagName(r.t))}</button>
-      <span class="norm">${lv > 2 ? `<small>Level ${lv}</small>` : ''}${n ? `<small>${n}</small>` : ''}<button class="norw" data-act="nin" data-v="${r.t.id}" title="Write inside it" aria-label="Write inside ${esc(nTagName(r.t))}">${inside ? 'Done' : 'Write inside'}</button></span>`;
+      <span class="norm">${r.t.what && N_ICON[r.t.what] ? `<i class="nwhat" title="${r.t.what === 'table' ? 'Table' : 'Drawing'}">${N_ICON[r.t.what]}</i>` : ''}${lv > 2 ? `<small>Level ${lv}</small>` : ''}${n ? `<small>${n}</small>` : ''}<button class="norw" data-act="nin" data-v="${r.t.id}" title="Write inside it" aria-label="Write inside ${esc(nTagName(r.t))}">${inside ? 'Done' : 'Write inside'}</button></span>`;
     let el = have.get(r.key);
     if (!el) { el = document.createElement('div'); el.className = 'nor'; el.dataset.k = r.key; el.innerHTML = '<div class="norh ntrow" data-drop="tag" draggable="true"></div><div class="nori" hidden></div>'; }
     const h = el.firstElementChild; if (h.nHtml !== html) { h.innerHTML = html; h.nHtml = html; }
@@ -136,10 +136,30 @@ function nIdeaBack() {   // (a page that closed before its last ideas were saved
   if (nIdeaQ.size) nSoon(true);
 }
 const nBornAs = into => { const up = into && all.find(x => x.id === into), l = up ? nLevel(up) - 1 : 2; return up ? {parents: [into], ...(l > 2 ? {least: l} : {})} : {}; };   // (one level below the tag it's made in)
-function nIdea(name, into) {
-  const now = new Date().toISOString(), t = {id: qId('ng'), kind: 'note', tag: true, idea: true, is_public: false, title: name.replace(/\s+/g, ' ').trim(), created: now, updated: now, ...nBornAs(into)};
+function nIdea(name, into, x) {
+  const now = new Date().toISOString(), t = {id: qId('ng'), kind: 'note', tag: true, idea: true, is_public: false, title: name.replace(/\s+/g, ' ').trim(), created: now, updated: now, ...nBornAs(into), ...x};
   all.push(t); nMade.add(t.id); nIdeaQ.set(t.id, t); nIdeaKeep(); nSoon(); nWriteTick(); nSide(); nDocDraw(); return t;
 }
+// recordings, tables and drawings are named by their day and time until you name them (two in one minute: "... (2)")
+const nStamp = t => { const w = new Date(t || Date.now()); return w.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric'}) + ', ' + w.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); };
+const nFreeName = v => { let n = v, k = 2; while (nTagByName(n)) n = `${v} (${k++})`; return n; };
+// a new table or drawing: always a Level 2 (inside the tag the new line is in), titled with what's typed on the line, or the day and time; opened, ready to fill in
+function nNewThing(what) {
+  if (offline || nHist || nArch || !nQ) return; const c = nNewCtx(), v = $('nNew').value.replace(/\s+/g, ' ').trim(), t = nIdea(nFreeName(v || nStamp()), c, {what, least: undefined});
+  nNewClear(); if (c && !nDocOn()) nNewSit(t.id); nGoIn(t.id); if (nId !== t.id) return;
+  nQ.setSelection(nQ.getLength() - 1, 0, 'silent'); if (what === 'table') nTblNew(); else nDrawNew();
+}
+document.addEventListener('mousedown', ev => { if (ev.target.closest && ev.target.closest('.nnt')) ev.preventDefault(); });   // (what's typed on the line, and your place in it, stay)
+// the title at the top of an open idea, in the Dochub
+function nInName(v) {
+  const k = all.findIndex(x => x.id === nInId), t = all[k]; if (!t) return; v = v.replace(/\s+/g, ' ').trim(); if (!v || v === t.title) return;
+  const row = {...t, title: v}; if (t.title && !nTitleHad.has(t.id)) { nTitleHad.add(t.id); row.names = [...(t.names || []), {t: Date.now(), title: t.title}]; }
+  all[k] = row; if (nIdeaQ.has(t.id)) { nIdeaQ.set(t.id, row); nIdeaKeep(); } nTitles.set(t.id, v); nSoon(); nDocDraw(); nSide();
+}
+document.addEventListener('input', ev => { if (ev.target.id === 'nInT') nInName(ev.target.value); });
+const nInBack = () => { const i = $('nInT'), t = all.find(x => x.id === nInId); if (i && t) i.value = t.title || ''; };
+document.addEventListener('focusout', ev => { if (ev.target.id === 'nInT') nInBack(); });   // (left empty: it keeps the title it had)
+document.addEventListener('keydown', ev => { if (ev.target.id !== 'nInT' || ev.isComposing) return; if (ev.key === 'Enter' || (ev.key === 'Tab' && !ev.shiftKey)) { ev.preventDefault(); nInBack(); nQ.focus(); } else if (ev.key === 'Escape') { ev.preventDefault(); nInClose(); } });
 const nTagByName = v => { const q = key(v.replace(/\s+/g, ' ').trim()); return q ? nTags().find(t => key(nTagName(t)) === q) : null; };
 function nNewList() {
   const q = key($('nNew').value.replace(/\s+/g, ' ').trim()); if (q.length < 2) return [];
@@ -271,7 +291,7 @@ let nPaste = null;
 
 /* --- going inside an idea, right there in the Dochub: the writing page itself moves under it --- */
 function nInPark() { const e = $('nEdWrap'), h = $('nEdHome'); if (e && h && e.parentElement !== h.parentElement) h.after(e); e.hidden = true; document.querySelectorAll('#nRows .nori').forEach(x => { x.hidden = true; x.innerHTML = ''; }); }
-function nInHead() { const l = document.querySelector('#nRows .norl'), t = all.find(x => x.id === nInId); if (l && t) l.firstElementChild.innerHTML = `Inside <b>${esc(nTagName(t))}</b><small>Level ${nLevel(t) - 1}</small>`; }
+function nInHead() { const i = $('nInT'), t = all.find(x => x.id === nInId); if (i && t && document.activeElement !== i && i.value !== (t.title || '')) i.value = t.title || ''; }
 async function nInOpen(id) {
   if (!nDocOn()) return nav(nPath(id));
   if (nInId === id) { nQ.focus(); return; }
@@ -282,7 +302,7 @@ async function nInOpen(id) {
     nMade.add(id); nShut.forEach(s => { if (nUnderTag(s).has(id) && s !== id) nShut.delete(s); });
   }
   nInId = id; nDocDraw(); const el = row || [...$('nRows').children].find(x => x.dataset.v === id); if (!el) { nInId = null; return nav(nPath(id)); }
-  const box = el.lastElementChild; box.innerHTML = '<div class="norl"><span></span><button data-act="nopen" data-v="' + id + '">Open as a page</button><button data-act="ninx">Done (Esc)</button></div>'; box.hidden = false; box.appendChild($('nEdWrap')); $('nEdWrap').hidden = false; nInHead();
+  const box = el.lastElementChild; box.innerHTML = '<div class="norl"><input id="nInT" placeholder="Title" aria-label="Title" title="Change the title" autocomplete="off" enterkeyhint="done"><button data-act="nopen" data-v="' + id + '">Open as a page</button><button data-act="ninx">Done (Esc)</button></div>'; box.hidden = false; box.appendChild($('nEdWrap')); $('nEdWrap').hidden = false; nInHead();
   nId = id; nFresh = new Set(); nQ.enable(!offline); nViewBuild(); nQ.history.clear(); nSide(); nInfo(); nToolsNow();
   nQ.focus(); nQ.setSelection(nQ.getLength() - 1, 0, 'silent');
   const b = nQ.getBounds(nQ.getLength() - 1), y = nQ.container.getBoundingClientRect().top + b.top; if (y > innerHeight * .75 || y < 140) scrollTo(0, scrollY + y - innerHeight * .5);
@@ -450,6 +470,7 @@ document.addEventListener('click', async ev => {
   if (a === 'nfold') { nShut.has(v) ? nShut.delete(v) : nShut.add(v); try { localStorage.setItem('nShut', JSON.stringify([...nShut])); } catch (e) {} nSide(); nDocDraw(); }
   else if (a === 'nin') { if (b.closest('#nNewS')) { const t = all.find(x => x.id === v); if (t) nNewTake(t); } else if (v === nInId) nInClose(); else if (v === nNewIn) nNewOut(); else nInOpen(v); }
   else if (a === 'ninx') nInClose();
+  else if (a === 'nnewt') nNewThing('table'); else if (a === 'nnewd') nNewThing('draw');
   else if (a === 'ntabx') nTabX(v);
   else if (a === 'nsplit') nSplitOpen(v);
   else if (a === 'nsplitx') nSplitClose();

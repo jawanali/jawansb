@@ -338,8 +338,16 @@ function nToolsNow() {
   $('nStyle').value = f.header ? String(f.header) : '';
   const tb = nQ.getModule('table'), [t] = tb ? tb.getTable(r) : [null]; $('nTblBar').hidden = !t;
 }
+function nTblNew() {   // a table on a line of its own (never swallowing the line you're on)
+  const r = nQ.getSelection(true), tb = nQ.getModule('table'); if (tb.getTable(r)[0]) return;
+  const [ln, off] = nQ.getLine(r.index); let at = r.index;
+  if (ln && ln.length() > 1) { at = r.index - off + ln.length() - 1; nQ.insertText(at, '\n', 'user'); at += 1; nQ.formatLine(at, 1, {list: false, header: false, blockquote: false, indent: false}, 'user'); }
+  nQ.setSelection(at, 0, 'silent'); tb.insertTable(3, 3); nQ.setSelection(at, 0, 'silent');
+}
+const nOnNew = () => nIdeas() && document.activeElement === $('nNew');   // (on the new line of a Level 3 or more: what's put there is a Level 2)
 document.addEventListener('click', ev => {
   const x = ev.target.closest('[data-act="nfmt"]'); if (!x || page !== 'inp' || !nQ || nHist) return;
+  if (x.dataset.v === 'table' && nOnNew()) return nNewThing('table');
   const v = x.dataset.v, k = x.dataset.k, r = nQ.getSelection(true), f = nQ.getFormat(r), tb = nQ.getModule('table');
   if (['bold', 'italic', 'underline', 'strike'].includes(v)) nQ.format(v, !f[v], 'user');
   else if (v === 'list') nQ.format('list', f.list === k ? false : k, 'user');
@@ -347,12 +355,7 @@ document.addEventListener('click', ev => {
   else if (v === 'indent') nQ.format('indent', k, 'user');
   else if (v === 'link') { if (f.link) nQ.format('link', false, 'user'); else { const u = prompt('Link to'); if (u) { if (!r.length) { nQ.insertText(r.index, u, {link: u}, 'user'); } else nQ.format('link', /^[a-z]+:/i.test(u) ? u : 'https://' + u, 'user'); } } }
   else if (v === 'clean') { if (r.length) nQ.removeFormat(r.index, r.length, 'user'); else nQ.formatLine(r.index, 1, {header: false, list: false, blockquote: false, indent: false}, 'user'); }
-  else if (v === 'table') {   // a table on a line of its own (never swallowing the line you're on)
-    if (tb.getTable(r)[0]) return;
-    const [ln, off] = nQ.getLine(r.index); let at = r.index;
-    if (ln && ln.length() > 1) { at = r.index - off + ln.length() - 1; nQ.insertText(at, '\n', 'user'); at += 1; nQ.formatLine(at, 1, {list: false, header: false, blockquote: false, indent: false}, 'user'); }
-    nQ.setSelection(at, 0, 'silent'); tb.insertTable(3, 3); nQ.setSelection(at, 0, 'silent');
-  }
+  else if (v === 'table') nTblNew();
   else if (v === 'trow') k === 'above' ? tb.insertRowAbove() : tb.insertRowBelow();
   else if (v === 'tcol') k === 'left' ? tb.insertColumnLeft() : tb.insertColumnRight();
   else if (v === 'tdel') k === 'row' ? tb.deleteRow() : k === 'col' ? tb.deleteColumn() : tb.deleteTable();

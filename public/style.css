@@ -1725,7 +1725,7 @@ html.pane .wrap{padding:0}
 .norh:hover .norw,.norw:focus-visible,.nor.in .norw{opacity:1}.norw:hover{color:#fff;border-color:#777}
 /* inside an idea: its own box, in its color, everything else steps back */
 .nori{margin:2px 0 18px calc(var(--d) * 26px + 9px);border-left:3px solid var(--tc);background:color-mix(in srgb,var(--tc) 9%,#1a1a1a);padding:10px 18px 14px}
-.norl{display:flex;align-items:center;gap:4px;margin-bottom:8px;color:#9a9a9a;font-size:12px}.norl span{flex:1;min-width:0}.norl b{color:color-mix(in srgb,var(--tc) 45%,#fff);font-weight:600}.norl small{margin-left:8px;color:#6a6a6a;font-size:12px}
+.norl{display:flex;align-items:center;gap:4px;margin-bottom:8px;color:#9a9a9a;font-size:12px}
 .nori #nEditor .ql-editor{min-height:64px;padding-bottom:0}
 #nOut.inon .nor:not(.in) .norh,#nOut.inon .nnew{opacity:.45}#nOut.inon .nor:not(.in) .norh:hover,#nOut.inon .nnew:focus-within{opacity:1}
 .nori .ngrip{left:-16px}
@@ -1804,3 +1804,9 @@ html.qtdrag,html.qtdrag *{cursor:grabbing!important}html.qtdrag .qtmel .qtme{opa
 #nDwB label{margin:0}.ndpal label{margin:0}
 #nTagHead button[data-act=nrefall]{opacity:1;color:#8a8a8a}#nTagHead button[data-act=nrefall]:hover{color:var(--ink)}
 body:has(#nDw) #nMic:not(.on){display:none}
+/* the Dochub's new line: a new table, a new drawing; and the title of what's open */
+.nnt{display:flex;align-items:center;gap:4px;align-self:center;flex:none}.nnt button{display:flex;align-items:center;gap:6px;background:none;border:1px solid #333;margin:0;padding:4px 9px;color:#9a9a9a;font:12px system-ui,-apple-system,sans-serif;text-transform:none;letter-spacing:0;cursor:pointer}.nnt button:hover,.nnt button:focus-visible{color:#fff;border-color:#777}.nnt b{font-weight:400}
+#nNewW.over .nnt button{border-color:transparent}
+.norm .nwhat{display:flex;flex:none;width:auto;height:auto;color:#6a6a6a}.nwhat svg{width:15px;height:15px;flex:none}
+.norl #nInT{flex:1;min-width:0;background:none;border:0;border-bottom:1px solid transparent;margin:0 8px 0 0;padding:4px 0;color:color-mix(in srgb,var(--tc) 45%,#fff);font:600 16px system-ui,-apple-system,sans-serif}.norl #nInT:hover{border-color:#444}.norl #nInT:focus{outline:none;border-color:#888}
+@media (max-width:700px){.nnt b{display:none}.nnt button{padding:9px 11px}.norl{flex-wrap:wrap}.norl #nInT{flex:1 0 100%;margin:0}}

@@ -36,6 +36,9 @@ function nSnipPos(n) {
   c.forEach(o => { const str = typeof o.insert === 'string' ? o.insert : null, len = str ? str.length : 1, tbl = o.attributes && o.attributes.table;
     if (str) for (let k = 0; k < len; k++) if (str[k] === '\n') { const nl = at + k; if (tbl) { const l = tb[tb.length - 1]; if (l && l[1] === ls - 1) l[1] = nl; else tb.push([ls, nl]); } ls = nl + 1; }
     at += len; });
+  const own = tb.length ? nSnips().filter(s => s.tb && !p.has(s.id)) : [];   // a table with no words in it has nothing to carry the passage's mark: found by its rows
+  if (own.length) { const rows = tb.map(() => new Set()); let a = 0; c.forEach(o => { const id = o.attributes && o.attributes.table, len = typeof o.insert === 'string' ? o.insert.length : 1; if (id) { const k = tb.findIndex(([ts, te]) => a >= ts && a <= te); if (k >= 0) rows[k].add(id); } a += len; });
+    own.forEach(s => { const k = rows.findIndex(r => s.tb.some(id => r.has(id))); if (k >= 0) p.set(s.id, [tb[k][0], tb[k][1] + 1]); }); }
   if (tb.length) p.forEach(r => tb.forEach(([ts, te]) => { if (r[0] > ts && r[0] <= te) r[0] = ts; if (r[1] > ts && r[1] <= te + 1) r[1] = te + 1; }));
   // a whole voice memo that was tagged: the passage starts at its player
   const mp = new Map(); let mi = 0; c.forEach(o => { if (o.insert && o.insert.nmemo) mp.set(o.insert.nmemo.id, mi); mi += typeof o.insert === 'string' ? o.insert.length : 1; });
@@ -213,6 +216,12 @@ function nViewRange(i, len) {
 }
 // an edit on a tag's page is the same edit in the Dochub (returns the Dochub's change, already applied to it);
 // new writing goes to the end of the Dochub. (Each change is kept with its time, so the history is there to the minute.)
+const nTbDue = new Set();
+function nTblKeep(s) {   // a passage that's an empty table remembers its rows, so it stays on its page (see nSnipPos)
+  if (s.kid || s.own || s.inSrc || !s.len) return; const sn = all.find(x => x.id === s.snip); if (!sn) return;
+  const ops = nDoc.slice(s.a, s.a + s.len).ops, rows = [...new Set(ops.map(o => o.attributes && o.attributes.table).filter(Boolean))]; if (!rows.length || (!sn.tb && ops.some(o => o.attributes && String(o.attributes.snip || '').split(' ').includes(sn.id)))) return;
+  if (JSON.stringify(rows) !== JSON.stringify(sn.tb)) { sn.tb = rows; nTbDue.add(sn.id); nPosMemo.delete(nDoc.ops); }
+}
 function nViewChange(d, old) {
   const V = nView; if (!V) return null;
   const D = nDelta(), touched = new Set(); let p = 0, total = new D(), own = false;
@@ -233,7 +242,7 @@ function nViewChange(d, old) {
           o.insert.split('\n').forEach((x, k, l) => { if (x) put = put.insert(x, {...a, snip: mark}); if (k < l.length - 1) put = put.insert('\n', Object.keys(a).length ? a : undefined); }); });
         const grow = (nt[1] - nt[0]) - (ot[1] - ot[0]);
         const ha = s.a + ot[0] - s.vs; hub(new D().retain(ha).concat(nDoc.slice(ha, ha + ot[1] - ot[0]).diff(put)), s);   // (only what's different: the cells that stay keep the time they were written)
-        s.len += grow; V.segs.forEach(x => { if (x !== s && x.vs >= ot[1]) x.vs += grow; });
+        s.len += grow; V.segs.forEach(x => { if (x !== s && x.vs >= ot[1]) x.vs += grow; }); nTblKeep(s);
         return total.ops.length ? total : null;
       }
     }
@@ -294,6 +303,7 @@ function nViewChange(d, old) {
   });
   if (touched.size) setTimeout(() => touched.forEach(s => { let i = s.vs;   // (marks what was just typed, so it can be hovered too)
     nQ.getContents(s.vs, s.len).ops.forEach(o => { const l = typeof o.insert === 'string' ? o.insert.length : 1; if (!(o.attributes && o.attributes.snip)) nQ.formatText(i, l, 'snip', s.snip, 'silent'); i += l; }); }));
+  if (d.ops.some(o => o.delete != null || (o.attributes && o.attributes.table))) V.segs.forEach(nTblKeep); else touched.forEach(nTblKeep);
   if (own) { nDirty = true; nSoon(); }
   nGapScan();
   return total.ops.length ? total : null;

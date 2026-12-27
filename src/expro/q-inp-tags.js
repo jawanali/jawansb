@@ -251,9 +251,9 @@ function nSnipSync() {
       const text = nDocText({cur: s.cur}); if (text === s.text && !nOwnDirty.has(s.id)) return null;
       nOwnDirty.delete(s.id); return {...s, text, gone: undefined, versions: text === s.text ? s.versions : [...(s.versions || []), {t: Date.now(), text}]};
     }
-    const text = found.get(s.id) || '', gone = !found.has(s.id);
-    if (text === s.text && !!s.gone === gone) return null;
-    return {...s, text: gone ? s.text : text, gone: gone || undefined, versions: gone ? s.versions : [...(s.versions || []), {t: Date.now(), text}]};
+    const text = found.get(s.id) || '', gone = !found.has(s.id) && !(s.tb && nSnipPos({cur: nDoc.ops}).has(s.id)), rows = nTbDue.delete(s.id);
+    if (text === s.text && !!s.gone === gone && !rows) return null;
+    return {...s, text: gone ? s.text : text, gone: gone || undefined, versions: gone || (rows && text === s.text) ? s.versions : [...(s.versions || []), {t: Date.now(), text}]};
   }).filter(Boolean);
 }
 // a passage's words, as a document of their own

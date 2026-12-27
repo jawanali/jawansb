@@ -360,7 +360,7 @@ async function nMemoPut(m) {
     nRebuild(); nSide();
   }
   else {   // anywhere else: a new Level 2 named by its day and time, with the recording and its words inside
-    const w = new Date(m.created || Date.now()), t = nIdea(w.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric'}) + ', ' + w.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}));
+    const t = nIdea(nFreeName(nStamp(m.created)));
     const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, tags: [t.id], memo: m.id, created: new Date().toISOString(), text: nDocText({cur: nDoc.slice(at + 1, at + body.length()).ops}), versions: []};
     await nUpsert([t, s]); nHubApply(nSnipDelta(nDoc, at + 1, body.length() - 2, s.id)); if (nId === N_HUB && nQ && !nHist) nWinShow(nWinTail()); nSide();
   }
