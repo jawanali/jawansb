@@ -28,6 +28,7 @@ function qTypePreview(s) {
 }
 function qTypePrevDraw() { const s = qTop(), el = $('qtPrev'); if (!s || s.t !== 'type' || !el) return; qTypeRead(s); el.innerHTML = qTypePreview(s); const c = document.querySelector('#qSheet .qprev'), col = qTypeColorNow(s);
   if (c) { c.textContent = s.name.trim() || 'Type'; c.style.background = col; c.style.color = ink(col); }
+  document.querySelectorAll('#qSheet .qtme').forEach(m => { m.querySelector('span').textContent = s.name.trim() || 'New type'; m.style.background = col; m.style.color = ink(col); });
   if ($('qtColor') && !s.color) $('qtColor').value = col; }   // (the automatic color comes from the name, so it follows as you type)
 function qSheetClose(result) {
   const s = qStack.pop(); qSheetDraw();
@@ -43,18 +44,56 @@ function qTypeOpen(id, back, preset = {}) {
     fields: t ? (t.fields || []).map(f => ({...f, options: [...(f.options || [])]})) : [], pub: t ? (t.pub == null ? '' : t.pub ? 'y' : 'n') : '', gcal: t ? t.gcal || '' : '', drain: t ? !!t.drain : false, rep: t && t.repeat ? t.repeat.per : '', n: t && t.repeat ? t.repeat.n : 1, games: t ? [...(t.games || [])] : [], back});
   qSheetDraw(); setTimeout(() => { const i = $('qtName'); if (i && !i.value) i.focus(); });
 }
+/* --- where a type goes: your types as a tree in their own colors. Yours is the outlined one: drag it onto the type it belongs
+       in (or tap that type). Holding it over a folded type opens it. --- */
+const qPutShut = new Set(), qCanAlso = (t, x) => !x.archived && qCanPlace(t, x.id) && !qKids(x.id).some(k => key(k.name) === key(t.name));
+function qPutTree(s, bad) {
+  const t = qGet(s.id), c = qTypeColorNow(s), me = `<li class="qtmel"><span class="chip big qtme" style="background:${c};color:${ink(c)}"><i aria-hidden="true"></i><span>${esc(s.name.trim() || 'New type')}</span></span></li>`;
+  const up = new Set(qGet(s.parent) ? qChain(qGet(s.parent)).map(x => x.id) : []);
+  const li = x => { const ks = qKids(x.id).filter(k => !bad.has(k.id) && (!k.archived || up.has(k.id))), here = s.parent === x.id, open = here || !qPutShut.has(x.id), no = s.more && !qCanAlso(t, x);
+    return `<li data-n="${esc(key(x.name))}"><span class="qtpr"><button class="chip${no ? ' qfade' : ''}" style="${qChipStyle(x)}" data-act="qtin" data-v="${x.id}">${esc(x.name)}</button>${ks.length ? `<button class="qtpf" data-act="qtfold" data-v="${x.id}" aria-expanded="${open}" aria-label="${open ? 'Fold' : 'Open'} ${esc(x.name)}">${open ? '-' : '+' + ks.length}</button>` : ''}</span>${(ks.length && open) || here ? `<ul>${here ? me : ''}${open ? ks.map(li).join('') : ''}</ul>` : ''}</li>`; };
+  const tops = qKids(null).filter(x => !bad.has(x.id) && !x.archived);
+  return `<div class="qtput${s.more ? ' more' : ''}">${qTypes().length > 12 ? '<input id="qtFind" placeholder="Find a type" autocomplete="off">' : ''}<div class="qtpt" id="qtPT"><ul class="qtr">${s.parent ? `<li class="qtp1"><button class="qtp0" data-act="qtin" data-v="">On its own (a Type 1)</button></li>` : me}${tops.map(li).join('')}</ul></div></div>`;
+}
+function qPutDraw(s) {   // (the sheet again, with nothing scrolling away)
+  const ov = document.querySelector('#qSheet .qov'), pt = $('qtPT'), y = ov ? ov.scrollTop : 0, z = pt ? pt.scrollTop : 0, f = $('qtFind') ? $('qtFind').value : ''; qTypeRead(s); qSheetDraw();
+  const o2 = document.querySelector('#qSheet .qov'); if (o2) o2.scrollTop = y; if ($('qtPT')) $('qtPT').scrollTop = z; if (f && $('qtFind')) { $('qtFind').value = f; qPutFind(); }
+}
+function qPutIn(s, id) {   // it goes in here (or, adding a place, in here as well)
+  if (s.more) { const t = qGet(s.id), x = qGet(id); if (!t || !x || !qCanAlso(t, x)) return flash('It can\'t go there'); s.more = false; qTypeRead(s); return qPlaceAdd(t, id).then(() => qPutDraw(s)); }
+  s.parent = id; qPutShut.delete(id); qPutDraw(s); const m = document.querySelector('#qSheet .qtme'), pt = $('qtPT'); if (m && pt) { const a = m.getBoundingClientRect(), b = pt.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) pt.scrollTop += a.top - b.top - b.height / 2; m.classList.add('qtland'); }
+}
+function qPutFind() {
+  const q = key($('qtFind').value.trim()); document.querySelectorAll('#qtPT li[data-n]').forEach(li => { li.hidden = !!q && !li.dataset.n.includes(q) && ![...li.querySelectorAll('li[data-n]')].some(x => x.dataset.n.includes(q)) && !(li.parentElement.closest('li[data-n]') || {dataset: {n: ''}}).dataset.n.includes(q); });
+}
+let qPutD = null;   // the drag: {s, el (what follows the pointer), over, x, y}
+document.addEventListener('pointerdown', ev => {
+  const m = ev.button === 0 && ev.target.closest && ev.target.closest('.qtme'), s = m && qTop(); if (!s || s.t !== 'type') return; ev.preventDefault(); if (document.activeElement) document.activeElement.blur();
+  const r = m.getBoundingClientRect(), D = qPutD = {s, el: null, over: null, x: ev.clientX, y: ev.clientY, hold: 0, raf: 0};
+  const over = () => { const e = document.elementFromPoint(D.x, D.y), row = e && e.closest('#qtPT [data-act="qtin"], #qtPT .qtpr'), b = row && (row.matches('[data-act]') ? row : row.querySelector('[data-act="qtin"]')), n = b || null; if (n === D.over) return;
+    if (D.over && D.over.isConnected) D.over.classList.remove('qtover'); D.over = n; clearTimeout(D.hold); if (!n) return; n.classList.add('qtover'); const id = n.dataset.v;
+    if (id && qPutShut.has(id)) D.hold = setTimeout(() => { qPutShut.delete(id); const f = $('qtPT').scrollTop; qPutDraw(s); $('qtPT').scrollTop = f; D.over = null; over(); }, 450); };
+  const tick = () => { const p = $('qtPT'); if (!D.el || !p) return; const b = p.getBoundingClientRect(), k = D.y < b.top + 34 ? D.y - b.top - 34 : D.y > b.bottom - 34 ? D.y - b.bottom + 34 : 0; if (k && D.x > b.left && D.x < b.right) { p.scrollTop += Math.max(-14, Math.min(14, k / 3)); over(); } D.raf = requestAnimationFrame(tick); };
+  const mv = e => { D.x = e.clientX; D.y = e.clientY;
+    if (!D.el) { if (Math.hypot(D.x - ev.clientX, D.y - ev.clientY) < 5) return; D.el = document.body.appendChild(m.cloneNode(true)); D.el.classList.add('qtfly'); document.documentElement.classList.add('qtdrag'); tick(); }
+    D.el.style.transform = `translate(${D.x - (ev.clientX - r.left)}px, ${D.y - (ev.clientY - r.top)}px)`; over(); };
+  const end = e => { removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); removeEventListener('keydown', esc1, true); clearTimeout(D.hold); cancelAnimationFrame(D.raf); qPutD = null; document.documentElement.classList.remove('qtdrag');
+    const to = D.over; if (to) to.classList.remove('qtover'); if (D.el) D.el.remove(); if (D.el && to && e.type === 'pointerup') qPutIn(s, to.dataset.v); };
+  const esc1 = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); end(e); } };
+  addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end); addEventListener('keydown', esc1, true);
+});
+document.addEventListener('input', ev => { if (ev.target.id === 'qtFind') qPutFind(); });
 function qTypeColorNow(s) {   // the color it will have: your pick, or what it gets automatically
   if (s.color) return s.color;
   const p = qGet(s.parent); return p ? qDarker(qColor(p)) : auto('types' + (s.name.trim() || 'New type'));
 }
 function qTypeHtml(s) {
   const t = qGet(s.id), bad = t ? qUnder(t.id) : new Set(), c = qTypeColorNow(s);
-  const opts = (p, d) => qKids(p).filter(x => !bad.has(x.id)).map(x => `<option value="${x.id}"${s.parent === x.id ? ' selected' : ''}>${'  '.repeat(d)}${esc(x.name)}</option>${opts(x.id, d + 1)}`).join('');
   const lvl = qGet(s.parent) ? qChain(qGet(s.parent)).length + 1 : 1, inherited = qGet(s.parent) ? qChain(qGet(s.parent)).flatMap(x => (x.fields || []).map(f => `${esc(f.name)} <small>(${esc(x.name)})</small>`)) : [];
   const others = qTypes().filter(x => x.id !== s.id);
   return `<h2>${t ? 'Type settings' : 'New type'} <small class="mute">level ${lvl}</small></h2>
     <label>Name</label><input id="qtName" value="${esc(s.name)}" autocomplete="off">
-    <label>Inside</label><select id="qtParent"><option value="">Nothing (a Type 1)</option>${opts(null, 0)}</select>
+    <label>${s.more ? 'Also put it in' : 'Where it goes'}</label>${qPutTree(s, bad)}
     ${t ? qPlacesHtml(t) : ''}
     <label>Color</label>
     <div class="qcolor"><span class="chip qprev" style="background:${c};color:${ink(c)}">${esc(s.name || 'Type')}</span>
@@ -82,9 +121,9 @@ function qTypeHtml(s) {
 }
 // a type in more than one place: where else it is, and one more place to put it
 function qPlacesHtml(t) {
-  const others = qSame(t).filter(x => x.id !== t.id), can = qTypes().filter(x => !x.archived && qCanPlace(t, x.id) && !qKids(x.id).some(k => key(k.name) === key(t.name))).sort((a, b) => qPath(a).localeCompare(qPath(b)));
+  const others = qSame(t).filter(x => x.id !== t.id), can = qTypes().filter(x => qCanAlso(t, x));
   return `<label>Also in</label>${others.length ? `<div class="qchips">${others.map(x => `<button class="chip" style="${qChipStyle(x)}" data-act="qtgoto" data-v="${x.id}">${esc(qWhere(x))}</button>`).join('')}<button class="link" data-act="qtsplit">Make this one separate</button></div>` : ''}
-    ${can.length ? `<div class="qrowin"><select id="qtPlace"><option value="">${others.length ? 'Add another place...' : 'Nowhere else. Add a place...'}</option>${can.map(x => `<option value="${x.id}">${esc(qPath(x))}</option>`).join('')}</select></div>` : ''}`;
+    ${can.length ? `<button class="link" data-act="qtmore">${qTop() && qTop().more ? 'Never mind' : others.length ? '+ Another place' : '+ A second place'}</button>` : ''}`;
 }
 // put a type in one more place (what it asks for and its settings stay shared)
 async function qPlaceAdd(t, parent) {
@@ -95,7 +134,7 @@ async function qPlaceAdd(t, parent) {
 }
 function qTypeRead(s) {   // what's typed in the sheet right now
   if (!$('qtName')) return;
-  s.name = $('qtName').value; s.parent = $('qtParent').value; s.pub = $('qtPub').value; if ($('qtGcal')) s.gcal = $('qtGcal').value; s.drain = $('qtDrain').checked; s.rep = $('qtRep').value; if ($('qtN')) s.n = Math.max(1, +$('qtN').value || 1);
+  s.name = $('qtName').value; s.pub = $('qtPub').value; if ($('qtGcal')) s.gcal = $('qtGcal').value; s.drain = $('qtDrain').checked; s.rep = $('qtRep').value; if ($('qtN')) s.n = Math.max(1, +$('qtN').value || 1);
   document.querySelectorAll('[data-qf]').forEach(x => { const f = s.fields[+x.dataset.qf], k = x.dataset.k; if (!f) return; f[k] = k === 'options' ? qOptRead(x.value) : x.value; });
 }
 async function qTypeSave(s) {
@@ -142,6 +181,9 @@ document.addEventListener('click', ev => {
   if (s.t === 'type') qTypeRead(s); else qGameRead(s);
   if (a === 'qsx') return qSheetClose();
   if (s.t === 'game') { qGameClick(a, v, s); return; }
+  if (a === 'qtin') return qPutIn(s, v);
+  if (a === 'qtfold') { qPutShut.has(v) ? qPutShut.delete(v) : qPutShut.add(v); return qPutDraw(s); }
+  if (a === 'qtmore') { s.more = !s.more; return qPutDraw(s); }
   if (a === 'qtauto') { s.color = null; }
   else if (a === 'qtfrom') { s.color = v; }
   else if (a === 'qfadd') { s.fields.push({id: qId('f'), name: '', kind: 'text'}); }
@@ -163,9 +205,7 @@ document.addEventListener('change', ev => {
   const s = qTop(); if (!s || !ev.target.closest('#qSheet')) return;
   if (ev.target.id === 'qtColor') { qTypeRead(s); s.color = ev.target.value; qSheetDraw(); }
   else if (ev.target.dataset.k === 'kind') { qTypeRead(s); qSheetDraw(); }
-  else if (ev.target.id === 'qtParent') { qTypeRead(s); qSheetDraw(); }
   else if (ev.target.id === 'qtRep') { qTypeRead(s); qSheetDraw(); }
-  else if (ev.target.id === 'qtPlace' && ev.target.value) { const p = ev.target.value; qTypeRead(s); qPlaceAdd(qGet(s.id), p).then(() => qSheetDraw()); }
   else if (ev.target.id === 'qtGame' && ev.target.value) { qTypeRead(s); s.games.push(ev.target.value); qSheetDraw(); }
 });
 // the color picker: the sample chip follows while you drag

@@ -1564,7 +1564,7 @@ div.qenrow{display:flex}div.qenrow>input{flex:1}
 [data-ty]{-webkit-touch-callout:none}@media (pointer:coarse){[data-ty]{user-select:none;-webkit-user-select:none}#qMenu button{padding:12px 14px}}
 /* --- the top: a new quest, and the types used last --- */
 .qtop{align-items:center;flex-wrap:wrap}.qtop .qlogbtn{padding:13px 26px}
-.qrecent{display:flex;flex-wrap:wrap;gap:6px;min-width:0}.qrecent .qhov>.chip{margin:0;border:0;font:inherit;font-size:13px;font-weight:600;padding:6px 12px;cursor:pointer}
+.qrecent{display:flex;flex-wrap:wrap;gap:6px;min-width:0}.qrecent .qhov>.chip,.qrecent>.chip{margin:0;border:0;font:inherit;font-size:13px;font-weight:600;padding:6px 12px;cursor:pointer}
 .qtop2{margin-left:auto;display:flex;gap:14px}.qtop2 .link{padding:4px 6px;font-size:13px}
 /* --- the quest form --- */
 .qft{margin:10px 0 4px}.qft>li.qpk,.qft>#qPkL>li{padding-left:0}
@@ -1761,3 +1761,20 @@ html.pane .wrap{padding:0}
   .norw{opacity:1}#nOut{padding-bottom:30vh}.norn,#nNew{font-size:18px}
   .nori{padding:10px 12px}
 }
+/* EXPRO: where a type goes (drag it into the tree) */
+.qtput{border:1px solid var(--line);background:color-mix(in srgb,var(--ink) 3%,transparent)}.qtput #qtFind{border:0;border-bottom:1px solid var(--line);width:100%;margin:0;background:none}
+.qtput.more{border-style:dashed;border-color:var(--ink)}
+.qtpt{max-height:min(420px,52vh);overflow:auto;padding:10px 12px;overscroll-behavior:contain}
+.qtpr{display:flex;align-items:center;gap:4px}.qtpf{background:none;border:0;color:var(--mute);font:inherit;font-size:12px;min-width:26px;height:26px;padding:0 6px;cursor:pointer}.qtpf:hover{color:var(--ink)}
+.qtp0{width:100%;text-align:left;background:none;border:1px dashed var(--line);color:var(--mute);font:inherit;font-size:12px;padding:6px 10px;cursor:pointer}.qtp0:hover{color:var(--ink);border-color:var(--ink)}
+.qtr .chip.qtme{font-size:14px;padding:5px 12px 5px 8px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;display:inline-flex;align-items:center;gap:8px;margin:3px 2px;max-width:calc(100% - 4px);box-sizing:border-box}
+.qtme i{width:8px;height:14px;flex:none;opacity:.7;background:radial-gradient(circle,currentColor 1.2px,transparent 1.6px) 0 0/4px 5px}
+.chip.qtfly{position:fixed;left:0;top:0;z-index:99;margin:0!important;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.4);font-size:14px;font-weight:700;padding:5px 12px 5px 8px;display:inline-flex;align-items:center;gap:8px;border:0}
+html.qtdrag,html.qtdrag *{cursor:grabbing!important}html.qtdrag .qtmel .qtme{opacity:.35}
+.qtput .qtover{outline:2px solid var(--ink);outline-offset:2px}.qtput .qtp0.qtover{border-style:solid;color:var(--ink)}
+.qtland{animation:qtland .35s ease-out}@keyframes qtland{from{transform:scale(1.12)}}
+/* EXPRO: beside + NEW QUEST */
+.qtop{position:relative}.qrecent>.chip.on{outline:2px solid var(--ink);outline-offset:2px}
+.qkseg{display:inline-flex;border:1px solid var(--line);flex:none}.qkseg button{background:none;border:0;border-left:1px solid var(--line);color:var(--mute);font:inherit;font-size:11px;padding:6px 9px;cursor:pointer;white-space:nowrap}.qkseg button:first-child{border-left:0}
+.qkseg button:hover{color:var(--ink)}.qkseg button.on{background:var(--panel);color:var(--ink);font-weight:700}
+.qkpop{position:absolute;z-index:14;background:var(--panel);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.3);padding:12px 16px 12px 14px;max-height:min(480px,65vh);max-width:100%;overflow:auto;box-sizing:border-box}

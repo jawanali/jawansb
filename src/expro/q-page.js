@@ -27,21 +27,61 @@ function qNumsHtml() {
     return `<div><small>${n.toUpperCase()}</small><b>${s.exp > 0 ? '+' : ''}${s.exp.toLocaleString()}</b><span>EXP</span><b>${q ? q.toFixed(2) : '-'}</b><span>QUALITY OF LIFE</span>${a === b ? (off ? '<b>Off</b><span>DAY OFF</span>' : '') : `<b>${off}</b><span>DAY${off === 1 ? '' : 'S'} OFF</span>`}</div>`; }).join('')}</div>`;
 }
 
+/* --- beside + NEW QUEST: quests one tap away, picked one of three ways (the switch next to them, kept with your account):
+   TYPES: your Type 1s; tap one and its whole tree opens, tap what you're doing.
+   MOST LOGGED: what you've logged the most in the last 3 months.
+   RIGHT NOW: what you usually do around this time of day. Every quest with a time counts, more the closer it was to now, the more
+   recent it is, and if it was the same kind of day (weekday or weekend, a bit more for the same weekday). What you've already
+   done today as often as you usually do steps back. --- */
+const Q_QUICK = [['types', 'Types'], ['most', 'Most logged'], ['now', 'Right now']], Q_QUICKN = 7;
+let qQuickOpen = null;   // (TYPES: the Type 1 whose tree is open)
+const qQuickMode = () => { const m = qCfg().quick; return Q_QUICK.some(x => x[0] === m) ? m : 'now'; };
+const qQuickOne = t => qSame(t)[0] || t;   // (a type in several places counts once)
+function qQuickRank(score) {
+  const m = new Map(); qLogs().forEach(l => { const t = qGet(l.type), v = t && !t.archived && ['done', 'running'].includes(qStateOf(l)) ? score(l) : 0; if (!v) return; const k = qQuickOne(t).id, x = m.get(k) || {t, v: 0, at: ''}; x.v += v; if ((l.start || l.logged || '') > x.at) { x.at = l.start || l.logged || ''; x.t = t; } m.set(k, x); });
+  return [...m.values()].sort((a, b) => b.v - a.v || b.at.localeCompare(a.at));
+}
+const qQuickMost = () => { const from = qShift(qToday(), -90), l = qQuickRank(x => x.day >= from ? 1 : 0); return (l.length ? l : qQuickRank(() => 1)).slice(0, Q_QUICKN).map(x => x.t); };
+function qQuickNow() {
+  const now = new Date(), at = qMin(now.toISOString()), today = qToday(), wd = k => new Date(k + 'T12:00').getDay(), w0 = wd(today), end = k => k === 0 || k === 6, days = new Map(), did = new Map();
+  qLogs().forEach(l => { const t = qGet(l.type); if (!t || !['done', 'running'].includes(qStateOf(l))) return; const k = qQuickOne(t).id; if (l.day === today) did.set(k, (did.get(k) || 0) + 1); else { const d = days.get(k) || new Map(); d.set(l.day, (d.get(l.day) || 0) + 1); days.set(k, d); } });
+  const l = qQuickRank(x => { if (!x.start || x.dateOnly || x.day >= today) return 0; const off = Math.abs(qMin(x.start) - at), gap = Math.min(off, 1440 - off), ago = (Date.parse(today) - Date.parse(x.day)) / 864e5, w = wd(x.day);
+    return gap > 210 ? 0 : Math.exp(-(gap * gap) / (2 * 75 * 75)) * Math.pow(.5, ago / 45) * (w === w0 ? 1.4 : end(w) === end(w0) ? 1 : .5); });
+  l.forEach(x => { const k = qQuickOne(x.t).id, d = days.get(k), usual = d ? Math.max(1, Math.round([...d.values()].reduce((a, b) => a + b, 0) / d.size)) : 1; if ((did.get(k) || 0) >= usual) x.v *= .15; });
+  const top = l.sort((a, b) => b.v - a.v), out = top.filter(x => x.v > .05 && x.v > top[0].v * .04).slice(0, Q_QUICKN).map(x => x.t);
+  return out.length ? out : qQuickMost();
+}
+function qQuickHtml() {
+  const m = qQuickMode(), tops = qKids(null).filter(t => !t.archived);
+  if (m === 'types') return tops.map(t => `<button type="button" class="chip${qQuickOpen === t.id ? ' on' : ''}" style="${qChipStyle(t)}" data-act="qkt" data-v="${t.id}" aria-expanded="${qQuickOpen === t.id}">${esc(t.name)}</button>`).join('') + (qQuickOpen && tops.some(t => t.id === qQuickOpen) ? qQuickTree(qGet(qQuickOpen)) : '');
+  return (m === 'most' ? qQuickMost() : qQuickNow()).map(t => `<span class="qhov">${qNode(t, {act: 'qlplan'})}${qPeek(t, true, 'qlplan')}</span>`).join('');
+}
+const qQuickTog = () => `<span class="qkseg" role="group" aria-label="What shows here">${Q_QUICK.map(([v, n]) => `<button type="button" class="${qQuickMode() === v ? 'on' : ''}" data-act="qkm" data-v="${v}" aria-pressed="${qQuickMode() === v}">${n}</button>`).join('')}</span>`;
+function qQuickTree(t) {
+  const li = x => { const k = qKids(x.id).filter(y => !y.archived); return `<li>${qNode(x, {act: 'qlplan'})}${k.length ? `<ul>${k.map(li).join('')}</ul>` : ''}</li>`; };
+  return `<div class="qkpop" id="qkPop"><ul class="qtr">${li(t)}</ul></div>`;
+}
+function qQuickDraw() {   // (only this row)
+  const el = $('qQuick'); if (!el) return; const h = qQuickHtml(); if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
+  const p = $('qkPop'), c = p && el.querySelector('.chip.on'), top = p && el.closest('.qtop'); if (p && c) { const a = c.getBoundingClientRect(), b = top.getBoundingClientRect(); p.style.top = a.bottom - b.top + 6 + 'px'; p.style.left = Math.max(0, Math.min(a.left - b.left, b.width - p.offsetWidth)) + 'px'; }
+}
+const qQuickShut = () => { if (qQuickOpen) { qQuickOpen = null; qQuickDraw(); } };
+document.addEventListener('pointerdown', ev => { if (qQuickOpen && !(ev.target.closest && ev.target.closest('#qkPop, #qQuick .chip'))) qQuickShut(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && qQuickOpen) qQuickShut(); });
+
 /* --- the page --- */
 function renderExpro() {
   const el = $('pgExpro'); if (!el) return;
   if (!owner) { el.innerHTML = loaded ? '<p class="mute">Log in to use EXPRO.</p>' : ''; return; }
   if (!loaded) return;
   if (qOldThings()) { el.innerHTML = `<p class="mute">${qConvertErr ? 'Clearing the old quests failed: ' + esc(qConvertErr) + '. Reload to try again.' : 'Clearing the old quests...'}</p>`; return; }
-  clearInterval(qThemeT); qThemeT = setInterval(() => { if (page === 'expro' && document.documentElement.dataset.page !== exproTheme()) render(); if (qRolls().length && $('modal').hidden) qRoll(); }, 60e3);
+  clearInterval(qThemeT); qThemeT = setInterval(() => { if (page === 'expro' && document.documentElement.dataset.page !== exproTheme()) render(); if (qRolls().length && $('modal').hidden) qRoll(); if (page === 'expro' && qQuickMode() === 'now' && !document.querySelector('#qQuick:hover')) qQuickDraw(); }, 60e3);
   qStreakMemo = null; qGOnRender();
   const first = !qTypes().length; if (first || (!qSetupSeen && !qLogs().length)) qSetup = true;   // nothing here yet: start with the types (until you press Done)
   qSetupSeen = true;
   const setup = qSetup;
-  // the types you used last, one tap to do them again (point at one: its tree)
-  const recent = []; if (!setup) qLogs().sort((a, b) => (b.logged || '').localeCompare(a.logged || '')).some(l => { const x = qGet(l.type); if (x && !x.archived && !recent.includes(x)) recent.push(x); return recent.length >= 6; });
   const small = `<span class="qtop2"><button class="link" data-act="qmood"${qMoodBtnStyle()}>Log mood</button><button class="link" data-act="qpsetup">${setup ? 'Done setting up' : 'Set up types'}</button></span>`;
-  const top = `<div class="qtop"><button class="go qlogbtn" data-act="qlnew">+ NEW QUEST</button>${recent.length ? `<span class="qrecent">${recent.map(t => `<span class="qhov">${qNode(t, {act: 'qlplan'})}${qPeek(t, true, 'qlplan')}</span>`).join('')}</span>` : ''}${small}</div>`;
+  const top = `<div class="qtop"><button class="go qlogbtn" data-act="qlnew">+ NEW QUEST</button>${setup ? '' : `<span class="qrecent" id="qQuick">${qQuickHtml()}</span>${qQuickTog()}`}${small}</div>`;
   const sheets = `${qMoodF ? qMoodHtml() : ''}${qGPick ? qGPickHtml() : ''}`;
   if (setup) {
     const egs = ['Health', 'Exercise', 'Lift', 'Bench'];
@@ -58,7 +98,7 @@ function renderExpro() {
     <aside class="qlib"><h4 class="qh">YOUR TYPES</h4><input id="qLibQ" placeholder="Find a type or quest" value="${esc(qLibQ)}" autocomplete="off"><div class="qtree">${qLibHtml()}</div></aside>
     <div class="qmid">${st ? qStatHtml(st) : qCalHtml() + qGLineHtml() + qListHtml()}</div>
     ${st ? '' : `<aside class="qright">${qNumsHtml()}${qMoodBoxHtml()}${qStreaksHtml()}${qGamesHtml()}</aside>`}</div></div>${sheets}`;
-  qCalAfter();
+  qCalAfter(); if (qQuickOpen) qQuickDraw();
   if (qJumpTo && !st) qJump();
 }
 
@@ -87,6 +127,9 @@ document.addEventListener('click', ev => {
   if (a === 'qlnewt') return qTypeOpen(null, () => renderExpro(), {parent: v || ''});
   if (a === 'qllog') return openModal('e', null, qShared(qGet(v)) ? {find: qGet(v).name, done: true} : {type: v, done: true});   // (one in several places: you pick which)
   if (a === 'qlstart') return qStartNow(v);
+  if (a === 'qkt') { qQuickOpen = qQuickOpen === v ? null : v; return qQuickDraw(); }
+  if (a === 'qkm') { qQuickOpen = null; return qQuickMode() === v ? null : qCfgSave({quick: v}).then(() => render()); }
+  if (a === 'qlplan') qQuickShut();
   if (a === 'qlplan') return openModal('e', null, {type: v});
 });
 // phones: their keyboards often show Next instead of Enter, so the boxes that take a name and Enter have an ADD button beside them that does the same
