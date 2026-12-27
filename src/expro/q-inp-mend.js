@@ -57,14 +57,39 @@ function nMendMake(chunks, doc, snips) {   // the row's "at", or null (nothing t
   const all = nMended(chunks, mend), end = nPlayText(all); if (!end.whole) return null;
   return nSame(nPlayed(new D([{insert: '\n'}]), all), doc) ? mend.at : null;
 }
-// once, a few seconds after INP opens, when everything is saved and nothing else is going on
+/* The one line that fell out of the Dochub that night (typed and tagged at 10:29 PM on the old page, gone with the other page's
+   next save): put back at the Dochub's end, as the same passage with the same tag, because its writer asked for it.
+   Only once: the history never held it, so when any change in the history carries this passage, it has been put back already
+   (and if it isn't in the Dochub then, it was taken out on purpose, and stays out). */
+const N_FELL = 'sn-mxvguhdtlui8';
+function nFellDue() {
+  const s = all.find(x => x.id === N_FELL); if (!s || !s.gone || !s.text || !(s.tags || []).some(t => all.some(x => x.id === t))) return null;
+  return nPend.some(c => nJ(c.d).includes(N_FELL)) || nChunks(N_HUB).some(c => nJ(c.ops).includes(N_FELL)) || nJ(nDoc.ops).includes(N_FELL) ? null : s;
+}
+async function nFellBack() {
+  if (!nFellDue()) return;
+  const {data, error} = await sb.from('items').select('data').eq('id', N_FELL); if (error || !data.length || !data[0].data.gone) return;   // (another device may have just done it)
+  const s = nFellDue(); if (!s || nUnsaved() || nHist) return;
+  const D = nDelta(), L = nDoc.length(), txt = nDocText({cur: nDoc.ops}), ops = [...(L > 1 && txt[L - 2] !== '\n' ? [{insert: '\n'}] : []), {insert: s.text, attributes: {snip: s.id}}, {insert: '\n'}];
+  nHubApply(new D([...(L > 1 ? [{retain: L - 1}] : []), ...ops]));
+  if (nQ && nId === N_HUB && !nView && !nHist) { if (nWin.after) nWin.after += nDoc.length() - L; else { const n = nQ.getLength(); nQ.updateContents(new D([...(n > 1 ? [{retain: n - 1}] : []), ...ops]), 'silent'); } }
+  nSnipDue = true; await nFlush(); const now = all.find(x => x.id === N_FELL); if (!now || now.gone) return;   // (not saved yet: the saving keeps trying by itself)
+  if (nView && now.tags.includes(nView.tag)) nRebuild(); nSide(); nInfo(); nDecor(); if (typeof nDocSoon === 'function') nDocSoon();
+  flash('Your line from December 19, 10:29 PM is back in the Dochub');
+}
+// a few seconds after INP opens, when everything is saved and nothing else is going on (once each)
 let nMendT = 0;
-function nMendSoon(ms = 4000) { clearTimeout(nMendT); if (all.some(x => x.id === N_MEND) || offline || PANE) return; nMendT = setTimeout(nMendGo, ms); }
+const nMendDue = () => !all.some(x => x.id === N_MEND) || !!nFellDue();
+function nMendSoon(ms = 4000) { clearTimeout(nMendT); if (offline || PANE || !nMendDue()) return; nMendT = setTimeout(nMendGo, ms); }
 async function nMendGo() {
-  if (!owner || !inpLoaded || !nDoc || offline || all.some(x => x.id === N_MEND)) return;
-  if (nUnsaved() || nHist || Date.now() - nLastEdit < 4000) return nMendSoon();   // (you're writing: later)
-  let at = null; try { at = nMendMake(nChunks(N_HUB), nDoc, all.filter(x => x.kind === 'snip')); } catch (e) { console.warn('INP: the history was left as it is', e); }
-  if (!at || !await nUpsert([{id: N_MEND, kind: 'notemend', is_public: false, note: N_HUB, made: Date.now(), at}], true)) return;
-  if (nUnsaved()) return;   // (the times next to the words are read again the next time INP opens)
-  nTimes = nTimesOf(nDoc, nChanges(N_HUB)).times; nInfo(); nDecor(); flash('The Dochub’s history plays back right again, December 19 included');
+  if (!owner || !inpLoaded || !nDoc || offline) return;
+  if (nUnsaved() || nHist || Date.now() - nLastEdit < 4000 || document.visibilityState === 'hidden') return nMendSoon();   // (you're writing, or it isn't the page you're looking at: later)
+  if (!all.some(x => x.id === N_MEND)) {
+    let at = null; try { at = nMendMake(nChunks(N_HUB), nDoc, all.filter(x => x.kind === 'snip')); } catch (e) { console.warn('INP: the history was left as it is', e); }
+    if (at && await nUpsert([{id: N_MEND, kind: 'notemend', is_public: false, note: N_HUB, made: Date.now(), at}], true) && !nUnsaved()) {   // (unsaved: the times next to the words are read again the next time INP opens)
+      nTimes = nTimesOf(nDoc, nChanges(N_HUB)).times; nInfo(); nDecor(); flash('The Dochub’s history plays back right again, December 19 included');
+    }
+  }
+  if (nUnsaved() || nHist) return nMendSoon();
+  await nFellBack();
 }
