@@ -12,7 +12,7 @@ let nQ = null, nId = null, nPend = [], nChunk = null, nTimer = 0, nTimes = [], n
 const N_CHUNK = 500;
 const nChunks = id => all.filter(x => x.kind === 'notechg' && x.note === id).sort((a, b) => a.seq - b.seq);
 const nChT = (ch, i) => { for (let k = i - 1; k >= 0; k--) if (ch[k].t) return ch[k].t; return 0; };   // (a repair has no time of its own)
-const nChanges = id => nChunks(id).flatMap(c => c.ops || []);
+const nChanges = id => nMended(nChunks(id), id === N_HUB && all.find(x => x.id === N_MEND));   // (q-inp-mend.js: December 19's missing stretch, in its place)
 const nWhen = t => new Date(t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit'});
 const nDelta = () => Quill.import('delta');
 
@@ -182,7 +182,7 @@ function renderInp() {
   }
   // opening INP: the Dochub, at the end (made the first time)
   if (!nHub()) { nHubEnsure().then(() => { if (page === 'inp' && nHub()) renderInp(); }); return; }
-  if (!nDoc) { nLoadHub(); nIdeaBack(); setTimeout(nYetUntagged, 4000); }
+  if (!nDoc) { nLoadHub(); nIdeaBack(); setTimeout(nYetUntagged, 4000); nMendSoon(); }
   nMetaClean();
   const want = focus && (N_VIEW[focus] || all.some(x => x.id === focus && x.kind === 'note' && x.tag)) ? focus : focus === 'timeline' ? N_HUB : N_DOC;
   if (focus && want === N_DOC) history.replaceState(null, '', '/inp' + (PANE ? '?pane' : ''));
@@ -243,7 +243,7 @@ async function nHistAt(i) {
   if ((nPend.length || nDirty) && !nHist) await nFlush();
   const ch = nChanges(N_HUB), D = nDelta();
   if (i >= ch.length) return nHistOff();
-  const d = nPlayed(new D(), ch.slice(0, i));
+  const d = nPlayed(new D([{insert: '\n'}]), ch.slice(0, i));
   if (!nHist) nHist = {now: nQ.getContents()};
   nHist.i = i; nHist.d = d;
   nQ.setContents(d, 'silent'); nQ.disable(); nDecor();

@@ -6,9 +6,9 @@
    read-only copy in the browser's storage, in app.js: offSnapSave). The libraries from cdn.jsdelivr.net have their version in
    their address, so they never change: those come from the kept copy first. */
 const CACHE = 'jsb-files-v1';
-const KEEP_HOSTS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+const KEEP_HOSTS = ['cdn.jsdelivr.net'];
 
-self.addEventListener('install', ev => { self.skipWaiting(); ev.waitUntil(caches.open(CACHE).then(c => c.addAll(['/', '/app.js', '/loader.js', '/style.css', '/newsletter.js', '/manifest.webmanifest', '/icon-192.png']).catch(() => {}))); });
+self.addEventListener('install', ev => { self.skipWaiting(); ev.waitUntil(caches.open(CACHE).then(c => c.addAll(['/', '/app.js', '/loader.js', '/style.css', '/newsletter.js', '/fonts/fonts.css', '/manifest.webmanifest', '/icon-192.png']).catch(() => {}))); });
 self.addEventListener('activate', ev => {
   ev.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('jsb-files-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });

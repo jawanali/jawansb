@@ -1,6 +1,6 @@
 /* ===== INP: VOICE MEMOS.
    - The round button at the bottom right (on every page, for you) records. While it records, what you say shows as you
-     say it (the browser's own speech recognition, where it has one). Stop: the recording is kept (Cloudflare KV, key = the
+     say it (Cloudflare's speech-to-text; never the browser's own, which in Chrome sends the sound to Google). Stop: the recording is kept (Cloudflare KV, key = the
      memo's id) and Cloudflare's speech-to-text writes the transcript, with the time of every word.
    - The memo goes into the Dochub (where your cursor is, in the Dochub; at its end from anywhere else; on a tag's page it
      goes to the Dochub's end tagged with that tag): a player (play, the waveform) and under it the transcript, plain text.
@@ -106,8 +106,8 @@ document.addEventListener('dblclick', ev => {
 });
 
 /* --- recording, like a texting app: a bar at the bottom with a live level, and what you say in a bubble above it as you say it.
-       The words come from the browser's own speech recognition where it works well (computers), and otherwise from the
-       speech-to-text itself, sent what you've said so far every moment or two (phones, where the browser's own one fights the recording).
+       The words come from the speech-to-text itself (this site's own, on Cloudflare), sent what you've said so far every moment or two.
+       Never from the browser's own speech recognition: in Chrome that sends the sound to Google.
        Stop: the memo is in your writing right away with those words; the careful transcript (with a time for every word) replaces them a few seconds later. --- */
 let nRec = null;
 const N_SEND = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>';
@@ -118,7 +118,7 @@ function nMicInit() {
   document.body.appendChild(b);
   const p = document.createElement('div'); p.id = 'nRecBox'; p.hidden = true; document.body.appendChild(p);
 }
-const nRecWords = () => !nRec ? '' : ((nRec.final + ' ' + nRec.interim).trim() || nRec.heard || '');
+const nRecWords = () => (nRec && nRec.heard) || '';
 function nRecDraw() {
   const p = $('nRecBox'); if (!p) return;
   $('nMic').classList.toggle('rec', !!nRec);
@@ -131,9 +131,8 @@ function nRecDraw() {
 }
 function nRecBub() {   // the bubble: words already settled, then the newest ones fading in
   const b = $('nRecBub'); if (!b || !nRec) return;
-  const fin = nRec.final || (nRec.interim ? '' : nRec.heard), int = nRec.interim;
-  const ws = (fin || '').split(/\s+/).filter(Boolean), old = nRec.shown || 0;
-  b.innerHTML = ws.length || int ? ws.map((w, i) => i >= old ? `<span class="nrnew">${esc(w)}</span>` : esc(w)).join(' ') + (int ? ` <span class="nrint">${esc(int)}</span>` : '')
+  const ws = nRec.heard.split(/\s+/).filter(Boolean), old = nRec.shown || 0;
+  b.innerHTML = ws.length ? ws.map((w, i) => i >= old ? `<span class="nrnew">${esc(w)}</span>` : esc(w)).join(' ')
     : '<span class="nrdots"><i></i><i></i><i></i></span>';
   nRec.shown = ws.length; b.scrollTop = b.scrollHeight;
 }
@@ -145,19 +144,11 @@ async function nRecStart() {
   const mr = new MediaRecorder(stream, mime ? {mimeType: mime, audioBitsPerSecond: 48000} : undefined);
   const chunks = [];   // (its own list: the last piece arrives after Stop)
   const key = 'rc-' + Date.now().toString(36);
-  nRec = {mr, stream, chunks, key, t0: Date.now(), final: '', interim: '', heard: '', shown: 0, sr: null, lv: [], kept: Promise.resolve()};
+  nRec = {mr, stream, chunks, key, t0: Date.now(), heard: '', shown: 0, lv: [], kept: Promise.resolve()};
   nKeepRec({id: key, t0: nRec.t0, mime: (mime || 'audio/webm').split(';')[0], live: ''});
   mr.ondataavailable = e => { if (e.data && e.data.size) { const i = chunks.length; chunks.push(e.data); const r = nRec && nRec.key === key ? nRec : null; const p = nKeepPart(key, i, e.data); if (r) r.kept = r.kept.then(() => p); } };
   mr.start(500);
-  const r = nRec, SR = window.SpeechRecognition || window.webkitSpeechRecognition, phone = matchMedia('(pointer: coarse)').matches;
-  if (SR && !phone) {   // the browser's own: instant
-    const sr = new SR(); sr.continuous = true; sr.interimResults = true; sr.lang = navigator.language || 'en-US';
-    sr.onresult = e => { let fin = '', int = ''; for (let i = 0; i < e.results.length; i++) (e.results[i].isFinal ? (fin += e.results[i][0].transcript + ' ') : (int += e.results[i][0].transcript)); r.final = fin.trim(); r.interim = int; nRecBub(); };
-    sr.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') r.srDead = true; };
-    sr.onend = () => { if (nRec === r && r.sr === sr && !r.srDead && r.mr.state === 'recording') try { sr.start(); } catch (e) {} };   // (it stops itself after a pause: keep it going)
-    try { sr.start(); r.sr = sr; } catch (e) {}
-  }
-  r.live = setTimeout(() => nRecHear(r), r.sr ? 5000 : 1500);   // the speech-to-text's own (also when the browser's own hears nothing)
+  const r = nRec; r.live = setTimeout(() => nRecHear(r), 1200);   // what you say, as you say it
   // the level: a row of bars moving left, like a texting app's
   try {
     const AC = window.AudioContext || window.webkitAudioContext; r.ac = new AC(); const an = r.ac.createAnalyser(); an.fftSize = 512;
@@ -203,7 +194,7 @@ function nRecLevel() {
 async function nRecHear(r) {   // what you've said so far, to the speech-to-text; again a moment after it answers
   if (nRec !== r || r.mr.state !== 'recording') return;
   const sec = (Date.now() - r.t0) / 1000;
-  if (!(r.sr && !r.srDead && (r.final || r.interim)) && r.chunks.length && sec < 600) {
+  if (r.chunks.length && sec < 600) {
     const blob = new Blob(r.chunks, {type: (r.mr.mimeType || 'audio/webm').split(';')[0]});
     if (blob.size !== r.sent) try {
       r.sent = blob.size;
@@ -217,7 +208,6 @@ function nRecEnd() {
   const r = nRec; if (!r) return null; nRec = null;
   clearTimeout(r.live); cancelAnimationFrame(r.raf); try { r.ac && r.ac.close(); } catch (e) {}
   if (r.wake) { r.wake.release().catch(() => {}); r.wake = null; }
-  if (r.sr) { const sr = r.sr; r.sr = null; try { sr.stop(); } catch (e) {} }
   r.stream.getTracks().forEach(t => t.stop());
   nRecDraw(); return r;
 }

@@ -14,7 +14,8 @@
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Jawan's EXP</title>
 
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400&family=Special+Elite&family=Playfair+Display:ital,wght@0,400;0,700;1,400&display=swap">
+<!-- the fonts are kept on this site (fonts/), so opening a page never asks Google for them -->
+<link rel="stylesheet" href="/fonts/fonts.css">
 <!-- Quill = the text editor for descriptions; its stylesheet must load before ours so ours can restyle it -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css">
 <link rel="stylesheet" href="/style.css">
@@ -40,6 +41,7 @@
     </h1>
     
 <div class="hr">
+  <span class="ver" id="ver" title="This site's version">v0.1.0</span>
   <button class="link actb" id="actBtn" data-act="actlog" hidden>Activity<b id="actN" hidden></b></button>
   <span id="status" class="pill">Loading…</span>
   <button class="link" id="lock" data-act="lock"></button>

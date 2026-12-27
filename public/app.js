@@ -98,7 +98,7 @@ const toDoc = r => ({...r.data, id: r.id, is_public: r.is_public, kind: r.kind =
        INP can never save over your writing. --- */
 const PANE = (() => { try { return window.parent !== window && /[?&]pane\b/.test(location.search) && location.origin === window.parent.location.origin; } catch (e) { return false; } })();   // INP's page beside another one (src/expro/q-inp-doc.js)
 if (PANE) document.documentElement.classList.add('pane');
-const INP_KINDS = ['note', 'notechg', 'snip', 'memo', 'draw'], isInpRow = r => INP_KINDS.includes(r.kind);
+const INP_KINDS = ['note', 'notechg', 'notemend', 'snip', 'memo', 'draw'], isInpRow = r => INP_KINDS.includes(r.kind);
 let inpLoaded = false, inpBusy = null;
 async function fetchPages(only, prog, cols = '*') {   // every row that `only` lets through
   const q = (a, cnt) => only(sb.from('items').select(cols, cnt ? {count: 'exact'} : undefined)).order('id').range(a, a + 999);

@@ -88,6 +88,8 @@ body{
 }
 .topnav::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:color-mix(in srgb,var(--ink) 24%,var(--bg))}
 .topnav .hr{align-self:center;flex:none}
+.ver{color:var(--mute);font-size:11px;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media (max-width:720px){.hr:has(#gear:not([hidden])) .ver{position:absolute;right:7px;bottom:3px;font-size:9px}.hr:has(#gear:not([hidden])) #gear{translate:0 -5px}}   /* a phone, logged in: under the gear, so the tabs keep their room */
 /* ===== THE TABS (STRICTLY BUSINESS / EXP / BLOG / EXPRO / INP) =====
    Browser tabs: the one you're on is the page's own color and runs into the page; the others sit behind it. */
 .tabs{margin:0;display:flex;align-items:flex-end;min-width:0;overflow-x:auto;scrollbar-width:none;padding-left:8px;align-self:stretch}
@@ -1300,7 +1302,6 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 #nRecBox[hidden]{display:none}
 .nrbub{max-width:88%;max-height:38vh;overflow-y:auto;background:#0a84ff;color:#fff;border-radius:20px 20px 6px 20px;padding:9px 14px;font-size:17px;line-height:1.35;box-shadow:0 6px 22px rgba(0,0,0,.45);overflow-wrap:anywhere}
 .nrnew{animation:nrin .35s ease-out}@keyframes nrin{from{opacity:0}}
-.nrint{opacity:.65}
 .nrdots{display:inline-flex;gap:4px;padding:5px 0}.nrdots i{width:7px;height:7px;border-radius:50%;background:#fff;opacity:.35;animation:nrdot 1.2s infinite}.nrdots i:nth-child(2){animation-delay:.2s}.nrdots i:nth-child(3){animation-delay:.4s}
 @keyframes nrdot{30%{opacity:1}}
 .nrbar{width:100%;display:flex;align-items:center;gap:10px;background:#1e1e1e;border:1px solid #3a3a3a;border-radius:30px;padding:6px 6px 6px 16px;box-shadow:0 6px 22px rgba(0,0,0,.5);box-sizing:border-box}
