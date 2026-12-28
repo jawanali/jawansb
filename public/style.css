@@ -1808,6 +1808,10 @@ body:has(#nDw) #nMic:not(.on){display:none}
 /* the Dochub's new line: a new table, a new drawing; and the title of what's open */
 .nnt{display:flex;align-items:center;gap:4px;align-self:center;flex:none}.nnt button{display:flex;align-items:center;gap:6px;background:none;border:1px solid #333;margin:0;padding:4px 9px;color:#9a9a9a;font:12px system-ui,-apple-system,sans-serif;text-transform:none;letter-spacing:0;cursor:pointer}.nnt button:hover,.nnt button:focus-visible{color:#fff;border-color:#777}.nnt b{font-weight:400}
 #nNewW.over .nnt button{border-color:transparent}
+.nlnl{display:flex;align-items:center;gap:1px;align-self:center;flex:none;margin-right:10px;font:12px system-ui,-apple-system,sans-serif}.nlnl:empty,.nlnl[hidden]{display:none}.nlnl small{color:#6a6a6a;font-size:12px;margin-right:4px}
+.nlnl button{background:none;border:0;margin:0;min-width:24px;padding:4px 0;color:#8a8a8a;font:inherit;letter-spacing:0;cursor:pointer}.nlnl button:hover,.nlnl button:focus-visible{color:#fff;background:#262626}.nlnl button.on{color:#fff;background:#333}
+#nLvP{position:absolute;right:0;margin:0;transform:translateY(-50%);z-index:3}
+@media (max-width:700px){.nlnl{margin-right:2px}.nlnl small{display:none}.nlnl button{min-width:32px;padding:9px 0}}
 .norm .nwhat{display:flex;flex:none;width:auto;height:auto;color:#6a6a6a}.nwhat svg{width:15px;height:15px;flex:none}
 .norl #nInT{flex:1;min-width:0;background:none;border:0;border-bottom:1px solid transparent;margin:0 8px 0 0;padding:4px 0;color:color-mix(in srgb,var(--tc) 45%,#fff);font:600 16px system-ui,-apple-system,sans-serif}.norl #nInT:hover{border-color:#444}.norl #nInT:focus{outline:none;border-color:#888}
 @media (max-width:700px){.nnt b{display:none}.nnt button{padding:9px 11px}.norl{flex-wrap:wrap}.norl #nInT{flex:1 0 100%;margin:0}}

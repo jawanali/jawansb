@@ -6,6 +6,7 @@
    - LEVELS: the Dochub is level 0, and so is anything untagged. A tag is level 2 to start with, and one more than the
      biggest tag inside it; or whatever you set by hand. Words in a tag are one level below it (in a level 3 tag they're
      level 2), unless you make them smaller (- and + on their right-click menu).
+   - A new tag made on a tag's page goes inside that tag, right where you made it (a Level 2 that holds a tag is a Level 3).
    - On a tag's page, select part of its name and press Shift+Enter to put it inside another tag (or drag it there in the sidebar).
      A tag inside shows on the bigger tag's page as just its name; hover and Expand to see everything in it right there.
    Saved: a tag {kind "note", tag: true, title, parents: [tag ids], level (by hand), sort, order}; a passage {kind "snip",
@@ -38,7 +39,7 @@ const nTagColor = t => auto('ntag' + key(nTagName(t)));
 const nKids = id => nTags().filter(t => (t.parents || []).includes(id));
 function nUnderTag(id) { const out = new Set([id]); let grew = true; while (grew) { grew = false; nTags().forEach(t => { if (!out.has(t.id) && (t.parents || []).some(p => out.has(p))) { out.add(t.id); grew = true; } }); } return out; }   // a tag and every tag inside it
 const nCount = id => { const u = nUnderTag(id); return nSnips().filter(s => !s.gone && s.tags.some(x => u.has(x))).length; };
-const nBornIn = () => nView && nBig(nView.tag) ? nView.tag : null;   // (a new tag made while you're in a Level 3 or more goes inside it)
+const nBornIn = () => { const t = nView && all.find(x => x.id === nView.tag); return t && !t.untagged && !t.graveyard ? t.id : null; };   // (a new tag made while you're in a tag goes inside it, where you are)
 async function nMakeTag(name, into) {
   const t = {id: qId('ng'), kind: 'note', tag: true, is_public: false, title: name.trim() || undefined, created: new Date().toISOString(), updated: new Date().toISOString(), ...nBornAs(into)};
   return await nUpsert([t]) ? t : null;
@@ -157,33 +158,44 @@ async function nPutInside(t, into) {
 // "meta" isn't a tag: typing it names a new tag after the selected words themselves (each line's own words, when tagging
 // many lines one by one), and tags them with it
 async function nTBMeta() {
-  const name = (i, l) => nQ.getText(i, l).replace(/\s+/g, ' ').trim().slice(0, 300), tagOf = async n => nTags().find(x => key(nTagName(x)) === key(n)) || await nTBBorn(n);
+  const name = (i, l) => nQ.getText(i, l).replace(/\s+/g, ' ').trim().slice(0, 300), tagOf = async (n, at) => nTags().find(x => key(nTagName(x)) === key(n)) || await nTBBorn(n, at), B = nTB;
   if (nTB.lines && nTB.each) {
     const put = [], made = [];
-    for (const [i, l] of nTB.lines) { const n = name(i, l), t = n && await tagOf(n); if (!t) continue; const id = await nTagSel(i, l, [t.id], null, put); if (id) { made.push([t, id]); nTB.snips.push(id); nTB.added.push(t.id); } }
+    for (const [i, l] of nTB.lines) { const n = name(i, l), t = n && await tagOf(n, i + l); if (!t) continue; const id = await nTagSel(i, l, [t.id], null, put); if (id) { made.push([t, id]); nTB.snips.push(id); nTB.added.push(t.id); } }
     if (put.length) await nUpsert(put);
     for (const [t, id] of made) await nGapNew(t.id, id);
     flash(`${made.length} new tag${made.length === 1 ? '' : 's'}, named after ${made.length === 1 ? 'its line' : 'their lines'}`);
   } else {
-    const n = name(nTB.index, nTB.length), t = n && await tagOf(n); if (!t) return;
+    const n = name(nTB.index, nTB.length), t = n && await tagOf(n, nTB.index + nTB.length); if (!t) return;
     if (!nTB.snip) nTB.snip = await nTagSel(nTB.index, nTB.length, [t.id], nTB.memo);
     else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: nWithTag(s.tags, t.id)}]); }
     if (nTB.snip) await nGapNew(t.id, nTB.snip);
     nTB.added.push(t.id); flash(`"${n.length > 60 ? n.slice(0, 57) + '...' : n}" is a tag now`);
   }
-  nTB.q = ''; nTB.hi = -1; nSide(); nInfo(); nTagHead(); nDecor(); nTBDraw();
+  await nTBSit(B); if (nTB) { nTB.q = ''; nTB.hi = -1; } nSide(); nInfo(); nTagHead(); nDecor(); nTBDraw();
 }
-async function nTBBorn(name) {   // a new tag for these words: in a Level 3 or more it's inside it, right after the passage they're in
-  const into = nBornIn(), s = into && nSegAt(nTB.index), t = await nMakeTag(name, into); if (!t || !into) return t;
-  if (nTB) nTB.born = true; const T = all.find(x => x.id === into), i = s && T && T.sort === 'custom' ? (T.order || []).indexOf(nSegId(s)) : -1;
-  if (i >= 0) await nUpsert([{...T, order: [...T.order.slice(0, i + 1), t.id, ...T.order.slice(i + 1)]}]);
-  return t;
+async function nTBBorn(name, at) {   // a new tag for these words: on a tag's page it goes inside that tag, right after these words (once they carry it: nTBSit)
+  const B = nTB, into = nBornIn(), after = into && nAfterAt(at), t = await nMakeTag(name, into); if (!t || !into) return t;
+  B.born = true; B.into = into; B.sits = [...(B.sits || []), [t.id, after]]; return t;
+}
+async function nTBSit(B) { const l = B && B.sits; if (!l || !l.length) return; B.sits = []; await nBornSit(B.into, l); }
+// the item on this page that something put at i comes after (null: nothing's before it)
+const nAfterAt = i => { const s = nSegAt(i) || [...nView.segs].filter(x => x.vs < i).sort((a, b) => b.vs - a.vs)[0]; return s ? nSegId(s) : null; };
+// tags just made inside a tag, put in their place on its page: [[tag, what it comes after]]
+async function nBornSit(into, put) {
+  const t = all.find(x => x.id === into); if (!t) return;
+  const was = nItems(t).map(x => x.id), ids = was.filter(id => !put.some(p => p[0] === id)), last = new Map(), g = {...(t.gaps || {})};
+  put.forEach(([k, a]) => { const from = last.get(a) || a, i = from ? ids.indexOf(from) : -1; ids.splice(!from ? 0 : i < 0 ? ids.length : i + 1, 0, k); last.set(a, k); });
+  put.forEach(([k]) => { const i = ids.indexOf(k); if (i > 0 && !g[ids[i - 1]]) g[ids[i - 1]] = 1; if (i < ids.length - 1 && !g[k]) g[k] = 1; });   // (a blank line before and after it)
+  const own = t.sort === 'custom' || was.join() !== ids.join();   // (not where it would fall by date: it's your order now)
+  await nUpsert([{...t, gaps: Object.keys(g).length ? g : undefined, ...(own ? {sort: 'custom', order: ids} : {})}]);
+  flash(`${put.length > 1 ? `${put.length} new tags are` : `${nTagName(all.find(x => x.id === put[0][0]))} is`} inside ${nTagName(t)}, now level ${nLevel(all.find(x => x.id === into))}`); nOrderBar();
 }
 async function nTBPick(id, fresh) {
   if (nTB && nTB.target === 'text' && key(((fresh || '') || nTagName(all.find(x => x.id === id))).trim()) === 'meta') return nTBMeta();
   let t = id ? all.find(x => x.id === id) : null;
-  if (!t && fresh) { t = all.find(x => x.kind === 'note' && x.tag && key(nTagName(x)) === key(fresh)) || await (nTB.target === 'text' ? nTBBorn(fresh) : nMakeTag(fresh)); }
-  if (!t || !nTB) return;
+  if (!t && fresh) { t = all.find(x => x.kind === 'note' && x.tag && key(nTagName(x)) === key(fresh)) || await (nTB.target === 'text' ? nTBBorn(fresh, nTB.index + nTB.length) : nMakeTag(fresh)); }
+  if (!t || !nTB) return; const B = nTB;
   if (nTB.target === 'title' || nTB.target === 'tag') await nPutInside(all.find(x => x.id === (nTB.target === 'tag' ? nTB.id : nId)), t);
   else if (nTB.lines && nTB.each) {   // many lines: each its own passage (all saved at once)
     if (!nTB.snips.length) { const put = []; for (const [i, l] of nTB.lines) { const id = await nTagSel(i, l, [t.id], null, put); if (id) nTB.snips.push(id); } if (put.length) await nUpsert(put); }
@@ -193,7 +205,7 @@ async function nTBPick(id, fresh) {
   else if (!nTB.snip) nTB.snip = await nTagSel(nTB.index, nTB.length, [t.id], nTB.memo);   // the first tag makes the passage
   else { const s = all.find(x => x.id === nTB.snip); await nUpsert([{...s, tags: nWithTag(s.tags, t.id)}]); }
   if (nTB.target === 'text' && nTB.snip) await nGapNew(t.id, nTB.snip);   // (a blank line before it on the tag's page)
-  nTB.added.push(t.id); nTB.q = ''; nTB.hi = -1;
+  await nTBSit(B); if (nTB) { nTB.added.push(t.id); nTB.q = ''; nTB.hi = -1; }
   nSide(); nInfo(); nTagHead(); nDecor(); nTBDraw();
 }
 document.addEventListener('keydown', ev => {

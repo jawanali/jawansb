@@ -349,7 +349,7 @@ function nNewSeg(p, hub) {
   const V = nView, t = all.find(x => x.id === V.tag), D = nDelta(), L = nDoc.length(), txt = nDocText({cur: nDoc.ops});
   let a = L - 1;
   if (L > 1 && txt[L - 2] !== '\n') { const f = nNlAt(nDoc, L - 1); hub(new D().retain(L - 1).insert('\n', f && Object.keys(f.a).length ? f.a : undefined)); a = L; }   // (the line before keeps its own look)   // (a line of its own in the Dochub too)
-  const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, tags: [t.id], created: new Date().toISOString(), text: '', versions: [], lvl: V.nextLvl != null && V.nextLvl < nViewBase() ? V.nextLvl : undefined};
+  const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, tags: [t.id], created: new Date().toISOString(), text: '', versions: [], lvl: V.nextLvl != null && V.nextLvl < nViewBase() ? V.nextLvl : nViewBase() > 1 && nLnLv(t.id) === 1 ? 1 : undefined};
   all.push(s); nUpsert([s]);
   const order = [...V.segs].sort((x, y) => x.vs - y.vs), before = order.filter(x => x.vs < p), after = order.filter(x => x.vs >= p);
   if (t.sort === 'custom' || after.length) nUpsert([{...t, sort: 'custom', order: [...before.map(nSegId), s.id, ...after.map(nSegId)]}]).then(nOrderBar);   // (not at the end: it's your order now)

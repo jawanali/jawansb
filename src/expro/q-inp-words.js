@@ -152,7 +152,7 @@ document.addEventListener('keydown', ev => { if (!nMk) return; if (ev.key === 'E
      - Words to tag: the last few words before the cursor, short to long, up to the whole sentence, with how often
        you've written them. Enter: they're selected and the tag box opens, to name the tag (a new name makes it).
      - The box on top: type a tag's name (or a new one) and Enter: you go into that tag's page, and what you write there
-       is under it (and in the Dochub too, as always). To come out, go back to the Dochub (on a tag's page it's in this
+       is under it (and in the Dochub too, as always). A new one made on a tag's page is inside that tag, where the cursor was. To come out, go back to the Dochub (on a tag's page it's in this
        menu: "Back to Dochub").
      On an empty line it starts with the box and your most used tags. --- */
 let nPk = null;   // {cur, items, hi, q, top}
@@ -233,11 +233,13 @@ async function nPickGo(it) {
     const id = await nTagSel(it.a, it.b - it.a, [it.t.id]); if (id) await nGapNew(it.t.id, id);
     nQ.focus(); nQ.setSelection(o.cur, 0, 'silent'); nSide(); nInfo(); nTagHead(); nDecor(); return;
   }
+  const into = it.type === 'new' ? nBornIn() : null, after = into && nAfterAt(o.cur), line = into && !!nSpotAt(o.cur), from = nPg;
   nPickClose(false); await nFlush();
   if (it.type === 'hub') { nArchOff(); nav('/inp'); return; }
-  const t = it.type === 'new' ? nTags().find(x => key(nTagName(x)) === key(it.name)) || await nMakeTag(it.name, nBornIn()) : it.t; if (!t) return;
-  if (it.type === 'new' && (t.parents || []).includes(nPg)) nNewSit(t.id);   // (made in a Level 3 or more: it's inside it, where you were)
-  nArchOff(); nav('/inp/' + t.id);
+  const t = it.type === 'new' ? nTags().find(x => key(nTagName(x)) === key(it.name)) || await nMakeTag(it.name, into) : it.t; if (!t) return;
+  const born = into && (t.parents || []).includes(into);   // (made on a tag's page: it's inside that tag, where you were)
+  if (born) { if (line) nNewSit(t.id); else await nBornSit(into, [[t.id, after]]); }
+  nArchOff(); nav('/inp/' + t.id); if (born && nPg === t.id) nBackTo = {id: t.id, from};   // (Escape: back to that page)
   setTimeout(() => { if (nId === t.id && nQ) { nQ.focus(); nQ.setSelection(nQ.getLength() - 1, 0, 'silent'); } }, 250);
 }
 document.addEventListener('keydown', ev => {

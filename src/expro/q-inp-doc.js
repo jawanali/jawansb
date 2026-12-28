@@ -8,6 +8,9 @@
      Level 2 inside it, in a Level 4 a Level 3, and so on. In the Dochub, going inside a Level 3 or more moves the new line
      into the tree, under it (nNewIn); on its page, any blank line is the new line (nNewAt: it lies over the blank line).
      Writing that's already in such a tag stays writing, and can still be edited.
+   - UNLESS YOU PICK ANOTHER LEVEL for the line (nLnAt): "Level 1 2 3" on the new line itself, or Option+1, 2, 3. 1 is plain
+     words, wherever you are; the most is one below the tag you're in (in a Level 2: a Level 2 inside it, which makes it a
+     Level 3). It holds for that tag's new lines until you pick again.
    - Its Level 1 is only drawn when you go inside something. All the words still live in one place (the "nhub" row, with its
      history, as before); by day, they're in the Calendar, whose days open in the TIMELINE (/inp/timeline).
    - THE TREE (the sidebar): lines run from a tag down to the tags that feed it; tags on their own are listed apart.
@@ -85,12 +88,12 @@ const nMade = new Set();   // ideas from this visit (on a phone, only these are 
 let nNewHi = -1, nDocT = 0;
 function nDocFrame() {   // (made once, in renderInp)
   return `<div id="nOut" hidden><div id="nRows"></div>
-    <div id="nNewW"><div class="nnew"><span id="nNewG"></span><span class="ndt"><i></i></span><textarea id="nNew" rows="1" placeholder="A new idea" autocomplete="off" enterkeyhint="done" aria-label="A new idea"></textarea><span class="nnt"><button data-act="nnewt" title="A new table" aria-label="A new table">${N_ICON.table}<b>Table</b></button><button data-act="nnewd" title="A new drawing" aria-label="A new drawing">${N_ICON.draw}<b>Drawing</b></button></span></div>
+    <div id="nNewW"><div class="nnew"><span id="nNewG"></span><span class="ndt"><i></i></span><textarea id="nNew" rows="1" placeholder="A new idea" autocomplete="off" enterkeyhint="done" aria-label="A new idea"></textarea><span class="nlnl" id="nNewL"></span><span class="nnt"><button data-act="nnewt" title="A new table" aria-label="A new table">${N_ICON.table}<b>Table</b></button><button data-act="nnewd" title="A new drawing" aria-label="A new drawing">${N_ICON.draw}<b>Drawing</b></button></span></div>
     <div id="nNewS" hidden></div><p class="nnk" id="nNewK"></p></div></div>`;
 }
 function nDocRows() {
   const X = nTreeIdx(), tops = X.ts.filter(t => !X.up(t.id).length && !t.graveyard).sort(nBorn);
-  if (nNewIn && !nBig(nNewIn)) nNewIn = null;
+  if (nNewIn && nLnLv(nNewIn) < 2) nNewIn = null;
   if (nNewIn) { const f = {id: 'new', level: 2, created: '9'}; X.by.set('new', f); X.kids.set('new', []); X.kids.get(nNewIn).push(f); }   // (the new line, as the last thing in the tag it's in)
   let rows = nTreeRows(X, tops, nBorn, nShut); const seen = new Set(rows.map(r => r.t.id));
   X.ts.forEach(t => { if (!seen.has(t.id) && !t.graveyard && !X.up(t.id).some(p => X.under(p).has(p) && seen.has(p))) { const near = X.up(t.id).some(p => seen.has(p)); if (!near && ![...X.ts].some(q => nShut.has(q.id) && X.under(q.id).has(t.id))) rows.push({t, key: t.id, d: 0, guides: [], kids: 0, open: true, lone: true}); } });
@@ -135,7 +138,7 @@ function nIdeaBack() {   // (a page that closed before its last ideas were saved
   l.filter(t => t && t.id && t.tag && !all.some(x => x.id === t.id) && Date.now() - Date.parse(t.created) > 8000).forEach(t => { all.push(t); nIdeaQ.set(t.id, t); });
   if (nIdeaQ.size) nSoon(true);
 }
-const nBornAs = into => { const up = into && all.find(x => x.id === into), l = up ? nLevel(up) - 1 : 2; return up ? {parents: [into], ...(l > 2 ? {least: l} : {})} : {}; };   // (one level below the tag it's made in)
+const nBornAs = into => { const up = into && all.find(x => x.id === into), pick = up ? nLnLv(into) : 2, l = pick > 1 ? pick : nLevel(up) - 1; return up ? {parents: [into], ...(l > 2 ? {least: l} : {})} : {}; };   // (one level below the tag it's made in, or the level you picked there)
 function nIdea(name, into, x) {
   const now = new Date().toISOString(), t = {id: qId('ng'), kind: 'note', tag: true, idea: true, is_public: false, title: name.replace(/\s+/g, ' ').trim(), created: now, updated: now, ...nBornAs(into), ...x};
   all.push(t); nMade.add(t.id); nIdeaQ.set(t.id, t); nIdeaKeep(); nSoon(); nWriteTick(); nSide(); nDocDraw(); return t;
@@ -149,7 +152,7 @@ function nNewThing(what) {
   nNewClear(); if (c && !nDocOn()) nNewSit(t.id); nGoIn(t.id); if (nId !== t.id) return;
   nQ.setSelection(nQ.getLength() - 1, 0, 'silent'); if (what === 'table') nTblNew(); else nDrawNew();
 }
-document.addEventListener('mousedown', ev => { if (ev.target.closest && ev.target.closest('.nnt')) ev.preventDefault(); });   // (what's typed on the line, and your place in it, stay)
+document.addEventListener('mousedown', ev => { if (ev.target.closest && ev.target.closest('.nnt, .nlnl')) ev.preventDefault(); });   // (what's typed on the line, and your place in it, stay)
 // the title at the top of an open idea, in the Dochub
 function nInName(v) {
   const k = all.findIndex(x => x.id === nInId), t = all[k]; if (!t) return; v = v.replace(/\s+/g, ' ').trim(); if (!v || v === t.title) return;
@@ -172,23 +175,58 @@ function nNewDraw() {
 const nNewClear = () => { $('nNew').value = ''; nNewHi = -1; nNewFit(); nNewDraw(); };
 function nNewFocus(scroll = true) { const i = $('nNew'); if (!i || offline) return; i.focus({preventScroll: true}); if (scroll) { const b = $('nNewW').getBoundingClientRect(); if (b.bottom > innerHeight * .8 || b.top < 120) scrollTo(0, scrollY + b.top - innerHeight * .6); } }
 
+/* --- the level of the next line, picked by you: on the new line (or, for plain words, beside the blank line you're on) --- */
+const nLnAt = new Map();   // tag: the level picked for its new lines (this visit)
+const nLnTag = id => id && all.find(x => x.id === id && x.tag);
+function nLnMax(id) { const t = nLnTag(id); return !t ? 1 : t.untagged || t.graveyard ? Math.max(1, nLevel(t) - 1) : Math.max(2, nLevel(t) - 1); }
+function nLnLv(id) { const t = nLnTag(id); return !t || id === nInId ? 1 : Math.min(nLnMax(id), nLnAt.get(id) || Math.max(1, nLevel(t) - 1)); }   // (open for writing in the Dochub: plain words)
+const nLnDrop = id => { if (id && !nBig(id)) nLnAt.delete(id); };   // (a Level 2 you leave without putting a tag in it holds writing again)
+const nLnCtx = () => nDocOn() ? nInId || nNewIn : nView && nView.tag;
+const nLvHtml = id => { const m = nLnMax(id), l = nLnLv(id); return m < 2 ? '' : '<small>Level</small>' + Array.from({length: m}, (_, i) => i + 1).map(n => `<button data-act="nlnlv" data-v="${n}" class="${n === l ? 'on' : ''}" aria-pressed="${n === l}" title="${n === 1 ? 'Plain words' : `A new Level ${n}`} (Option+${n})" aria-label="${n === 1 ? 'Level 1, plain words' : `Level ${n}`}">${n}</button>`).join(''); };
+function nLvPlace() {   // where new lines are plain words: beside the blank line the cursor is on
+  let L = $('nLvP'); const id = nView && nView.tag, r = id && !nHist && !nArch && !offline && nLnLv(id) === 1 && nLnMax(id) > 1 && nQ.hasFocus() ? nQ.getSelection() : null, on = r && !r.length && nBlankAt(r.index);
+  if (!on) { if (L) L.hidden = true; return; }
+  if (!L) L = $('nEdWrap').appendChild(Object.assign(document.createElement('div'), {id: 'nLvP', className: 'nlnl'}));
+  const h = nLvHtml(id), b = nQ.getBounds(r.index); if (L.nHtml !== h) { L.innerHTML = h; L.nHtml = h; }
+  L.hidden = false; L.style.top = nQ.container.offsetTop + b.top + b.height / 2 + 'px';
+}
+async function nLvSet(n) {
+  const id = nLnCtx(); if (!id || offline || nHist) return; const was = nLnLv(id), v = $('nNew').value.trim(); n = Math.max(1, Math.min(nLnMax(id), n));
+  if (nDocOn()) {
+    if (n === was) return was > 1 ? nNewFocus(false) : nQ.focus();
+    if (was === 1) { nInClose(false); nLnAt.set(id, n); return nNewInto(id); }   // (from writing in it to the line under it)
+    nLnAt.set(id, n); if (n > 1) { nNewWords(); return nNewFocus(false); }
+    nNewClear(); nNewIn = null; await nInOpen(id); if (v && nInId === id) { nQ.insertText(nQ.getLength() - 1, v, 'user'); nQ.setSelection(nQ.getLength() - 1, 0, 'user'); } return;
+  }
+  const r = nQ.getSelection(), i = was > 1 ? nNewIdx() : r ? r.index : nQ.getLength() - 1; nLnAt.set(id, n);
+  if (n > 1) { if (was > 1 || !nIdeaSee(i)) { nNewPlace(); nNewFocus(false); } return; }
+  if (was > 1) { nNewClear(); nNewAt = null; }   // (what was typed on it becomes plain words, right there)
+  nNewPlace(); nQ.focus({preventScroll: true}); nQ.setSelection(i, 0, 'user'); if (was > 1 && v) { nQ.insertText(i, v, 'user'); nQ.setSelection(i + v.length, 0, 'user'); } nLvPlace();
+}
+document.addEventListener('keydown', ev => {   // Option+1, 2, 3 on a new line
+  const m = page === 'inp' && ev.altKey && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && /^Digit([1-9])$/.exec(ev.code || ''), id = m && nLnCtx(); if (!id || nHist || offline || +m[1] > nLnMax(id) || nLnMax(id) < 2) return;
+  const r = ev.target.id !== 'nNew' && nQ && nQ.hasFocus() && nQ.getSelection(); if (ev.target.id !== 'nNew' && !(r && !r.length && nBlankAt(r.index))) return;
+  ev.preventDefault(); ev.stopImmediatePropagation(); nLvSet(+m[1]);
+}, true);
+
 /* --- the new line inside a Level 3 or more --- */
 let nNewIn = null, nNewAt = null, nBackTo = null, nNewDraft = '';   // in the Dochub: the tag it's in (null: none). On a page: {prev: what's before it, k: how many blank lines after that} (null: the end). The page Tab came from. What was typed in the Dochub's line when you left
 const nBig = id => { const t = id && all.find(x => x.id === id); return !!t && !!t.tag && nLevel(t) > 2; };
-const nIdeas = () => !!nView && !nDocOn() && !nHist && !nArch && !offline && nBig(nView.tag);   // (a page whose new lines are tags)
+const nIdeas = () => !!nView && !nDocOn() && !nHist && !nArch && !offline && nLnLv(nView.tag) > 1;   // (a page whose new lines are tags)
 const nNewCtx = () => nDocOn() ? nNewIn : nIdeas() ? nView.tag : null;
-function nNewWords() { const c = nNewCtx(), i = $('nNew'), w = c ? `A new Level ${nLevel(all.find(x => x.id === c)) - 1}` : 'A new idea'; if (i.placeholder !== w) { i.placeholder = w; i.setAttribute('aria-label', w); } }
+function nNewWords() { const c = nNewCtx(), i = $('nNew'), w = c ? `A new Level ${nLnLv(c)}` : 'A new idea', L = $('nNewL'), h = c ? nLvHtml(c) : ''; if (i.placeholder !== w) { i.placeholder = w; i.setAttribute('aria-label', w); } if (L.nHtml !== h) { L.innerHTML = h; L.nHtml = h; } }
 // in the Dochub: the line goes into the tree, under this tag (null: back to the bottom)
 function nNewInto(id) {
-  if (nInId) nInClose(false); nNewIn = id || null;
+  if (nInId) nInClose(false); if (nNewIn !== id) nLnDrop(nNewIn); nNewIn = id || null;
   if (id) { nMade.add(id); nShut.forEach(s => { if (nUnderTag(s).has(id)) nShut.delete(s); }); nSide(); }
   nDocDraw(); nNewDraw(); nNewFocus();
 }
-const nNewOut = () => { const t = all.find(x => x.id === nNewIn); nNewInto(((t && t.parents) || []).find(nBig)); };
+const nNewOut = () => { const t = all.find(x => x.id === nNewIn); nNewInto(((t && t.parents) || []).find(p => nLnLv(p) > 1)); };
 // on a page: is this place a blank line of its own (not part of any writing)?
 const nSegEnd = s => s.vs + (s.kid ? 1 : s.len + 1);   // (where the line after it starts)
-function nSpotAt(i) {
-  if (!nIdeas() || i < 0 || nQ.getText(i, 1) !== '\n' || nSegAt(i)) return null;
+const nSpotAt = i => nIdeas() ? nBlankAt(i) : null;
+function nBlankAt(i) {
+  if (!nView || i < 0 || nQ.getText(i, 1) !== '\n' || nSegAt(i)) return null;
   const [line, off] = nQ.getLine(i); if (!line || off || line.length() !== 1 || !line.formats || line.formats().table) return null;
   if (i === nQ.getLength() - 1) return {end: true};
   const p = nView.segs.filter(x => x.vs < i).sort((a, b) => b.vs - a.vs)[0]; return p ? {prev: nSegId(p), k: i - nSegEnd(p)} : {end: true};
@@ -198,7 +236,7 @@ function nNewIdx() {
   if (s && !s.end) return i; nNewAt = null; return nQ.getLength() - 1;
 }
 function nNewPlace() {   // the line lies over the blank line it stands for
-  const W = $('nNewW'), E = $('nEdWrap'), on = nIdeas(); if (!W) return; E.classList.toggle('ideas', on); if (nDocOn()) return;
+  const W = $('nNewW'), E = $('nEdWrap'), on = nIdeas(); if (!W) return; E.classList.toggle('ideas', on); nLvPlace(); if (nDocOn()) return;
   if (!on) { W.hidden = true; return; }
   if (W.parentElement !== E) { E.appendChild(W); delete W.dataset.k; $('nNewG').innerHTML = $('nNewG').nHtml = ''; }
   const i = nNewIdx(), b = nQ.getBounds(i), blank = !!nSpotAt(i);
@@ -295,7 +333,7 @@ function nInHead() { const i = $('nInT'), t = all.find(x => x.id === nInId); if 
 async function nInOpen(id) {
   if (!nDocOn()) return nav(nPath(id));
   if (nInId === id) { nQ.focus(); return; }
-  if (nBig(id)) return nNewInto(id);   // (inside a Level 3 or more: tags, not writing)
+  if (nLnLv(id) > 1) return nNewInto(id);   // (inside a Level 3 or more: tags, not writing, unless you picked Level 1)
   nInClose(false); const t = all.find(x => x.id === id); if (!t) return;
   const row = [...$('nRows').children].find(x => x.dataset.v === id);
   if (!row) {   // (folded away, or not listed on a phone: shown)
@@ -309,7 +347,7 @@ async function nInOpen(id) {
 }
 function nInClose(back = true) {
   if (!nInId) return; const id = nInId;
-  nGraveNow(); nFlush(); nHovHide(); nPickClose(false); nInId = null; nId = N_DOC; nView = null; nInPark(); nHintOff();
+  nGraveNow(); nFlush(); nHovHide(); nPickClose(false); nLnAt.delete(id); nInId = null; nId = N_DOC; nView = null; nInPark(); nHintOff();
   nDocDraw(); nSide(); nInfo(); nToolsNow(); nOrderBar(); if (back) { nMade.add(id); nNewFocus(); }
 }
 
@@ -470,6 +508,7 @@ document.addEventListener('click', async ev => {
   if (a === 'nfold') { nShut.has(v) ? nShut.delete(v) : nShut.add(v); try { localStorage.setItem('nShut', JSON.stringify([...nShut])); } catch (e) {} nSide(); nDocDraw(); }
   else if (a === 'nin') { if (b.closest('#nNewS')) { const t = all.find(x => x.id === v); if (t) nNewTake(t); } else if (v === nInId) nInClose(); else if (v === nNewIn) nNewOut(); else nInOpen(v); }
   else if (a === 'ninx') nInClose();
+  else if (a === 'nlnlv') nLvSet(+v);
   else if (a === 'nnewt') nNewThing('table'); else if (a === 'nnewd') nNewThing('draw');
   else if (a === 'ntabx') nTabX(v);
   else if (a === 'nsplit') nSplitOpen(v);

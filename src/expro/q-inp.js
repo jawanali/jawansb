@@ -173,7 +173,8 @@ function renderInp() {
       const m = Math.floor(t / 6e4); if (m !== nLastMin) { nLastMin = m; const h = nHub(); if (h) h.mins = (h.mins || 0) + 1; }   // a minute you were writing in
       nSoon(); nWriteTick();
     });
-    nQ.on('selection-change', r => { nGraveMoved(r); if (nHint) nHintSee(); if (r) { nCursor(r.index); nHere(r.index); if (nView && nView.nextLvl != null) nDecor(); if (!r.length && nQ.hasFocus() && !nTB && !nPk) nIdeaSee(r.index); } });
+    nQ.on('selection-change', r => { nGraveMoved(r); if (nHint) nHintSee(); if (r) { nCursor(r.index); nHere(r.index); if (nView && nView.nextLvl != null) nDecor(); if (!r.length && nQ.hasFocus() && !nTB && !nPk) nIdeaSee(r.index); } nLvPlace(); });
+    nQ.root.addEventListener('focus', () => setTimeout(nLvPlace));
     nLineInit();
     nQ.root.addEventListener('keydown', nTabKey, true);   // Shift+Enter: take the hint, or tag the selected words; Tab / Shift+Tab: indent
     $('nTitle').addEventListener('keydown', nTabKey, true);   // Shift+Enter with part of a tag's name selected: put it inside another tag
@@ -196,7 +197,7 @@ let nSpTried = false;
 const nWere = new Map();   // where you were on each page: {y, sel}
 function nOpen(id) {
   if (nHist) nHistOff();
-  if (nPg !== id) { nNewKeep(); if (nDocOn()) nNewDraft = $('nNew').value; nNewIn = nNewAt = null; $('nNew').value = id === N_DOC ? nNewDraft : ''; nNewHi = -1; $('nNewS').hidden = true; if (nBackTo && nBackTo.id !== id) nBackTo = null; }
+  if (nPg !== id) { nNewKeep(); if (nView) nLnDrop(nView.tag); nLnDrop(nNewIn); if (nDocOn()) nNewDraft = $('nNew').value; nNewIn = nNewAt = null; $('nNew').value = id === N_DOC ? nNewDraft : ''; nNewHi = -1; $('nNewS').hidden = true; if (nBackTo && nBackTo.id !== id) nBackTo = null; }
   if (nPg && nPg !== id) { nWere.set(nPg, {y: scrollY, sel: !nInId && !nNavOn() && nQ.getSelection()}); nGraveNow(); nFlush(); }   // leaving a page: save it (and words deleted there are buried)
   nHintOff(); nInId = null; nInPark(); nTabSee(id, nPg); nPg = id; if (PANE) window.parent.nPaneIs(id);
   document.querySelector('.npage').dataset.pg = N_VIEW[id] ? id : id === N_DOC ? 'doc' : id === N_HUB ? 'time' : 'tag'; $('nOut').hidden = id !== N_DOC; $('nEdWrap').hidden = nNavOn();
