@@ -2,7 +2,8 @@
    this fills in the rest, on EXP and EXPRO alike.
    - THE TREE: pick a Type 1 and it branches into its Type 2s, and so on down. Point at a type to peek at what's inside it. Tap a
      type to pick it, its x to take it out. Next to the deepest one are the others at its level: tap one and the quest is both.
-     The box at the end of the branch finds a type or makes a new one.
+     The box at the end of the branch finds a type or makes a new one. Until you pick, the same three buttons as beside + NEW QUEST
+     are on top, with the quests they show (q-page.js).
    - THE TITLE is the deepest type (or several, A & B), big and outlined like on EXP. Right-click a picked type (hold it, on a
      phone) to make that one the title, or to write your own.
    - DUE or DONE. Due is a task for today unless you pick another day; "Anticipate" opens a guess of when and how long. A guess
@@ -188,7 +189,6 @@ function qTitleMenu(t) {
 }
 function qLevelsHtml() {
   const t = qFT(), chain = qChain(t), multi = qF.parts.length > 0, use = qUses(), own = (qF.nm || '').trim() || qF.nmOn, tt = own ? [] : qTitlePick();
-  const recent = []; if (!t) qLogs().sort((a, b) => (b.logged || '').localeCompare(a.logged || '')).some(l => { const x = qGet(l.type); if (x && x.parent && !recent.includes(x)) recent.push(x); return recent.length >= 6; });
   const fields = (fds, box) => fds.length ? `<div class="qlevf">${fds.map(box).join('')}</div>` : '';
   const node = (x, act) => `<span class="qfn"><button type="button" class="chip${tt.includes(x) ? ' big' : ''}" style="${qChipStyle(x)}" data-ty="${x.id}" data-on="1" data-act="qgmenu" title="${tt.includes(x) ? 'The title. ' : ''}Right-click: title, settings">${esc(x.name)}</button><button type="button" class="qfx" data-act="${act}" data-v="${x.id}" aria-label="Take out ${esc(x.name)}">x</button></span>`;
   const title = own ? `<li class="qown"><input class="qnmin" data-ew="nm" value="${esc(qF.nm || '')}" placeholder="Your title" autocomplete="off"><button type="button" class="qfx" data-act="qgnmx" aria-label="Use the usual title">x</button></li>` : '';
@@ -198,7 +198,7 @@ function qLevelsHtml() {
     return `<li class="pk" style="--c:${qColor(x)}">${node(x, 'qgcut')}${fields(x.fields || [], f => qFieldHtml(f))}<ul>${under}</ul></li>${sibs.slice(0, qF.sibAll ? sibs.length : 5).map(y => qOffLi(y, 'qgsib')).join('')}${sibs.length > 5 ? qMoreLi('qgsiball', qF.sibAll, sibs.length) : ''}`;
   };
   const w = qPieceOf();
-  return `${t ? '' : recent.length ? `<div class="qrecent">${recent.map(x => `<span class="qhov">${qNode(x, {act: 'qgset'})}${qPeek(x, true, 'qgset')}</span>`).join('')}</div>` : ''}
+  return `${t || !qKids(null).some(x => !x.archived) ? '' : `<div class="qfq">${qQuickTog(true)}<span class="qrecent" id="qFQuick">${qQuickHtml(true)}</span></div>`}
     <ul class="qtr qft">${t ? level(0) : qPkHtml()}</ul>
     ${w ? `<label class="chk qkeep"><input type="checkbox" id="qKeep"${qKeeps() ? ' checked' : ''}> ${esc(w.name)} stays on your list</label>` : ''}`;
 }
@@ -317,6 +317,9 @@ const qPkFocus = () => { const i = document.querySelector('#modal .qpkin'); if (
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act^="qg"]'); if (!b || !qF || $('modal').hidden || b.closest('#qSheet')) return;   // (the type preview's look-alike buttons do nothing)
   const a = b.dataset.act, v = b.dataset.v, k = b.dataset.k; qFormRead();
+  if (a === 'qgqm') { qQuickShut(); return qQuickTo(v); }   // (the quests one tap away: q-page.js)
+  if (a === 'qgqt') { qF.qk = qF.qk === v ? null : v; return qQuickDraw(true); }
+  qF.qk = null;
   if (['qgset', 'qgtog', 'qgsib', 'qgcut'].includes(a)) { qF.pkQ = ''; qF.pkAll = false; }
   const p = qFPart(b), F = (p || qF).f;
   if (a === 'qgmenu') { const r = b.getBoundingClientRect(); return qMenuFor(b, r.left, r.bottom + 4); }   // (a plain click opens the same menu)

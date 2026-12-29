@@ -1767,6 +1767,7 @@ html.qtdrag,html.qtdrag *{cursor:grabbing!important}html.qtdrag .qtmel .qtme{opa
 .qtop{position:relative}.qrecent>.chip.on{outline:2px solid var(--ink);outline-offset:2px}
 .qkseg{display:inline-flex;gap:2px;flex:none}.qkseg button{display:grid;place-items:center;width:32px;height:32px;margin:0;padding:0;background:none;border:0;border-radius:50%;color:var(--ink);cursor:pointer;opacity:.65}
 .qkseg button:hover{opacity:1}.qkseg button.on{opacity:1;background:var(--panel);box-shadow:0 0 0 1.5px var(--ink)}.qkc{display:block;width:18px;height:18px;border-radius:50%}.qkn{font:italic 600 17px/1 Georgia,serif;letter-spacing:0;text-transform:none}.qkn sup{font-size:11px;line-height:0;vertical-align:7px;margin-left:1px}
+.qfq{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px}.qfq .qrecent{flex:1 1 300px}
 .qkpop{position:absolute;z-index:14;background:var(--panel);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.3);padding:12px 16px 12px 14px;max-height:min(480px,65vh);max-width:100%;overflow:auto;box-sizing:border-box}
 /* INP: a tag inside a tag, opened up: its own page, in a solid border */
 .ntrh,.ntrk{font-family:system-ui,-apple-system,sans-serif;white-space:normal;user-select:none}
