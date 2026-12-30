@@ -356,6 +356,7 @@ h3{
   position:relative;
   display:inline-block;
   color:var(--star-off);
+  -webkit-text-stroke:max(.045em,1px) color-mix(in srgb,var(--ink) 85%,transparent);   /* an empty star's outline: the pale fill alone disappears on an e-ink screen */
   line-height:1
 }
 
@@ -366,6 +367,7 @@ h3{
   overflow:hidden;
   white-space:nowrap;
   color:var(--star);
+  -webkit-text-stroke-color:var(--star);   /* (the filled part covers the outline) */
   font-style:normal
 }
 
