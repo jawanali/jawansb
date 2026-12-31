@@ -1251,6 +1251,8 @@ textarea{
 .nhovs{display:grid;gap:4px}.nhovs small{color:#8a8a8a;font-size:11px}.nhovs .qchips{margin:0}.nhovs .link{padding:0;font-size:12px;color:#bdbdbd;text-align:left}
 .nhovs + .nhovs{border-top:1px solid #333;padding-top:6px}
 #nGrips{position:absolute;top:0;left:0;width:0}
+#nBacks{position:absolute;top:0;right:0;width:0;z-index:2}.nback{position:absolute;right:0;margin-top:4px;white-space:nowrap;background:none;border:1px solid #4a4a4a;color:#c8c8c8;font:12px/1 system-ui,-apple-system,sans-serif;padding:4px 9px;cursor:pointer}.nback:hover{color:#fff;border-color:#8a8a8a}.nback:disabled{opacity:.4;cursor:default}
+#nEdWrap.grave #nEditor .ql-editor{padding-right:104px}#nHov .nchipw .x{padding:2px 5px;font-size:13px;color:#bdbdbd}#nHov .nchipw .x:hover{color:#fff}
 .ngrip{position:absolute;left:-30px;width:12px;height:20px;margin-top:4px;cursor:grab;opacity:0;transition:opacity .15s;background:radial-gradient(circle,#8a8a8a 1.3px,transparent 1.7px) 0 0/6px 6px}
 #nEdWrap:hover .ngrip{opacity:.45}.ngrip:hover{opacity:1!important}
 #nGripLine{position:absolute;left:0;right:0;height:2px;background:#8a8a8a;pointer-events:none}

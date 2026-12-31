@@ -72,11 +72,12 @@ function actAdd(text, kind, undo) {
   actDraw();
 }
 const actQuiet = t => actAdd(t, 'q');
-function flash(t, undo) {   // undo: copies of things just deleted, so they can be put back
+let flashDo = null;
+function flash(t, undo, say = 'Undo') {   // undo: copies of things just deleted, so they can be put back (or something to do, while the note is up: a function, and what its button says)
   const err = /failed|could not/i.test(t);
-  actAdd(t, err ? 'err' : '', undo);
+  flashDo = typeof undo === 'function' ? undo : null; actAdd(t, err ? 'err' : '', flashDo ? null : undo);
   const n = $('toast'); n.className = 'toast' + (err ? ' err' : '');
-  n.innerHTML = `<small>${owner ? 'ACTIVITY LOG' : 'NOTE'}</small><span></span>${undo && undo.length ? `<button class="link actundo" data-act="actundo" data-v="${actLoad().length - 1}">Undo</button>` : ''}`; n.children[1].textContent = t;
+  n.innerHTML = `<small>${owner ? 'ACTIVITY LOG' : 'NOTE'}</small><span></span>${flashDo ? `<button class="link actundo" data-act="actdo">${say}</button>` : undo && undo.length ? `<button class="link actundo" data-act="actundo" data-v="${actLoad().length - 1}">Undo</button>` : ''}`; n.children[1].textContent = t;
   n.hidden = false; n.classList.remove('in'); void n.offsetWidth; n.classList.add('in');
   clearTimeout(actTimer); actTimer = setTimeout(() => { n.classList.remove('in'); setTimeout(() => { if (!n.classList.contains('in')) n.hidden = true; }, 250); }, err || undo ? 8000 : 3500);
 }
@@ -977,6 +978,7 @@ document.addEventListener('click', ev => {
   else if (a === 'link') copyLink(v);
   else if (a === 'unfocus') nav('/' + page);
   else if (a === 'actundo') { ev.stopPropagation(); actUndo(+v); }
+  else if (a === 'actdo') { const go = flashDo; flashDo = null; $('toast').hidden = true; if (go) go(); }
   else if (a === 'actlog') { if (owner) actToggle(); else $('toast').hidden = true; }
   else if (a === 'actclose') actToggle(false);
   else if (a === 'actclear') { actLog = []; actSeen = 0; try { localStorage.removeItem('jsbLog'); } catch (e) {} actDraw(); }

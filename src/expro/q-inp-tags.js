@@ -283,7 +283,7 @@ function nHere(i) {
   const box = $('nHere'); if (!box) return;
   const f = nQ.getFormat(i, 0).snip || (i > 0 && nQ.getFormat(i - 1, 1).snip);
   const ids = f ? f.split(' ') : [];
-  box.innerHTML = ids.length ? `<p class="qsmall mute">This passage is tagged</p><p class="qchips">${ids.map(id => { const s = all.find(x => x.id === id); return s ? s.tags.map(tid => { const t = all.find(x => x.id === tid); return t ? `<span class="nchipw">${nTagChip(t)}<button class="x" data-act="nuntag" data-v="${s.id}" data-k="${tid}" aria-label="Take this tag off">x</button></span>` : ''; }).join('') : ''; }).join('')}</p>` : '';
+  box.innerHTML = ids.length ? `<p class="qsmall mute">This passage is tagged</p><p class="qchips">${ids.map(id => { const s = all.find(x => x.id === id); return s ? s.tags.map(tid => { const t = all.find(x => x.id === tid); return t ? nTagChipX(s, t) : ''; }).join('') : ''; }).join('')}</p>` : '';
 }
 function nDocTagsHtml(n) {
   if (n.hub) return '';
@@ -303,8 +303,9 @@ let nHovKey = '', nHovSpan = null, nMenuAt = null;
 const nHovOpen = new Set();
 function nHovCard(id) {
   const s = all.find(x => x.id === id), p = nSnipPos({cur: nDoc.ops}).get(id), t = p ? nTimes[p[0]] : null;
-  const tags = s.tags.filter(x => x !== nId).map(x => all.find(y => y.id === x)).filter(Boolean), v = (s.versions || []).filter((x, i, l) => i === 0 || x.text !== l[i - 1].text);
-  let h = `<small>Level ${nSnipLevel(s)} <button class="link nlvb" data-act="nslv" data-v="${id}" data-k="-1">−</button><button class="link nlvb" data-act="nslv" data-v="${id}" data-k="1">+</button> · written ${nWhen(t || s.created)}</small>${tags.length ? `<p class="qchips">${tags.map(nTagChip).join('')}</p>` : ''}`;
+  if (s.grave) { const had = (s.had || []).map(nTagOf).filter(Boolean); return `<div class="nhovs"><small>Deleted ${nWhen(s.died)}${had.length ? ', from' : ''}</small>${had.length ? `<p class="qchips">${had.map(nTagChip).join('')}</p>` : ''}${offline ? '' : `<button class="link" data-act="nback" data-v="${id}">Put it back</button>`}</div>`; }
+  const tags = s.tags.map(nTagOf).filter(Boolean), v = (s.versions || []).filter((x, i, l) => i === 0 || x.text !== l[i - 1].text);
+  let h = `<small>Level ${nSnipLevel(s)} <button class="link nlvb" data-act="nslv" data-v="${id}" data-k="-1">−</button><button class="link nlvb" data-act="nslv" data-v="${id}" data-k="1">+</button> · written ${nWhen(t || s.created)}</small>${tags.length ? `<p class="qchips">${tags.map(t => nTagChipX(s, t)).join('')}</p>` : ''}`;
   if (v.length > 1) h += `<button class="link" data-act="nhver" data-v="${id}">${nHovOpen.has(id) ? 'Hide the edit history' : `Edit history (${v.length - 1} change${v.length > 2 ? 's' : ''})`}</button>`
     + (nHovOpen.has(id) ? `<ol class="nvers">${v.map((x, i) => `<li class="${i < v.length - 1 ? 'old' : ''}"><small>${i === 0 ? 'When tagged' : i === v.length - 1 ? 'Now' : 'Edited'} · ${nWhen(x.t)}</small><span>${esc(x.text)}</span></li>`).join('')}</ol>` : '');
   if (nView && p) h += `<button class="link" data-act="nsrc" data-v="${id}">See it in the Dochub</button>`;
@@ -433,19 +434,7 @@ document.addEventListener('click', async ev => {
   else if (a === 'nrefx') { const t = all.find(x => x.id === v), y = b.getBoundingClientRect().top; if (!t) return; nRefPutOpen([v], !nRefIsOpen(t)); nRefRedraw(); nTagHead(); const b2 = nQ.root.querySelector(`.ntrx[data-v="${v}"]`); if (b2) scrollBy(0, b2.getBoundingClientRect().top - y); }
   else if (a === 'nrefall') { const ks = nKids(nId); nRefPutOpen(ks.map(x => x.id), !ks.some(nRefIsOpen)); nRefRedraw(); nTagHead(); }
   else if (a === 'nunpage') { const p = all.find(x => x.id === nId); await nUpsert([{...p, parents: (p.parents || []).filter(x => x !== v)}]); nSide(); nInfo(); nTagHead(); }
-  else if (a === 'nuntag') {
-    const s = all.find(x => x.id === v); if (!s) return;
-    const left = s.tags.filter(x => x !== k);
-    if (left.length) await nUpsert([{...s, tags: left}]);
-    else {   // its last tag: the words aren't a passage any more
-      if (s.in) { const par = all.find(x => x.id === s.in); if (par && par.cur) { const pd = new (nDelta())(par.cur); par.cur = pd.compose(nSnipOffDelta(pd, v)).ops; nOwnDirty.add(par.id); nDirty = true; } if (nView) nQ.updateContents(nSnipOffDelta(nQ.getContents(), v), 'silent'); }
-      else if (!nView) nQ.updateContents(nSnipOffDelta(nQ.getContents(), v), 'user');
-      else { nHubApply(nSnipOffDelta(nDoc, v)); nQ.updateContents(nSnipOffDelta(nQ.getContents(), v), 'silent'); }
-      await nFlush(); await qDel([v], 'Took the tag off');
-    }
-    if (nView) nRebuild();
-    const r = nQ.getSelection(); nHere(r ? r.index : 0); nSide(); nDecor();
-  }
+  else if (a === 'nuntag') { const own = nView && k === nView.tag; await nUntag(v, k); if (own) nHovHide(); else nHovShow(); }   // (q-inp-back.js)
 });
 
 // "meta" used to be a real tag as well; it comes off every passage and tag, and goes (once, when INP opens)

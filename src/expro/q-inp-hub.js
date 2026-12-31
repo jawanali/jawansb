@@ -423,6 +423,7 @@ function nRelHtml(t) {
 
 /* --- moving lines on a tag's page by dragging the handle at their left --- */
 function nGrips() {
+  nBackBtns();   // (the graveyard's Put it back: q-inp-back.js)
   const box = $('nGrips'); if (!box) return;
   if (!nView || nHist) { box.innerHTML = ''; return; }
   box.innerHTML = [...nView.segs].sort((a, b) => a.vs - b.vs).map(s => `<div class="ngrip" draggable="true" data-v="${nSegId(s)}" style="top:${nQ.getBounds(Math.min(s.vs, nQ.getLength() - 1)).top}px"></div>`).join('');
@@ -691,6 +692,7 @@ function nHubSync() {
 /* --- the GRAVEYARD. Words you delete and don't write over go to a tag called "graveyard", exactly as they last were,
        with the times they were written. Deleting and then typing in the same spot is revising (the history keeps that);
        deleting and then going somewhere else (a new line, another place, another page) is burying.
+       "Put it back" returns them to where they were (q-inp-back.js).
        Small fixes (under a dozen letters) aren't burials, and words cut and pasted elsewhere, or brought back with undo, aren't dead. --- */
 let nGrave = null;   // the deletion not yet decided: {a: where it was in the Dochub, del: its words, times, vi: the cursor on the page}
 function nGraveSee(hd, oldDoc, oldTimes) {   // every change to the Dochub you make, before it's applied
@@ -719,7 +721,9 @@ function nGraveSee(hd, oldDoc, oldTimes) {   // every change to the Dochub you m
   nGraveCtx();
 }
 function nGraveCtx() { setTimeout(() => { const r = nQ && nQ.getSelection(); if (nGrave && r) nGrave.vi = r.index; }); }
-function nGraveMoved(r) { if (nGrave && r && nGrave.vi != null && r.index !== nGrave.vi) { const G = nGrave; nGrave = null; nBury(G); } }   // the cursor went elsewhere
+function nGraveMoved(r) {   // the cursor went elsewhere (backspace moves it too, a moment before its letter goes: so it waits a moment, and if more was deleted there it isn't over)
+  if (nGrave && r && nGrave.vi != null && r.index !== nGrave.vi) { const G = nGrave; setTimeout(() => { if (nGrave === G) { nGrave = null; nBury(G); } }, 150); }
+}
 function nGraveNow() { const G = nGrave; nGrave = null; if (G) return nBury(G); }   // leaving the page
 async function nBury(G) {
   const D = nDelta(), txt = nDocText({cur: G.del.ops});
@@ -735,12 +739,12 @@ async function nBury(G) {
   let gy = nTags().find(t => t.graveyard) || nTags().find(t => key(nTagName(t)) === 'graveyard');
   if (!gy) { gy = await nMakeTag('graveyard'); if (!gy) return; }
   if (!gy.graveyard) { gy = {...gy, graveyard: true}; await nUpsert([gy]); }
-  const ts = times.filter(Boolean), now = Date.now(), rle = [];
+  const ts = times.filter(Boolean), now = G.died || Date.now(), rle = [];
   times.forEach(t => { const l = rle[rle.length - 1]; if (l && l[0] === t) l[1]++; else rle.push([t, 1]); });
-  const s = {id: qId('sn'), kind: 'snip', is_public: false, note: N_HUB, tags: [gy.id], cur: cur.ops, text, grave: true,
+  const s = {id: G.id || qId('sn'), kind: 'snip', is_public: false, note: N_HUB, tags: [gy.id], cur: cur.ops, text, grave: true,
     created: new Date(ts.length ? Math.min(...ts) : now).toISOString(), died: new Date(now).toISOString(), wrote: ts.length ? [Math.min(...ts), Math.max(...ts)] : undefined,
     times: rle, had: had.size ? [...had] : undefined, before: (G.ctx || '').slice(Math.max(0, G.a - 80), G.a).split('\n').pop() || undefined, versions: [{t: now, text}]};
-  if (await nUpsert([s])) { nSide(); if (nView && nView.tag === gy.id) nRebuild(); }
+  if (await nUpsert([s])) { nSide(); if (nView && nView.tag === gy.id) nRebuild(); return true; }
 }
 async function nGraveUndo(ins) {   // words that come back (undo, or pasted back) leave the graveyard again
   const flat = ins.replace(/\s+/g, ' ').trim(); if (flat.length < 12) return;

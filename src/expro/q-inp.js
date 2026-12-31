@@ -11,7 +11,7 @@
 let nQ = null, nId = null, nPend = [], nChunk = null, nTimer = 0, nTimes = [], nHist = null, nLastMin = 0, nQ0 = '', nDelArm = '', nDoc = null, nDirty = false;
 const N_CHUNK = 500;
 const nChunks = id => all.filter(x => x.kind === 'notechg' && x.note === id).sort((a, b) => a.seq - b.seq);
-const nChT = (ch, i) => { for (let k = i - 1; k >= 0; k--) if (ch[k].t) return ch[k].t; return 0; };   // (a repair has no time of its own)
+const nChT = (ch, i) => { for (let k = i - 1; k >= 0; k--) if (ch[k].t) return ch[k].n || ch[k].t; return 0; };   // (a repair has no time of its own)
 const nChanges = id => nMended(nChunks(id), id === N_HUB && all.find(x => x.id === N_MEND));   // (q-inp-mend.js: December 19's missing stretch, in its place)
 const nWhen = t => new Date(t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit'});
 const nDelta = () => Quill.import('delta');
@@ -152,7 +152,7 @@ function renderInp() {
         <input id="nFind" placeholder="Search" autocomplete="off"><div id="nList"></div>
         <button class="nsb nfoot" data-act="nexpall">Export everything</button></aside>
       <section class="nmain"><div class="nbar"><span id="nStat"></span><span id="nOrder"></span><button class="nsb" data-act="ninfo">Details</button></div><div id="nTools"></div>
-        <div class="ncol"><div id="nWinBar"></div><div id="nArch" hidden></div>${nDocFrame()}<textarea id="nTitle" rows="1" placeholder="Name it" autocomplete="off" hidden></textarea><div id="nTagHead"></div><div id="nEdHome" hidden></div><div id="nEdWrap"><div id="nDays"></div><div id="nGrips"></div><div id="nGripLine" hidden></div><div id="nEditor"></div></div></div></section>
+        <div class="ncol"><div id="nWinBar"></div><div id="nArch" hidden></div>${nDocFrame()}<textarea id="nTitle" rows="1" placeholder="Name it" autocomplete="off" hidden></textarea><div id="nTagHead"></div><div id="nEdHome" hidden></div><div id="nEdWrap"><div id="nDays"></div><div id="nGrips"></div><div id="nBacks"></div><div id="nGripLine" hidden></div><div id="nEditor"></div></div></div></section>
       <aside class="ninfo" id="nInfo" hidden></aside></div><button id="nTop" data-act="ntop" hidden></button><div id="nTagBox" hidden></div><div id="nHov" hidden></div>`;
     if (!document.querySelector('link[href*="quill.bubble"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.bubble.css'; document.head.appendChild(l); }
     // the formatting bar only appears over words you select (Quill's "bubble" look), so the page stays clean
@@ -183,7 +183,7 @@ function renderInp() {
   }
   // opening INP: the Dochub, at the end (made the first time)
   if (!nHub()) { nHubEnsure().then(() => { if (page === 'inp' && nHub()) renderInp(); }); return; }
-  if (!nDoc) { nLoadHub(); nIdeaBack(); setTimeout(nYetUntagged, 4000); nMendSoon(); }
+  if (!nDoc) { nLoadHub(); nIdeaBack(); setTimeout(nYetUntagged, 4000); setTimeout(nGraveLate, 1500); nMendSoon(); }
   nMetaClean();
   const want = focus && (N_VIEW[focus] || all.some(x => x.id === focus && x.kind === 'note' && x.tag)) ? focus : focus === 'timeline' ? N_HUB : N_DOC;
   if (focus && want === N_DOC) history.replaceState(null, '', '/inp' + (PANE ? '?pane' : ''));

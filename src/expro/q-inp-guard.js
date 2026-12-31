@@ -214,7 +214,7 @@ function nMergeHub(T, later) {   // (later: the tag's page on the screen is seen
     td = new D(td.ops.map(o => o.delete ? {retain: o.delete} : o)); const mine = base.compose(td), rest = pend.reduce((d, c) => d.compose(new D(c.d)), new D());
     next = mine.compose(nXform(base, td, rest).d); const f = theirs.diff(next); pend = f.ops.length ? [{t: Date.now(), d: f.ops}] : [];
   } else {
-    let t = td, on = base; pend = pend.map(c => { const d = new D(c.d), x = nXform(on, t, d); t = x.t; on = on.compose(d); return {t: c.t, d: x.d.ops}; }).filter(c => c.d.length);
+    let t = td, on = base; pend = pend.map(c => { const d = new D(c.d), x = nXform(on, t, d); t = x.t; on = on.compose(d); return {...c, d: x.d.ops}; }).filter(c => c.d.length);
     next = nPlayed(theirs, pend); moved = t;
   }
   // the site's version is what this page now stands on
