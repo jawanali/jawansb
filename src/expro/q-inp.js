@@ -183,7 +183,7 @@ function renderInp() {
   }
   // opening INP: the Dochub, at the end (made the first time)
   if (!nHub()) { nHubEnsure().then(() => { if (page === 'inp' && nHub()) renderInp(); }); return; }
-  if (!nDoc) { nLoadHub(); nIdeaBack(); setTimeout(nYetUntagged, 4000); setTimeout(nGraveLate, 1500); nMendSoon(); }
+  if (!nDoc) { nLoadHub(); nIdeaBack(); setTimeout(nYetUntagged, 4000); nLateSoon(); nMendSoon(); }
   nMetaClean();
   const want = focus && (N_VIEW[focus] || all.some(x => x.id === focus && x.kind === 'note' && x.tag)) ? focus : focus === 'timeline' ? N_HUB : N_DOC;
   if (focus && want === N_DOC) history.replaceState(null, '', '/inp' + (PANE ? '?pane' : ''));

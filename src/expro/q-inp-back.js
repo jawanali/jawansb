@@ -149,38 +149,62 @@ async function nBack(id) {
       () => nJumpGo(P.first ? {snip: P.first} : {i: P.at, len: 0}), 'See it');
   } finally { nBackBusy = false; nBackBtns(); }
 }
-/* Words deleted with backspace, letter by letter, used to miss the graveyard (each letter was taken for a deletion of its own).
-   Whole passages that went that way since N_LATE are buried after all: found in the history, which has every letter. Only
-   rows are added: the graveyard's, and one that lists what was done (N_LATED), so it's only done once. */
-const N_LATE = +new Date(2026, 11, 30), N_LATED = 'nlate-1230', nLateIds = () => (all.find(x => x.id === N_LATED) || {}).ids || [];
-let nLateBusy = false;
+/* Deleted words that missed the graveyard: backspaced letter by letter (each letter was taken for a deletion of its own),
+   taken out in several pieces at once, or lost when the page closed. The history has every letter, so it is played through once,
+   from N_LATE to N_LATE_TO (after that the graveyard catches these itself), and each stretch of a dozen letters or more that is
+   gone, and that nothing was written in place of, is buried after all. A tagged passage that's gone is buried even if something
+   was written there since. Only rows are added: the graveyard's, and one (N_LATED) that says what was done and that it's finished. */
+const N_LATE = +new Date(2026, 11, 30), N_LATE_TO = +new Date(2027, 0, 3), N_LATED = 'nlate-1230', nLateRow = () => all.find(x => x.id === N_LATED) || {id: N_LATED, kind: 'notemend', is_public: false, note: N_HUB};
+/* what was deleted: [{k: the change before which it was all there, a: where, n: how long, at: when it was gone, over: rewritten (with half as much, or more)}].
+   The text is a row of pieces; a piece keeps its place after it's deleted, so what was side by side stays side by side. */
+function nLateRuns(ch, k0, len) {
+  let L = [{n: len, b: -1, x: -1}];
+  for (let k = k0; k < ch.length; k++) {
+    const d = ch[k].d; if (d.every(o => o.retain != null)) continue; const out = []; let i = 0, cur = L[0] ? {...L[0]} : null;
+    const next = () => { i++; cur = i < L.length ? {...L[i]} : null; }, take = (n, f) => { while (n > 0 && cur) { if (cur.x >= 0) { out.push(cur); next(); continue; } const m = Math.min(n, cur.n), p = {...cur, n: m}; out.push(f ? f(p) : p); n -= m; if (m === cur.n) next(); else cur.n -= m; } };
+    for (const o of d) {
+      if (o.retain != null) take(typeof o.retain === 'number' ? o.retain : 1);
+      else if (o.delete != null) take(o.delete, p => ({...p, x: k}));
+      else out.push({n: typeof o.insert === 'string' ? o.insert.length : 1, b: k, x: -1, nl: typeof o.insert === 'string' && o.insert[0] === '\n'});
+    }
+    while (cur) { out.push(cur); next(); }
+    L = []; out.forEach(p => { const q = L[L.length - 1]; if (q && q.b === p.b && q.x === p.x && !p.nl) q.n += p.n; else L.push(p); });
+  }
+  const runs = []; for (let i = 0; i < L.length;) { if (L[i].x < 0) { i++; continue; } let j = i; while (j < L.length && L[j].x >= 0) j++;
+    const R = L.slice(i, j); let best = null; for (const k of new Set(R.map(p => p.x))) { const n = R.reduce((s, p) => s + (p.b < k && p.x >= k ? p.n : 0), 0); if (!best || n > best.n || (n === best.n && k > best.k)) best = {k, n}; }
+    const mine = R.filter(p => p.b < best.k && p.x >= best.k), end = Math.max(...mine.map(p => p.x));   // (when the most of it was there)
+    let a = 0; for (let q = 0; q < i; q++) if (L[q].b < best.k && (L[q].x < 0 || L[q].x >= best.k)) a += L[q].n;
+    const near = p => p && p.x < 0 && p.b > best.k && !p.nl && nChAt(ch[p.b]) - nChAt(ch[end]) < 12e4;
+    runs.push({k: best.k, a, n: best.n, at: nChAt(ch[end]) || Date.now(), over: (near(L[j]) ? L[j].n : 0) + (near(L[i - 1]) ? L[i - 1].n : 0) > best.n / 2}); i = j; }
+  return runs;
+}
+let nLateBusy = false, nLateT = 0;
+function nLateSoon(ms = 1500) { clearTimeout(nLateT); if (offline || PANE || nLateRow().done) return; nLateT = setTimeout(nGraveLate, ms); }
 async function nGraveLate() {
-  const bare = x => (x || '').replace(/\s+/g, ' ').trim(), big = x => ((x || '').match(/[\p{L}\p{N}]/gu) || []).length >= 12;
-  const lost = () => nSnips().filter(s => s.gone && !s.grave && !nLateIds().includes(s.id) && !s.cur && !s.in && (s.versions || []).some(v => v.t && big(v.text)));
-  if (offline || PANE || nHist || nLateBusy || !nDoc || nUnsaved() || nGrave || !lost().length) return;
-  const ch = nChanges(N_HUB); let k0 = ch.length; while (k0 > 0 && !(ch[k0 - 1].t && nChAt(ch[k0 - 1]) < N_LATE)) k0--; if (k0 === ch.length) return;
+  if (!nDoc || !inpLoaded || nHist || nLateBusy || nUnsaved() || nGrave) return nLateSoon(2500);   // (still saving, or you're in the middle of something: in a moment)
+  const bare = x => (x || '').replace(/\s+/g, ' ').trim(), big = x => ((x || '').match(/[\p{L}\p{N}]/gu) || []).length >= 12, last = Date.now() > N_LATE_TO, put = [], ids = [...(nLateRow().ids || [])];
+  const ch = nChanges(N_HUB); let k0 = ch.length; while (k0 > 0 && !(ch[k0 - 1].t && nChAt(ch[k0 - 1]) < N_LATE)) k0--;
   nLateBusy = true;
   try {
-    const D = nDelta(), blank = () => new D([{insert: '\n'}]); let x = nDocText({cur: nPlayed(blank(), ch.slice(0, k0)).ops}), run = null; const runs = [], done = () => { if (run && big(run.s)) runs.push(run); run = null; };
-    for (let k = k0; k < ch.length; k++) {
-      const d = ch[k].d; if (d.every(o => o.retain != null)) continue;   // (formatting only)
-      const a = d[0].retain != null ? d[0].retain : 0, r = d.slice(d[0].retain != null ? 1 : 0), n = r.length === 1 && typeof a === 'number' && r[0].delete;
-      if (n) { const s = x.slice(a, a + n); if (run && a + n === run.a) run = {...run, a, s: s + run.s, at: nChAt(ch[k])}; else if (run && a === run.a) run = {...run, s: run.s + s, at: nChAt(ch[k])}; else { done(); run = {a, s, k, at: nChAt(ch[k])}; } }
-      else { if (run && r[0] && r[0].insert != null && a === run.a && !(typeof r[0].insert === 'string' && r[0].insert[0] === '\n')) run = null; done(); }   // (typed over: a revision)
-      x = nTxtPlay(x, d);
+    const D = nDelta(), blank = () => new D([{insert: '\n'}]), was0 = nPlayed(blank(), ch.slice(0, k0)), now = bare(nDocText({cur: nDoc.ops}));
+    const lost = new Map(nSnips().filter(s => s.gone && !s.grave && !s.cur && !s.in && !ids.includes(s.id)).map(s => [s.id, s])), marks = ops => ops.flatMap(o => String((o.attributes || {}).snip || '').split(' ')).filter(id => lost.has(id));
+    const known = T => now.includes(T) || nSnips().some(s => s.grave && bare(s.text).includes(T)), went = new Set(k0 < ch.length ? [...marks(was0.ops), ...ch.slice(k0).flatMap(c => marks(c.d))] : []);
+    for (const R of k0 < ch.length ? nLateRuns(ch, k0, was0.length()) : []) {
+      if (R.n < 12) continue; const was = nPlayed(was0, ch.slice(k0, R.k)), del = was.slice(R.a, R.a + R.n), text = nDocText({cur: del.ops}), own = [...new Set(marks(del.ops))], id = 'sn-late-' + R.k.toString(36) + R.at.toString(36);
+      if (!big(text) || (R.over && !own.some(x => lost.get(x).tags.some(t => nTagOf(t) && !nTagOf(t).untagged))) || known(bare(text)) || ids.includes(id)) continue;
+      if (await nBury({id, died: R.at, a: R.a, del, times: nPlayText(ch.slice(0, R.k)).times.slice(R.a, R.a + R.n), ctx: nDocText({cur: was.ops})})) { put.push(id); ids.push(id, ...own); }
     }
-    done(); const now = bare(nDocText({cur: nDoc.ops}));
-    for (const R of runs) {
-      const T = bare(R.s); if (now.includes(T) || nSnips().some(s => s.grave && bare(s.text).includes(T))) continue;
-      const was = nPlayed(blank(), ch.slice(0, R.k)), del = was.slice(R.a, R.a + R.s.length); if (nDocText({cur: del.ops}) !== R.s) continue;
-      const ids = new Set(del.ops.flatMap(o => String((o.attributes || {}).snip || '').split(' '))), own = lost().filter(s => ids.has(s.id)); if (!own.length) continue;
-      if (await nBury({id: 'sn-late-' + own[0].id.slice(3), died: R.at, a: R.a, del, times: nPlayText(ch.slice(0, R.k)).times.slice(R.a, R.a + R.s.length), ctx: nDocText({cur: was.ops})})) await nUpsert([{...(all.find(x => x.id === N_LATED) || {id: N_LATED, kind: 'notemend', is_public: false, note: N_HUB}), ids: [...nLateIds(), ...own.map(s => s.id)]}], true);
+    for (const id of went) {   // (a tagged passage that's gone, and still isn't anywhere: its words as they last were)
+      const s = lost.get(id), v = [s.text, ...(s.versions || []).map(x => x.text).reverse()].find(big); if (!v || ids.includes(id) || known(bare(v)) || !s.tags.some(t => nTagOf(t) && !nTagOf(t).untagged)) continue; const g = 'sn-late-' + id.slice(3);
+      if (await nBury({id: g, died: Date.now(), a: 0, del: new D([{insert: v, attributes: {snip: id}}]), times: Array(v.length).fill(Date.parse(s.created) || Date.now()), ctx: ''})) { put.push(g); ids.push(id); }
     }
+    if (put.length || last) await nUpsert([{...nLateRow(), ids, ...(last ? {done: Date.now()} : {})}], true);
+    if (put.length) flash(`Found ${put.length === 1 ? 'something you deleted' : put.length + ' things you deleted'}. ${put.length === 1 ? 'It is' : 'They are'} in the graveyard`, () => nav('/inp/' + nTags().find(t => t.graveyard).id), 'See it');
   } catch (e) { console.warn('INP: could not look for deleted words', e); } finally { nLateBusy = false; }
 }
 // the buttons, beside each thing on the graveyard's page
 function nBackBtns() {
   const box = $('nBacks'), t = nView && nTagOf(nView.tag), on = !!t && !!t.graveyard && !nHist && !offline; if (!box) return; $('nEdWrap').classList.toggle('grave', on);
-  box.innerHTML = !on ? '' : nView.segs.filter(x => x.own && (all.find(y => y.id === x.snip) || {}).grave).map(x => `<button class="nback" data-act="nback" data-v="${x.snip}"${nBackBusy ? ' disabled' : ''} title="Back where it was, with its tags" style="top:${nQ.getBounds(Math.min(x.vs, nQ.getLength() - 1)).top}px">Put it back</button>`).join('');
+  box.innerHTML = !on ? '' : nView.segs.filter(x => x.own && (all.find(y => y.id === x.snip) || {}).grave).map(x => `<button class="nback" data-act="nback" data-v="${x.snip}"${nBackBusy ? ' disabled' : ''} title="Deleted ${nWhen((all.find(y => y.id === x.snip) || {}).died)}" style="top:${nQ.getBounds(Math.min(x.vs, nQ.getLength() - 1)).top}px"><span>${new Date((all.find(y => y.id === x.snip) || {}).died).toLocaleDateString([], {month: 'short', day: 'numeric'})}</span>Put it back</button>`).join('');
 }
 document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('[data-act="nback"]'); if (b && page === 'inp') nBack(b.dataset.v); });

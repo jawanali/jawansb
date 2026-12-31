@@ -139,6 +139,7 @@ function nItems(t, mode) {
   const first = k => Math.min(+new Date(k.created) || Infinity, ...[...nUnderTag(k.id)].flatMap(id => nSnips().filter(s => s.tags.includes(id) && has(s)).map(when)));
   const l = [...nSnips().filter(s => s.tags.includes(t.id) && has(s)).map(s => ({id: s.id, s, t: when(s)})), ...nKids(t.id).map(k => ({id: k.id, k, t: first(k)}))];
   l.sort((a, b) => a.t - b.t);
+  if (t.graveyard) l.sort((a, b) => (Date.parse(b.s && b.s.died) || 0) - (Date.parse(a.s && a.s.died) || 0));   // (the graveyard: what you deleted last comes first)
   if (mode === 'custom') { const ord = t.order || [], at = id => { const i = ord.indexOf(id); return i < 0 ? 1e9 : i; }; l.sort((a, b) => at(a.id) - at(b.id)); }
   return l;
 }
@@ -379,7 +380,7 @@ async function nMoveItem(i, dir) {
 function nOrderBar() {
   const el = $('nOrder'); if (!el) return;
   const t = nView && all.find(x => x.id === nView.tag);
-  el.innerHTML = t && !nArch ? `<button class="${t.sort !== 'custom' ? 'on' : ''}" data-act="nmode" data-v="chrono">When written</button><button class="${t.sort === 'custom' ? 'on' : ''}" data-act="nmode" data-v="custom">Your order</button>` : '';
+  el.innerHTML = t && !nArch ? `<button class="${t.sort !== 'custom' ? 'on' : ''}" data-act="nmode" data-v="chrono">${t.graveyard ? 'When deleted' : 'When written'}</button><button class="${t.sort === 'custom' ? 'on' : ''}" data-act="nmode" data-v="custom">Your order</button>` : '';
 }
 function nTagHead() {
   const head = $('nTagHead'); if (!head) return;
@@ -715,6 +716,7 @@ function nGraveSee(hd, oldDoc, oldTimes) {   // every change to the Dochub you m
       nGrave = {...G, del: G.del.concat(oldDoc.slice(one.a, one.a + one.n)), times: [...G.times, ...oldTimes.slice(one.a, one.a + one.n)], vi: null}; nGraveCtx(); return; }
     nGrave = null; nBury(G);   // went somewhere else
   }
+  if (dels.length > 1 && !ins.length) { const ctx = nDocText({cur: oldDoc.ops}); setTimeout(async () => { for (const d of dels) await nBury({a: d.a, del: oldDoc.slice(d.a, d.a + d.n), times: oldTimes.slice(d.a, d.a + d.n), ctx}); }); return; }   // (taken out in several places at once: each is buried)
   if (dels.length !== 1 || ins.some(x => x.p === dels[0].a || x.p === dels[0].a + dels[0].n)) return;   // (typed over a selection: a revision)
   const d = dels[0];
   nGrave = {a: d.a, del: oldDoc.slice(d.a, d.a + d.n), times: oldTimes.slice(d.a, d.a + d.n), vi: null, ctx: nDocText({cur: oldDoc.ops})};
@@ -748,7 +750,7 @@ async function nBury(G) {
 }
 async function nGraveUndo(ins) {   // words that come back (undo, or pasted back) leave the graveyard again
   const flat = ins.replace(/\s+/g, ' ').trim(); if (flat.length < 12) return;
-  const back = nSnips().filter(s => s.grave && Date.now() - Date.parse(s.died) < 36e5 && s.text.replace(/\s+/g, ' ').trim() === flat);
+  const back = nSnips().filter(s => s.grave && Date.now() - Date.parse(s.died) < 36e5 && (t => t.length >= 12 && flat.includes(t))(s.text.replace(/\s+/g, ' ').trim()));
   for (const s of back) { const {error} = await sb.from('items').delete().eq('id', s.id); if (!error) { const i = all.indexOf(s); if (i >= 0) all.splice(i, 1); } }
   if (back.length) nSide();
 }
