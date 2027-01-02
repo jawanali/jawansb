@@ -163,4 +163,4 @@ document.addEventListener('keydown', async ev => {
   if (!await qTypeMake(i.value, w || null)) { i.disabled = false; return; }
   renderExpro(); qInFocus();
 });
-addEventListener('resize', () => { if (page === 'expro' && !qHourSet && innerWidth >= 700) qCalAfter(); if (page === 'expro' && qView === 'week' && document.querySelector('.qweek') && +getComputedStyle(document.querySelector('.qweek')).getPropertyValue('--n') !== qAcross()) renderExpro(); });
+addEventListener('resize', () => { if (page === 'expro') { if (!qHourSet && innerWidth >= 700) qCalAfter(); else qPlace(); } if (page === 'expro' && qView === 'week' && document.querySelector('.qweek') && +getComputedStyle(document.querySelector('.qweek')).getPropertyValue('--n') !== qAcross()) renderExpro(); });

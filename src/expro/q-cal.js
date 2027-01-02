@@ -50,17 +50,29 @@ function qMonthHtml() {
 const qOrder = (a, b) => (b.dateOnly ? 1 : 0) - (a.dateOnly ? 1 : 0) || (a.start || '').localeCompare(b.start || '');
 const qChipHtml = l => `<button class="qchip ${l.g ? 'gev' : qStateOf(l)}${qTask(l) ? ' task' : ''}" style="--c:${qColorOfLog(l)}" data-act="qcopen" data-v="${esc(l.id)}"${l.g ? '' : ` draggable="true" data-qlog="${l.id}"`}>${l.dateOnly ? '' : `<small>${qClock(qLogMin(l))}</small> `}${esc(l.title)}</button>`;
 
-// things share a day's width only while they're really at the same time: each bunch that overlaps splits it among themselves
-// (and spreads into whatever room is free beside it); everything else is full width
-function qLanes(l) {   // l: [{x, s, e}] in minutes of that day
-  const out = []; let g = [], ends = [], last = -1;
-  const close = () => { const n = ends.length; g.forEach(p => { p.n = n; p.w = 1; while (p.i + p.w < n && !g.some(o => o.i === p.i + p.w && o.s < p.e && p.s < o.e)) p.w++; }); g = []; ends = []; };
-  l.forEach(({x, s, e}) => {
-    if (s >= last) { close(); last = -1; }
-    let i = ends.findIndex(t => t <= s); if (i < 0) i = ends.length; ends[i] = e; last = Math.max(last, e);
-    const p = {x, s, e, i}; g.push(p); out.push(p);
+/* WHERE THINGS GO IN THE HOURS. Anything shorter than half an hour (most are a minute, or have no length) is drawn as half an
+   hour, or taller when the day is squeezed, so its name can always be read. Places are worked out from how tall things are
+   DRAWN, so nothing ever covers anything else: what's there at the same time goes side by side, and when that would get too narrow,
+   the short ones go under each other, like a list, a little lower than their time (two rows at most; four where days are narrow: the week, a phone). Each bunch that
+   overlaps splits the width among itself and spreads into the room beside it; everything else is full width. */
+const Q_SHORT = 30, Q_ROW = 20;   // minutes; pixels (one line of text)
+function qLanes(l, short, fit, rows = 2) {   // l: [{s, e}] in minutes of that day, in order. short: the least it's drawn as. fit: how many side by side. rows: how far down a list can go
+  let g = [], ends = [], last = -1;
+  const close = () => { const n = ends.length; g.forEach(p => { p.n = n; p.w = 1; while (p.i + p.w < n && !g.some(o => o.i === p.i + p.w && o.a < p.b && p.a < o.b)) p.w++; }); g = []; ends = []; };
+  const out = l.map(p => { const h = Math.max(short, p.e - p.s); return {...p, a: Math.min(p.s, 1440 - h), h, tiny: p.e - p.s < short}; }).sort((p, q) => p.a - q.a || p.s - q.s || q.h - p.h);
+  out.forEach(p => {
+    if (p.a >= last) { close(); last = -1; }
+    let i = ends.findIndex(x => x.b <= p.a);
+    if (i < 0 && p.tiny && ends.length >= fit) { let k = -1; ends.forEach((x, n) => { if (x.tiny && x.b - p.a <= rows * short && x.b + p.h <= 1440 && (k < 0 || x.b < ends[k].b)) k = n; }); if (k >= 0) { i = k; p.a = ends[k].b; } }
+    if (i < 0) i = ends.length;
+    p.i = i; p.b = p.a + p.h; ends[i] = p; last = Math.max(last, p.b); g.push(p);
   });
   close(); return out;
+}
+function qPlace() {   // every day on the page, at the zoom it has now
+  const short = Math.max(Q_SHORT, Q_ROW / qHour * 60), one = !!document.querySelector('.qweek.one');
+  document.querySelectorAll('.qwc').forEach(c => qLanes([...c.querySelectorAll('.qblk')].map(el => ({el, s: +el.dataset.s, e: +el.dataset.e})), short, Math.max(1, Math.floor((c.clientWidth || 300) / (one ? 105 : 70))), one && innerWidth >= 700 ? 2 : 4).forEach(({el, a, h, i, n, w, tiny}) => {
+    el.style.top = qHr(a); el.style.height = `calc(${qHr(h)} - 2px)`; el.style.left = i / n * 100 + '%'; el.style.width = w / n * 100 + '%'; el.classList.toggle('tiny', tiny); }));
 }
 // what's in a day's hours, as minutes of that day: what starts then, and what's still going from before
 function qHoursOn(k) {
@@ -82,10 +94,10 @@ function qWeekHtml(oneDay) {
   const head = days.map(k => `<button class="qwh${k === t ? ' now' : ''}" data-act="qcgo" data-v="${k}" data-z="day"><small>${qFmt(k, {weekday: 'short'}).toUpperCase()}</small><b>${+k.slice(8)}</b>${(x => x ? `<em>${x > 0 ? '+' : ''}${x}</em>` : '')(qDayExp(k))}</button>`).join('');
   const top = days.map(k => `<div class="qwt" data-qdrop="${k}">${[...qGOnDay(k), ...qLogsOn(k)].filter(l => l.dateOnly).sort((a, b) => qTask(b) - qTask(a) || !!a.g - !!b.g || qByType(a, b)).map(l => `<div class="qtopi">${qChipHtml(l)}</div>`).join('')}</div>`).join('');
   const cols = days.map(k => {
-    const placed = qLanes(qHoursOn(k));
+    const placed = qHoursOn(k);
     return `<div class="qwc${k === t ? ' now' : ''}" data-qdrop="${k}" data-qhours="1">${k === t ? `<i class="qnow" style="top:${qHr(nowM)}"></i>` : ''}
-      ${placed.map(({x, s, e, i, n, w}) => { const st = qStateOf(x), here = x.day === k;
-        return `<div class="qblk ${x.g ? 'gev' : st}${qTask(x) ? ' task' : ''}${qPast(x) && !x.g ? ' late' : ''}" style="top:${qHr(s)};height:max(14px, ${qHr(e - s)} - 2px);left:${i / n * 100}%;width:${w / n * 100}%;--c:${qColorOfLog(x)}"${x.g || !here ? '' : ` draggable="true" data-qlog="${x.id}"`}>
+      ${placed.map(({x, s, e}) => { const st = qStateOf(x), here = x.day === k;
+        return `<div class="qblk ${x.g ? 'gev' : st}${qTask(x) ? ' task' : ''}${qPast(x) && !x.g ? ' late' : ''}" data-s="${s}" data-e="${st !== 'running' && !x.end && !x.len && !x.minutes ? s : e}" style="--c:${qColorOfLog(x)}"${x.g || !here ? '' : ` draggable="true" data-qlog="${x.id}"`}>
           <button class="qbb" data-act="qcopen" data-v="${esc(x.id)}"><b>${esc(x.title)}</b><small>${here ? qClock(s) : 'since ' + qUpDay(x.day).toLowerCase()}${st === 'running' ? ', running' : ''}</small></button></div>`; }).join('')}</div>`;
   }).join('');
   const hours = [...Array(24)].map((_, h) => `<span style="top:${qHr(h * 60)}">${h ? qClock(h * 60) : ''}</span>`).join('');
@@ -158,7 +170,7 @@ function qCalAfter() {   // after drawing: until you've picked a zoom, the day e
 }
 function qHourTo(px) {
   qHour = Math.max(Q_HMIN, Math.min(Q_HMAX, px)); const w = $('qHours'), z = $('qZh'); if (!w) return;
-  w.closest('.qweek').style.setProperty('--hr', qHour.toFixed(2) + 'px'); z.setAttribute('aria-valuenow', Math.round(qHour));
+  w.closest('.qweek').style.setProperty('--hr', qHour.toFixed(2) + 'px'); z.setAttribute('aria-valuenow', Math.round(qHour)); qPlace();
 }
 const qHourKeep = px => { qHourSet = px ? qHour : 0; try { px ? localStorage.setItem('qHour', qHour.toFixed(2)) : localStorage.removeItem('qHour'); } catch (e) {} };
 let qZoomD = null;   // dragging the handle: the hour under it stays under it
