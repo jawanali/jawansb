@@ -4,14 +4,14 @@
    - A FIXED thing whose time is up: DONE (it went as planned: just the stars are left) or EDIT.
    - A TASK: DONE opens the form, to say when and how long. START runs it from now.
    - The bell on something coming up: it's also on today's list, every day until its day comes (daily: true on the quest).
-   - COMING UP can show one type only: tap a type, then a narrower one inside it; tap it again to go back up.
+   - TODAY, DONE TODAY and COMING UP can each show one type only: tap a type, then a narrower one inside it; tap it again to go back up.
    - Clicking something on the calendar brings you to its row here. If it isn't in the list, its day is added on top.
      Never for today, whatever day that is: today is already here, so the part it's in opens instead (TODAY or DONE TODAY). --- */
 
 const qOpened = new Set();   // rows opened
 let qJumpTo = null, qDayShow = null, qRateId = null, qJumpOpen = null, qArchShow = null;   // (qJumpOpen: its part was opened, once; qArchShow: an archived one from today you asked for, shown in DONE TODAY)
 const Q_UPN = 7;   // how many coming up at first; 10 more each time
-let qUp = {open: [], shut: []}, qUpMore = 0, qUpType = {};   // (qUpType: the type TODAY and COMING UP each show; until you reload)
+let qUp = {open: [], shut: []}, qUpMore = 0, qUpType = {};   // (qUpType: the type TODAY, DONE TODAY and COMING UP each show; until you reload)
 try { qUp = {...qUp, ...JSON.parse(localStorage.getItem('qUp') || '{}')}; } catch (e) {}
 const qUpSave = patch => { qUp = {...qUp, ...patch}; try { localStorage.setItem('qUp', JSON.stringify({open: qUp.open, shut: qUp.shut})); } catch (e) {} };
 const qUpShut = (id, def) => qUp.shut.includes(id) || (!!def && !qUp.open.includes(id));   // def: folded until you open it
@@ -76,7 +76,7 @@ const qReps = () => { const t = qToday(); return qTypes().filter(q => q.repeat &
 const qRepRow = ({q, n}) => `<div class="qit rep" style="--c:${qColor(q)}"><div class="qith"><button class="qitn" data-act="qstat" data-v="${q.id}" data-ty="${q.id}"><span class="qitt"><b>${esc(q.name)}</b></span><small>${n} of ${q.repeat.n} ${q.repeat.per === 'd' ? 'today' : 'this week'}</small></button>
   <span class="qitb"><button class="go" data-act="qllog" data-v="${q.id}" data-k="rep">DONE</button></span></div></div>`;
 
-/* --- the types TODAY and COMING UP can show (each its own): the one you picked (and what it's inside), then the ones inside it that have something there --- */
+/* --- the types TODAY, DONE TODAY and COMING UP can show (each its own): the one you picked (and what it's inside), then the ones inside it that have something there --- */
 const qUpIn = (l, t) => { const u = qUnderAll(t); return l.filter(x => qHas(x, u)); };
 const qUpPick = (l, w) => { const t = qGet(qUpType[w]), some = t ? qUpIn(l, t) : []; if (!some.length) qUpType[w] = null; return some.length ? {on: t, l: some} : {on: null, l}; };   // (nothing of that type left: everything again)
 function qUpFiltHtml(next, on, w) {
@@ -96,14 +96,14 @@ function qListHtml() {
   const done = [...qLogs().filter(x => x.day === t && !['due', 'running'].includes(qStateOf(x)) && (qStateOf(x) !== 'archived' || x.id === qArchShow)), ...qMoodsOn(t)].sort(qByTime), rated = qGet(qRateId), reps = qReps(), n = Q_UPN + qUpMore;
   if (rated && !today.includes(rated) && rated.day === t) { today.push(rated); today.sort((a, b) => (qStateOf(b) === 'running') - (qStateOf(a) === 'running') || qTask(b) - qTask(a) || (qTask(a) && qTask(b) && a.day === b.day && qByType(a, b)) || qByTime(a, b)); }
   if (rated && rated.day < t) { late.push(rated); late.sort(qByTime).reverse(); }
-  const tdAll = [...today, ...daily], td = qUpPick(tdAll, 'today'), inTd = x => td.l.includes(x) || x === rated;
+  const tdAll = [...today, ...daily], td = qUpPick(tdAll, 'today'), inTd = x => td.l.includes(x) || x === rated, dnAll = done.filter(x => x !== rated), dn = qUpPick(dnAll, 'done');
   const days = new Map(); next.slice(0, n).forEach(x => days.set(x.day, [...(days.get(x.day) || []), x]));
   const sec = (id, name, num, def, body) => num ? `<section>${qFoldH(id, name, num, def)}${qUpShut(id, def) ? '' : body()}</section>` : '';
   const dayOn = [qDayShow, qView === 'day' ? qCur : null].find(k => k && k !== t);   // (another day: it's listed too. Never today, even one left open past midnight)
   const that = dayOn ? [...qLogs().filter(x => x.day === dayOn), ...qMoodsOn(dayOn)].sort(qOrder) : [];
   return `<div class="qlist">${that.length ? `<section class="qthat"><div class="quph"><h4 class="qh">${esc(qFmt(dayOn, {weekday: 'long', month: 'long', day: 'numeric'}))}</h4>${qDayShow === dayOn ? '<button class="link" data-act="qudayx">Close</button>' : ''}</div>${rows(that)}</section>` : ''}
     ${sec('today', 'TODAY', td.on ? `${td.l.length} of ${tdAll.length}` : tdAll.length, false, () => qUpFiltHtml(tdAll, td.on, 'today') + rows(today.filter(inTd)) + (daily.some(inTd) ? `<h5>Coming up, reminding you daily</h5>${rows(daily.filter(inTd), 'r')}` : ''))}${!today.length && !next.length && !late.length ? '<p class="mute qsmall">Nothing on your list.</p>' : ''}
-    ${sec('done', 'DONE TODAY', done.filter(x => x !== rated).length, true, () => rows(done.filter(x => x !== rated)))}
+    ${sec('done', 'DONE TODAY', dn.on ? `${dn.l.length} of ${dnAll.length}` : dnAll.length, true, () => qUpFiltHtml(dnAll, dn.on, 'done') + rows(dn.l))}
     ${sec('past', 'NOT MARKED DONE', late.length, true, () => rows(late, true))}
     ${sec('reps', 'REPEATING', reps.length, false, () => `<div class="qits">${reps.map(qRepRow).join('')}</div>`)}
     ${sec('next', 'COMING UP', next.length < soon.length ? `${next.length} of ${soon.length}` : soon.length, false, () => qUpFiltHtml(soon, on, 'next') + [...days].map(([k, x]) => `<h5>${qUpDay(k)}</h5>${rows(x)}`).join('') + (next.length > n || qUpMore ? `<p class="qupm">${next.length > n ? `<button class="link" data-act="qumore">Show ${Math.min(10, next.length - n)} more</button><small>${next.length - n} left</small>` : ''}${qUpMore ? '<button class="link" data-act="quless">Show fewer</button>' : ''}</p>` : ''))}
@@ -130,7 +130,7 @@ function qJump() {
     if (l.day !== qToday() && st !== 'running') { qDayShow = l.day; return renderExpro(); }
     const part = ['due', 'running'].includes(st) || id === qRateId ? 'today' : 'done';
     qUpSave({open: [...new Set([...qUp.open, part])], shut: qUp.shut.filter(x => x !== part)});
-    if (part === 'today' && qGet(qUpType.today) && !qUpIn([l], qGet(qUpType.today)).length) qUpType.today = null;
+    if (qGet(qUpType[part]) && !qUpIn([l], qGet(qUpType[part])).length) qUpType[part] = null;
     if (st === 'archived') qArchShow = id;
     return renderExpro();
   }

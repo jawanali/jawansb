@@ -8,6 +8,7 @@ const CHANGELOG = [
     'EXPRO: today has one list, and New quest has the sorting buttons.',
     'Empty stars are easier to see.',
     'EXPRO calendar: short activities are always big enough to read, and nothing covers anything else.',
+    'EXPRO: Done today can show one type at a time, like Today and Coming up.',
     'This changelog.']},
   {v: 'v0.1.1', d: 'December 27, 2026', l: [
     'INP: pick the level of each new line.',
