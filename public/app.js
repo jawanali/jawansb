@@ -481,7 +481,7 @@ function render() {
   document.documentElement.dataset.page = page === 'blog' ? 'blog' : page === 'port' ? 'port' : page === 'inp' ? 'inp' : page === 'expro' && xpReady() ? exproTheme() : 'exp';   // INP is always dark   // each page's colors
   document.documentElement.dataset.view = page;   // which page is open (the newsletter design page uses it to take the right column's space)
   const list = page === 'exp' || page === 'blog';   // the two pages with a board
-  $('pgList').hidden = !list; $('pgSet').hidden = page !== 'set'; $('pgPort').hidden = page !== 'port';
+  $('pgList').hidden = !list; $('pgSet').hidden = page !== 'set'; $('pgPort').hidden = page !== 'port'; $('pgLog').hidden = page !== 'log';
   $('pgNews').hidden = !['news', 'write', 'design'].includes(page); $('pgExpro').hidden = page !== 'expro'; $('pgInp').hidden = page !== 'inp';
   drawIntro(); drawNlBar();
   $('fab').hidden = !list || !owner; $('gear').hidden = !owner; $('status').hidden = !owner; $('status').textContent = 'Owner mode'; actDraw(); $('lock').textContent = owner ? 'Log out' : 'Owner login'; $('lock').classList.toggle('mine', owner); $('fab').textContent = page === 'blog' ? '+ Blog' : '+ Quest';
@@ -536,6 +536,7 @@ function render() {
     }
   }
   if (page === 'set') renderSet();
+  if (page === 'log') renderLog();
   if (['news', 'write', 'design'].includes(page)) renderNews();
   if (page === 'inp') { if (xpReady() && inpLoaded) renderInp(); else { $('pgInp').innerHTML = owner ? '<p class="mute">Loading INP...</p>' : '<p class="mute">Log in to use INP.</p>'; if (owner && loaded) loadInp(); } }
   if (page === 'expro') { if (xpReady()) renderExpro(); else $('pgExpro').innerHTML = owner ? '<p class="mute">Loading EXPRO...</p>' : '<p class="mute">Log in to use EXPRO.</p>'; }
@@ -902,23 +903,23 @@ async function save(asDraft) {
 }
 
 /* --- ADDRESSES: /strictlybusiness (the home page), /exp and /blog are the pages, /exp/3 or /blog/3 opens item number 3,
-       /exp/stats is the Stats page, /expro is your private planner (expro.js), /settings is tag colors and the intro, /newsletter is the signup page (/newsletter/write: the composer, /newsletter/design: its look and words). The bare address and the old /portfolio go to /strictlybusiness.
+       /exp/stats is the Stats page, /expro is your private planner (expro.js), /settings is tag colors and the intro, /changelog is what changed in each version (changelog.js), /newsletter is the signup page (/newsletter/write: the composer, /newsletter/design: its look and words). The bare address and the old /portfolio go to /strictlybusiness.
        Old links like /#e-ID or /#b-ID still work. route() reads the address bar; nav() changes it without reloading. --- */
 function route() {
   let [p, n] = location.pathname.split('/').filter(Boolean); const h = location.hash.slice(1);
-  page = p === 'blog' ? 'blog' : p === 'exp' || p === 'stats' ? 'exp' : p === 'settings' ? 'set' : p === 'expro' ? 'expro' : p === 'inp' ? 'inp' : p === 'newsletter' ? (n === 'write' || n === 'design' ? n : 'news') : 'port';   // anything else: Strictly Business
-  if (['news', 'write', 'design', 'expro'].includes(page)) n = null;   // (INP keeps n: /inp/<document id>)
+  page = p === 'blog' ? 'blog' : p === 'exp' || p === 'stats' ? 'exp' : p === 'settings' ? 'set' : p === 'changelog' ? 'log' : p === 'expro' ? 'expro' : p === 'inp' ? 'inp' : p === 'newsletter' ? (n === 'write' || n === 'design' ? n : 'news') : 'port';   // anything else: Strictly Business
+  if (['news', 'write', 'design', 'expro', 'log'].includes(page)) n = null;   // (INP keeps n: /inp/<document id>)
   if (p === 'stats' || n === 'stats') { n = null; history.replaceState(null, '', '/exp'); }   // the Stats page is coming back later
   focus = n || null;
   if (/^[eb]-/.test(h)) { page = h[0] === 'b' ? 'blog' : 'exp'; focus = h.slice(2); }
   else if (p !== 'strictlybusiness' && page === 'port') history.replaceState(null, '', '/strictlybusiness');
   navWas = navPart(location.pathname);
-  document.title = {inp: "Jawan's INP", expro: "Jawan's EXPRO", blog: "Jawan's Blog", news: "Jawan's Blog", write: "Jawan's Blog", design: "Jawan's Blog", port: 'Strictly Business'}[page] || "Jawan's EXP";   // (the browser tab's name)
+  document.title = {inp: "Jawan's INP", expro: "Jawan's EXPRO", blog: "Jawan's Blog", news: "Jawan's Blog", write: "Jawan's Blog", design: "Jawan's Blog", port: 'Strictly Business', log: 'Changelog'}[page] || "Jawan's EXP";   // (the browser tab's name)
   render();
 }
 // going to another part of the site (INP, EXP, EXPRO, Blog, Strictly Business) shows its loading screen while it gets ready
 const navPart = path => { const p = (String(path).split(/[?#]/)[0].split('/').filter(Boolean)[0] || '').toLowerCase();
-  return p === 'inp' || p === 'expro' || p === 'blog' ? p : p === 'exp' || p === 'stats' ? 'exp' : p === 'settings' || p === 'newsletter' ? null : 'port'; };
+  return p === 'inp' || p === 'expro' || p === 'blog' ? p : p === 'exp' || p === 'stats' ? 'exp' : p === 'settings' || p === 'newsletter' || p === 'changelog' ? null : 'port'; };
 // (only when it really takes a moment: INP's writing still to fetch, or a part that took over a fifth of a second to draw last time)
 const navCost = (() => { try { return JSON.parse(localStorage.getItem('navCost') || '{}'); } catch (e) { return {}; } })();
 function navLoad(go, from, to) {

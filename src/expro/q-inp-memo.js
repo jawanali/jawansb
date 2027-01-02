@@ -133,30 +133,71 @@ function nRecBub() {   // the bubble: words already settled, then the newest one
   const b = $('nRecBub'); if (!b || !nRec) return;
   const ws = nRec.heard.split(/\s+/).filter(Boolean), old = nRec.shown || 0;
   b.innerHTML = ws.length ? ws.map((w, i) => i >= old ? `<span class="nrnew">${esc(w)}</span>` : esc(w)).join(' ')
-    : '<span class="nrdots"><i></i><i></i><i></i></span>';
+    : nRec.quiet || '<span class="nrdots"><i></i><i></i><i></i></span>'; b.classList.toggle('quiet', !ws.length && !!nRec.quiet);
   nRec.shown = ws.length; b.scrollTop = b.scrollHeight;
 }
-async function nRecStart() {
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); }
+/* WHICH MICROPHONE. The browser keeps its own order of them, and one that isn't a real microphone can be at the top (BlackHole,
+   Zoom's: they pass sound between programs, and give pure silence otherwise). Those are passed over for a real one, unless you
+   picked it here. A phone can also hand over pure silence (another app has the microphone, its microphone switch is off, or its
+   way of cleaning up the sound got stuck). So after 3 seconds of nothing at all the microphone is opened again the plain way,
+   without any cleaning up, which is a different road to it on Android; nothing was lost. While no sound comes in even so, the bubble says so, with the microphones to pick from; what you pick is
+   remembered on this device. Silence is never transcribed (the speech-to-text makes words up out of it) or kept. */
+const N_NOMIC = /blackhole|soundflower|loopback|vb-?(audio|cable)|zoomaudio|teams audio|background music|stereo mix|qt player|screen record|\b(virtual|aggregate)\b/i;
+const nMicName = l => (l || '').replace(/^Default - /, '').replace(/ \((Built-in|Virtual|Aggregate|[0-9a-f]{4}:[0-9a-f]{4})\)$/i, '') || 'the microphone';
+const nMics = async () => { try { return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId && !/^(default|communications)$/.test(d.deviceId)); } catch (e) { return []; } };
+const nMicPicked = () => { try { return localStorage.getItem('nMic') || ''; } catch (e) { return ''; } };
+async function nMicOpen() {
+  const ask = d => navigator.mediaDevices.getUserMedia({audio: d ? {deviceId: d} : true}), pick = nMicPicked(), label = s => (s.getAudioTracks()[0] || {}).label || '';
+  const stream = await ask(pick && {ideal: pick}); if (!N_NOMIC.test(label(stream))) return stream;
+  const l = await nMics(); if (pick && l.some(d => d.deviceId === pick && d.label && label(stream).includes(d.label))) return stream;   // (your own pick)
+  const real = l.filter(d => d.label && !N_NOMIC.test(d.label)).sort((a, b) => /built-in|macbook/i.test(b.label) - /built-in|macbook/i.test(a.label)); if (!real.length) return stream;
+  stream.getTracks().forEach(t => t.stop());
+  for (const d of real) try { return await ask({exact: d.deviceId}); } catch (e) {}
+  return ask();
+}
+async function nMicSwitch(id) {   // picked while nothing is coming in: start over with that one (there was nothing to lose)
+  if (id) try { localStorage.setItem('nMic', id); } catch (e) {}
+  const r = nRec; if (!r || r.sound) return; r.off = true; nRecEnd(); try { r.mr.stop(); } catch (e) {} await r.kept; await nKeptDrop(r.key);
+  nRecStart();
+}
+async function nRecPlain(r) {   // the microphone again, the plain way, in place of this one (unless sound came in meanwhile)
+  let st = null; r.swap = true; const id = ((r.stream.getAudioTracks()[0] || {getSettings: () => ({})}).getSettings() || {}).deviceId;
+  try { st = await navigator.mediaDevices.getUserMedia({audio: {...(id ? {deviceId: {ideal: id}} : {}), echoCancellation: false, noiseSuppression: false}}); } catch (e) {}
+  if (!st || nRec !== r || r.sound) { if (st) st.getTracks().forEach(t => t.stop()); r.swap = false; if (nRec === r && !r.sound) nRecQuiet(r); return; }
+  r.off = true; nRecEnd(); try { r.mr.stop(); } catch (e) {} nRecStart(st, r.t0); await r.kept; nKeptDrop(r.key);
+}
+async function nRecQuiet(r) {   // nothing but silence so far
+  const l = await nMics(); if (nRec !== r || r.sound) return;
+  const now = ((r.stream.getAudioTracks()[0] || {}).label || ''), at = l.find(d => d.label && now.includes(d.label));
+  r.quiet = `<span>No sound yet from ${esc(nMicName(now))}.${matchMedia('(pointer: coarse)').matches ? ' Another app may be using it, or the phone has it switched off.' : ''}</span><button class="nrtry" data-act="nrectry">Try again</button>${l.length > 1 ? `<select id="nRecMic" aria-label="Microphone">${l.map(d => `<option value="${esc(d.deviceId)}"${d === at ? ' selected' : ''}>${esc(nMicName(d.label))}</option>`).join('')}</select>` : ''}`; nRecBub();
+}
+document.addEventListener('change', ev => { if (ev.target.id === 'nRecMic') nMicSwitch(ev.target.value); });
+document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('[data-act="nrectry"]')) nMicSwitch(); });
+let nRecOpening = false;
+async function nRecStart(got, since) {   // (got: the microphone, already open; since: when you pressed the button)
+  let stream; if (nRecOpening || nRec) return; nRecOpening = true;
+  try { stream = got || await nMicOpen(); }
   catch (e) { return flash('INP needs the microphone to record. Allow it for this site, then try again.'); }
+  finally { nRecOpening = false; }
   const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
   const mr = new MediaRecorder(stream, mime ? {mimeType: mime, audioBitsPerSecond: 48000} : undefined);
   const chunks = [];   // (its own list: the last piece arrives after Stop)
   const key = 'rc-' + Date.now().toString(36);
-  nRec = {mr, stream, chunks, key, t0: Date.now(), heard: '', shown: 0, lv: [], kept: Promise.resolve()};
-  nKeepRec({id: key, t0: nRec.t0, mime: (mime || 'audio/webm').split(';')[0], live: ''});
-  mr.ondataavailable = e => { if (e.data && e.data.size) { const i = chunks.length; chunks.push(e.data); const r = nRec && nRec.key === key ? nRec : null; const p = nKeepPart(key, i, e.data); if (r) r.kept = r.kept.then(() => p); } };
+  nRec = {mr, stream, chunks, key, t0: Date.now(), since: since || Date.now(), plain: !!got, heard: '', shown: 0, lv: [], kept: Promise.resolve()};
+  const me = nRec; nKeepRec({id: key, t0: nRec.t0, mime: (mime || 'audio/webm').split(';')[0], live: ''});
+  mr.ondataavailable = e => { if (me.off) return; if (e.data && e.data.size) { const i = chunks.length; chunks.push(e.data); const r = nRec && nRec.key === key ? nRec : null; const p = nKeepPart(key, i, e.data); if (r) r.kept = r.kept.then(() => p); } };
   mr.start(500);
   const r = nRec; r.live = setTimeout(() => nRecHear(r), 1200);   // what you say, as you say it
   // the level: a row of bars moving left, like a texting app's
   try {
-    const AC = window.AudioContext || window.webkitAudioContext; r.ac = new AC(); const an = r.ac.createAnalyser(); an.fftSize = 512;
-    r.ac.createMediaStreamSource(stream).connect(an); const buf = new Uint8Array(an.fftSize); let last = 0;
+    const AC = window.AudioContext || window.webkitAudioContext; r.ac = new AC(); r.ac.resume().catch(() => {}); const an = r.ac.createAnalyser(); an.fftSize = 512;
+    r.ac.createMediaStreamSource(stream).connect(an); const buf = new Uint8Array(an.fftSize), fine = new Float32Array(an.fftSize); let last = 0; r.hear = true;
     const tick = ts => {
       if (nRec !== r) return;
-      if (ts - last > 70) { last = ts; an.getByteTimeDomainData(buf); let s = 0; for (const v of buf) s += (v - 128) * (v - 128); r.lv.push(Math.min(1, Math.sqrt(s / buf.length) / 40)); if (r.lv.length > 200) r.lv.shift(); nRecLevel(); }
-      const t = $('nRecT'); if (t) t.textContent = nClock((Date.now() - r.t0) / 1000);
+      if (ts - last > 70) { last = ts; an.getFloatTimeDomainData(fine); if (!r.sound && fine.some(v => v > 1e-4 || v < -1e-4)) { r.sound = true; if (r.quiet) { r.quiet = ''; nRecBub(); } }
+        if (!r.sound && !r.quiet && !r.asked && Date.now() - r.t0 > (r.plain ? 1500 : 3000) && r.ac.state === 'running') { r.asked = true; if (r.plain) nRecQuiet(r); else nRecPlain(r); }
+        an.getByteTimeDomainData(buf); let s = 0; for (const v of buf) s += (v - 128) * (v - 128); r.lv.push(Math.min(1, Math.sqrt(s / buf.length) / 40)); if (r.lv.length > 200) r.lv.shift(); nRecLevel(); }
+      const t = $('nRecT'); if (t) t.textContent = nClock((Date.now() - r.since) / 1000);
       r.raf = requestAnimationFrame(tick);
     };
     r.raf = requestAnimationFrame(tick);
@@ -179,7 +220,7 @@ document.addEventListener('visibilitychange', () => {
   nWake(r);   // (a wake lock lets go while the page is hidden: take it again)
 });
 function nRecCut(r) {   // the phone stopped the microphone: keep what was recorded until then
-  if (nRec !== r || r.cutting) return; r.cutting = true;
+  if (nRec !== r || r.cutting || r.swap) return; r.cutting = true;
   flash('The phone switched the microphone off. What was recorded up to then is saved.');
   nRecStop();
 }
@@ -194,7 +235,7 @@ function nRecLevel() {
 async function nRecHear(r) {   // what you've said so far, to the speech-to-text; again a moment after it answers
   if (nRec !== r || r.mr.state !== 'recording') return;
   const sec = (Date.now() - r.t0) / 1000;
-  if (r.chunks.length && sec < 600) {
+  if (r.chunks.length && sec < 600 && (r.sound || !r.hear)) {   // (silence isn't sent: words would be made up)
     const blob = new Blob(r.chunks, {type: (r.mr.mimeType || 'audio/webm').split(';')[0]});
     if (blob.size !== r.sent) try {
       r.sent = blob.size;
@@ -248,19 +289,20 @@ async function nRecover() {   // recordings left from before (the page closed, o
 setInterval(() => { if (page === 'inp' && nDoc && !nRecovering && !nRec && navigator.onLine !== false) nRecover(); }, 20000);
 setTimeout(function wait() { if (page === 'inp' && nDoc) nRecover(); else setTimeout(wait, 2000); }, 2000);
 async function nRecStop() {
-  const live = nRecWords(), r = nRecEnd(); if (!r) return;
+  const live = nRecWords(), r = nRecEnd(); if (!r) return; const from = nMicName((r.stream.getAudioTracks()[0] || {}).label);
   const done = r.mr.state === 'inactive' ? Promise.resolve() : new Promise(res => { r.mr.onstop = res; setTimeout(res, 2000); });   // (a recorder the phone already stopped won't say so again)
   try { r.mr.stop(); } catch (e) {} await done;
   if (!r.chunks.length) { nKeptDrop(r.key); return flash('Nothing was recorded.'); }
   await r.kept;   // (the last pieces are on this device too)
-  return nMemoSave(new Blob(r.chunks, {type: (r.mr.mimeType || 'audio/webm').split(';')[0]}), live, r.t0, r.key);
+  return nMemoSave(new Blob(r.chunks, {type: (r.mr.mimeType || 'audio/webm').split(';')[0]}), live, r.t0, r.key, from);
 }
-async function nMemoSave(blob, live, t0, key) {   // a recording becomes a memo: in your writing at once, then kept and transcribed carefully
+async function nMemoSave(blob, live, t0, key, from) {   // a recording becomes a memo: in your writing at once, then kept and transcribed carefully
   const wall = (Date.now() - t0) / 1000, id = qId('mm');
-  const {peaks, dur} = await nPeaks(blob).catch(() => ({peaks: [], dur: wall})), D = dur || wall;
+  const {peaks, dur, top} = await nPeaks(blob).catch(() => ({peaks: [], dur: wall})), D = dur || wall;
+  if (top != null && top < 1e-4) { if (key) await nKeptDrop(key); return flash(`Nothing was recorded: no sound came from ${from || 'the microphone'}`); }   // (pure silence, start to end)
   nMAurl.set(id, URL.createObjectURL(blob));   // (plays at once, before it's uploaded)
   const lw = (live || '').split(/\s+/).filter(Boolean), quick = lw.length ? lw : ['…'];
-  const m = {id, kind: 'memo', is_public: false, created: new Date(t0).toISOString(), dur: D, mime: blob.type, peaks, live: live || undefined, status: 'transcribing',
+  const m = {id, kind: 'memo', is_public: false, mic: from || undefined, created: new Date(t0).toISOString(), dur: D, mime: blob.type, peaks, live: live || undefined, status: 'transcribing',
     words: quick.map((w, i) => ({w, s: D * i / quick.length, e: D * (i + 1) / quick.length, guess: true}))};
   try { await nUpsert([m]); await nMemoPut(m); }
   catch (e) { return flash(e.message || 'The voice memo could not be put in yet; it is kept on this device and will come back.'); }
@@ -326,8 +368,8 @@ async function nPeaks(blob, n = 96) {   // the waveform's bars (and the length),
   try {
     const buf = await ac.decodeAudioData(await blob.arrayBuffer()), d = buf.getChannelData(0), step = Math.max(1, Math.floor(d.length / n)), out = [];
     for (let i = 0; i < n; i++) { let s = 0; const a = i * step, b = Math.min(d.length, a + step); for (let k = a; k < b; k++) s += d[k] * d[k]; out.push(Math.sqrt(s / Math.max(1, b - a))); }
-    const mx = Math.max(...out, 1e-6);
-    return {peaks: out.map(v => Math.round(Math.pow(v / mx, 0.7) * 100) / 100), dur: buf.duration};
+    const mx = Math.max(...out, 1e-6); let top = 0; for (let k = 0; k < d.length; k++) { const v = d[k] < 0 ? -d[k] : d[k]; if (v > top) top = v; }   // (top: the loudest moment)
+    return {top, peaks: out.map(v => Math.round(Math.pow(v / mx, 0.7) * 100) / 100), dur: buf.duration};
   } finally { try { ac.close(); } catch (e) {} }
 }
 // the memo into the writing: the player, then the transcript (each word knowing its place in the recording)

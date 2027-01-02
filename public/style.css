@@ -88,7 +88,7 @@ body{
 }
 .topnav::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:color-mix(in srgb,var(--ink) 24%,var(--bg))}
 .topnav .hr{align-self:center;flex:none}
-.ver{color:var(--mute);font-size:11px;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ver{text-decoration:none;color:var(--mute);font-size:11px;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media (max-width:720px){.hr:has(#gear:not([hidden])) .ver{position:absolute;right:7px;bottom:3px;font-size:9px}.hr:has(#gear:not([hidden])) #gear{translate:0 -5px}}   /* a phone, logged in: under the gear, so the tabs keep their room */
 /* ===== THE TABS (STRICTLY BUSINESS / EXP / BLOG / EXPRO / INP) =====
    Browser tabs: the one you're on is the page's own color and runs into the page; the others sit behind it. */
@@ -938,8 +938,8 @@ textarea{
 .nlrz:hover .nlrzh,.nlrzh:active{opacity:1}
 
 :root[data-page="xplight"]{--bg:#e1e1e1;--card:#fff;--ink:#111;--mute:#6b6b6b;--line:#d4d4d4;--acc:#111;--on:#fff;--acc2:#f2f2f2;--star:#e69500;--star-off:#cfcfcf;--panel:#fff}
-:root[data-view="expro"] .rail,:root[data-view="expro"] .lead,:root[data-view="inp"] .rail,:root[data-view="inp"] .lead{display:none}
-:root[data-view="expro"] .stage,:root[data-view="inp"] .stage{grid-column:1/-1}
+:root[data-view="log"] .rail,:root[data-view="log"] .lead,:root[data-view="expro"] .rail,:root[data-view="expro"] .lead,:root[data-view="inp"] .rail,:root[data-view="inp"] .lead{display:none}
+:root[data-view="log"] .stage,:root[data-view="expro"] .stage,:root[data-view="inp"] .stage{grid-column:1/-1}
 /* the two documents, linked under the intro */
 .introlinks{display:flex;flex-direction:column;gap:6px;margin-top:14px}.introlinks a{font-weight:600}
 /* Undo, on the card and in the activity log */
@@ -1308,6 +1308,7 @@ html.ncolrs #nEditor td,html.ncolrs #nEditor td *,html.ncolrs body{cursor:col-re
 .nrnew{animation:nrin .35s ease-out}@keyframes nrin{from{opacity:0}}
 .nrdots{display:inline-flex;gap:4px;padding:5px 0}.nrdots i{width:7px;height:7px;border-radius:50%;background:#fff;opacity:.35;animation:nrdot 1.2s infinite}.nrdots i:nth-child(2){animation-delay:.2s}.nrdots i:nth-child(3){animation-delay:.4s}
 @keyframes nrdot{30%{opacity:1}}
+.nrbub.quiet{background:#2a2a2a;border:1px solid #6a6a6a;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.nrtry{background:#f2f2f2;color:#111;border:0;border-radius:8px;padding:6px 12px;font:600 14px system-ui,-apple-system,sans-serif;cursor:pointer}.nrbub.quiet select{background:#111;color:#f2f2f2;border:1px solid #6a6a6a;border-radius:8px;padding:5px 8px;font:14px system-ui,-apple-system,sans-serif;max-width:220px}
 .nrbar{width:100%;display:flex;align-items:center;gap:10px;background:#1e1e1e;border:1px solid #3a3a3a;border-radius:30px;padding:6px 6px 6px 16px;box-shadow:0 6px 22px rgba(0,0,0,.5);box-sizing:border-box}
 .nrbar b{font-weight:500;font-size:15px;color:#f2f2f2;font-variant-numeric:tabular-nums;min-width:38px}
 .nrbar canvas{flex:1;min-width:0;height:28px}
@@ -1821,3 +1822,10 @@ body:has(#nDw) #nMic:not(.on){display:none}
 .norl #nInT{flex:1;min-width:0;background:none;border:0;border-bottom:1px solid transparent;margin:0 8px 0 0;padding:4px 0;color:color-mix(in srgb,var(--tc) 45%,#fff);font:600 16px system-ui,-apple-system,sans-serif}.norl #nInT:hover{border-color:#444}.norl #nInT:focus{outline:none;border-color:#888}
 @media (max-width:700px){.nnt b{display:none}.nnt button{padding:9px 11px}.norl{flex-wrap:wrap}.norl #nInT{flex:1 0 100%;margin:0}}
 @media (max-width:700px){.qkseg{gap:6px}.qkseg button{width:38px;height:38px}}
+
+/* the changelog */
+.ver:hover{color:var(--ink);text-decoration:underline}
+#pgLog{max-width:640px;margin:0 auto;padding:24px 0 80px}#pgLog[hidden]{display:none}
+#pgLog h2{margin:0 0 28px;font-size:30px;color:var(--ink)}#pgLog section{border-top:1px solid var(--line);padding:18px 0 22px}
+#pgLog h3{color:var(--ink);margin:0 0 10px;font-size:17px;display:flex;align-items:baseline;gap:10px}#pgLog h3 small{font-weight:400;font-size:13px;color:var(--ink);opacity:.8}
+#pgLog ul{margin:0;padding-left:18px;line-height:1.55}#pgLog li{margin:4px 0}

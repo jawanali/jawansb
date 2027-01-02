@@ -41,7 +41,7 @@
     </h1>
     
 <div class="hr">
-  <span class="ver" id="ver" title="This site's version">v0.1.1</span>
+  <a class="ver" id="ver" href="/changelog" data-act="go" data-v="changelog" title="Changelog">v0.1.1</a>
   <button class="link actb" id="actBtn" data-act="actlog" hidden>Activity<b id="actN" hidden></b></button>
   <span id="status" class="pill">Loading…</span>
   <button class="link" id="lock" data-act="lock"></button>
@@ -102,6 +102,7 @@
   <main id="pgPort" hidden><p class="soon">coming soon! i.e. i've never finished a single project in my entire life</p></main>
   <main id="pgSet" hidden></main>
   <main id="pgNews" hidden></main>
+  <main id="pgLog" hidden></main>
   <main id="pgExpro" hidden></main>
   <main id="pgInp" hidden></main>
  </div>
@@ -155,6 +156,7 @@
 
 <!-- newsletter.js only defines things, so it loads first; app.js starts the site. EXPRO's code is fetched by app.js after you log in (/api/expro) -->
 <script src="/newsletter.js"></script>
+<script src="/changelog.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
